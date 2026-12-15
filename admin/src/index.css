@@ -1,0 +1,52 @@
+@import 'tailwindcss';
+
+/**
+ * Back-office ROSERA.
+ *
+ * La console Firebase pour la charpente — barre sombre, navigation à
+ * gauche en pastilles, cartes blanches sur fond gris, angles de 8 px — et
+ * le noir de la maison à la place de l’ambre de Google.
+ *
+ * Roboto n’est pas chargée depuis Google : la pile système donne la même
+ * sobriété sans requête vers un tiers, et un outil interne n’a pas besoin
+ * d’une police de marque.
+ */
+@theme {
+  --color-encre: #202124;
+  --color-ardoise: #5f6368;
+  --color-filet: #dadce0;
+  --color-filet-clair: #e8eaed;
+  --color-fond: #f1f3f4;
+  --color-noir: #1b1b1f;
+  --font-sans: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial,
+    sans-serif;
+}
+
+html {
+  -webkit-font-smoothing: antialiased;
+}
+
+body {
+  margin: 0;
+  background: var(--color-fond);
+  color: var(--color-encre);
+  font-family: var(--font-sans);
+}
+
+/* Barre de défilement discrète, comme dans la console. */
+*::-webkit-scrollbar {
+  width: 12px;
+  height: 12px;
+}
+
+*::-webkit-scrollbar-thumb {
+  background: #dadce0;
+  border: 3px solid transparent;
+  background-clip: content-box;
+  border-radius: 8px;
+}
+
+*::-webkit-scrollbar-thumb:hover {
+  background: #bdc1c6;
+  background-clip: content-box;
+}
