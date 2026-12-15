@@ -7,7 +7,8 @@ import PageHeader from '../ui/PageHeader'
 import SourceNotice from '../ui/SourceNotice'
 import Table, { EmptyRow, Row } from '../ui/Table'
 import { Chip } from '../ui/Badge'
-import { TD } from '../ui/tokens'
+import { BTN, BTN_GHOST, TD } from '../ui/tokens'
+import { Plus, Table2 } from 'lucide-react'
 import { matches, useSearch } from '../lib/search'
 
 type Tri = 'nom' | 'prix' | 'note' | 'avis'
@@ -32,7 +33,22 @@ export default function Products() {
 
   return (
     <>
-      <PageHeader title="Produits" subtitle={`${PRODUCTS.length} références au catalogue.`} />
+      <PageHeader
+        title="Produits"
+        subtitle={`${PRODUCTS.length} références au catalogue.`}
+        action={
+          <div className="flex flex-wrap items-center gap-2">
+            <Link to="/produits/import" className={BTN_GHOST}>
+              <Table2 size={15} aria-hidden="true" />
+              Ajout en masse
+            </Link>
+            <Link to="/produits/nouveau" className={BTN}>
+              <Plus size={15} aria-hidden="true" />
+              Nouveau produit
+            </Link>
+          </div>
+        }
+      />
       <SourceNotice source="code" fichier="src/data/products.ts" />
 
       <div className="mb-4 flex flex-wrap items-center gap-2">

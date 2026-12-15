@@ -5,6 +5,7 @@ import {
   FileText,
   Layers,
   LayoutDashboard,
+  Tag,
   type LucideIcon,
   MessageSquareQuote,
   Package,
@@ -49,6 +50,7 @@ export const GROUPES: Array<{ titre: string | null; items: AdminRoute[] }> = [
     titre: 'Catalogue',
     items: [
       { path: 'produits', label: 'Produits', icon: Package, hint: 'Le catalogue servi par la boutique.' },
+      { path: 'marques', label: 'Marques', icon: Tag, hint: 'Les maisons représentées, et leur poids au catalogue.' },
       { path: 'categories', label: 'Catégories', icon: Layers, hint: 'Rayons, sous-rayons et types de produits.' },
       { path: 'collections', label: 'Collections', icon: Boxes, hint: 'Les sélections mises en avant sur le site.' },
       { path: 'stock', label: 'Stock', icon: Warehouse, hint: 'Unités disponibles, et ce qui n’est pas renseigné.' },

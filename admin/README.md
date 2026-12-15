@@ -47,9 +47,50 @@ pour qu’on ne croie pas avoir prévenu quelqu’un.
 Rien n’est inventé pour remplir un écran. Une boutique qui n’a pas vendu
 affiche zéro.
 
-## Les quinze écrans
+## Les écrans
 
 **Pilotage** — Tableau de bord.
 **Vente** — Commandes (liste, détail), Clients, Fidélité, Promotions.
-**Catalogue** — Produits (liste, fiche), Catégories, Collections, Stock, Avis.
+**Catalogue** — Produits (liste, fiche, ajout à l’unité, ajout en masse),
+Marques, Catégories, Collections, Stock, Avis.
 **Exploitation** — Livraison, Paiements, Contenu, Réglages.
+
+## Ajouter des produits
+
+### À l’unité — `/produits/nouveau`
+
+Cinq étapes, parcourables dans les deux sens, et **la fiche telle que la
+cliente la verra, à côté, qui change à la frappe**. Elle ne se contente
+pas d’afficher les champs : elle s’adapte comme le fait la boutique. Un
+prix barré fait apparaître la remise, des contenances le sélecteur de
+format, des teintes le nuancier, « gravable » le champ de gravure, un
+stock bas le « plus que 3 en stock ».
+
+Un back-office qui ne montre pas ce qu’il publie oblige à aller vérifier
+sur le site — et c’est là qu’on découvre qu’un produit gravable n’avait
+pas été coché.
+
+### En masse — `/produits/import`
+
+Une grille de tableur, parce que le geste attendu est un copier-coller
+depuis le classeur du fournisseur, pas quarante formulaires.
+
+| Geste | Ce qui se passe |
+|---|---|
+| **Coller** une sélection Excel | Les colonnes tabulées sont réparties, les lignes manquantes créées. Les cellules à retour à la ligne, qu’Excel entoure de guillemets, sont respectées |
+| **Flèches, Tab, Entrée, Échap, Suppr** | Navigation et saisie au clavier seul. Taper un caractère ouvre l’édition et remplace, comme dans un tableur |
+| **Ctrl+D** (⌘D) | Recopie la cellule vers le bas, jusqu’à la fin des données — pas jusqu’au bas de la grille, qui fabriquerait des lignes incomplètes |
+| **Modèle Excel** | Un CSV à points-virgules, avec BOM, qu’Excel francophone ouvre proprement |
+
+Chaque cellule est contrôlée **à la frappe**, pas à l’envoi : un import
+qui échoue en bloc à la fin ne dit pas quelle ligne corriger. La cellule
+fautive devient rose et porte un coin rouge ; le détail est listé sous la
+grille, et chaque ligne de la liste ramène à la cellule.
+
+Les contrôles sont croisés : le sous-rayon doit appartenir au rayon, le
+type au sous-rayon, le prix barré dépasser le prix de vente, et deux
+lignes du même lot ne peuvent pas porter le même identifiant.
+
+Le bouton **Importer** ne feint rien : il compte les lignes valides et
+dit que rien n’a été enregistré, le catalogue vivant dans un fichier du
+dépôt.

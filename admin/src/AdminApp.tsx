@@ -16,6 +16,9 @@ const Loyalty = lazy(() => import('./pages/Loyalty'))
 const Promotions = lazy(() => import('./pages/Promotions'))
 const Products = lazy(() => import('./pages/Products'))
 const ProductDetail = lazy(() => import('./pages/ProductDetail'))
+const ProductNew = lazy(() => import('./pages/ProductNew'))
+const ProductImport = lazy(() => import('./pages/ProductImport'))
+const Brands = lazy(() => import('./pages/Brands'))
 const Categories = lazy(() => import('./pages/Categories'))
 const Collections = lazy(() => import('./pages/Collections'))
 const Inventory = lazy(() => import('./pages/Inventory'))
@@ -43,7 +46,12 @@ export default function AdminApp() {
           <Route path="fidelite" element={<Loyalty />} />
           <Route path="promotions" element={<Promotions />} />
           <Route path="produits" element={<Products />} />
+          {/* Les chemins fixes avant le paramètre : sinon « nouveau »
+              serait lu comme un identifiant de produit. */}
+          <Route path="produits/nouveau" element={<ProductNew />} />
+          <Route path="produits/import" element={<ProductImport />} />
           <Route path="produits/:id" element={<ProductDetail />} />
+          <Route path="marques" element={<Brands />} />
           <Route path="categories" element={<Categories />} />
           <Route path="collections" element={<Collections />} />
           <Route path="stock" element={<Inventory />} />
