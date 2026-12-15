@@ -1,0 +1,515 @@
+@import url('https://fonts.googleapis.com/css2?family=Edu+VIC+WA+NT+Hand:wght@400..700&family=Zeyada&display=swap');
+@import url('https://fonts.googleapis.com/css2?family=Dancing+Script:wght@400..700&family=Edu+VIC+WA+NT+Hand:wght@400..700&family=Zeyada&display=swap');
+@import url('https://fonts.googleapis.com/css2?family=Cormorant+Garamond:wght@300;400;500;600&family=Dancing+Script:wght@400..700&family=Edu+VIC+WA+NT+Hand:wght@400..700&family=Kaushan+Script&family=Pinyon+Script&family=Zeyada&display=swap');
+@import "tailwindcss";
+
+
+@theme {
+  --color-rose-poudre: #fce1e4;
+  --color-rose-clair: #fce1e4;
+  --color-rose-fonce: #8b0a1a;
+  /* Bordeaux de la carte de fidélité : plus sourd et plus profond que le
+     rose foncé de la boutique, pour que la carte se tienne comme un objet
+     imprimé et non comme un bloc de l’interface. */
+  --color-bordeaux: #6b1230;
+  --color-bordeaux-clair: #8a2345;
+  --color-noir: #000000;
+  --color-creme: #faf7f5;
+  --color-or: #c9a35c;
+  --font-display: Georgia, "Times New Roman", serif;
+  --font-sans: "Helvetica Neue", Helvetica, Arial, sans-serif;
+
+  /* ── Carte de fidélité ─────────────────────────────────────────────────
+     Deux polices, et deux seulement : une anglaise calligraphique pour la
+     mention manuscrite, une Garamond de la Renaissance pour les grandes
+     capitales. C’est le couple classique du bon cadeau imprimé — l’une
+     donne le geste de la main, l’autre la tenue du caractère gravé. */
+  --font-script: "Pinyon Script", "Dancing Script", cursive;
+  --font-serif-display: "Cormorant Garamond", Georgia, "Times New Roman", serif;
+
+  /* ── Panier, direction néo-grotesque ──────────────────────────────────
+     Gamme volontairement pauvre : du noir, du blanc, un gris pour tout ce
+     qui est secondaire, et un fond d’image neutre. Aucune autre couleur ne
+     doit apparaître sur cette page. */
+  --font-grotesk: "Helvetica Neue", Helvetica, Inter, Arial, sans-serif;
+  --color-gris-neutre: #757575;
+  --color-fond-image: #f4f4f4;
+  --color-filet: #000000;
+  --tracking-grotesk: 0.04em;
+
+  /* Fond de page et surfaces : le contenu est posé sur des cartes blanches,
+     le gris ne sert qu’à les détacher. */
+  --color-page-gris: #f2f2f2;
+  --color-carte-gris: #efefef;
+  --color-texte-gris: #6b6b6b;
+  /* Accent : réservé à l’étape active du parcours et à quelques repères.
+     Jamais à une alerte — les messages restent informatifs. */
+  --color-accent: #e4002b;
+  --color-fidelite: #7b5ea7;
+  --color-fidelite-pale: #f3eefb;
+  --color-promo-pale: #fce8f0;
+  --color-gain: #eaf4ea;
+}
+
+.zeyada {
+  font-family: "Zeyada", cursive;
+  font-weight: 400;
+  font-style: normal;
+}
+
+.kaushan {
+  font-family: "Kaushan Script", cursive;
+  font-style: normal;
+}
+
+.dancing {
+  font-family: "Dancing Script", cursive;
+  font-optical-sizing: auto;
+  font-style: normal;
+}
+/*
+ * Pages de compte : l’écran doit suffire, sans défilement, du petit téléphone
+ * à l’ordinateur. Plutôt que de répéter des variantes de hauteur sur chaque
+ * marge, l’échelle verticale tient dans trois variables, réglées ici.
+ *
+ * Les seuils portent sur la HAUTEUR : c’est elle qui manque, pas la largeur.
+ */
+.auth-screen {
+  /* --- Largeurs : les trois réglages de la mise en page --- */
+
+  /* Largeur maximale de la carte. `none` = pleine largeur d’écran. */
+  --auth-card: 1120px;
+  --auth-aside: 68%;
+  --auth-form-inner: 360px;
+  /* --- Hauteurs : resserrées plus bas selon la hauteur d’écran --- */
+  --auth-pad: 3.5rem;    /* respiration haut/bas de la carte */
+  --auth-gap: 2rem;      /* rythme entre les blocs */
+  --auth-field: 3rem;    /* hauteur des champs et des boutons */
+  --auth-side: 2.5rem;   /* marge intérieure du volet visuel */
+}
+
+@media (max-height: 880px) {
+  .auth-screen {
+    --auth-pad: 2rem;
+    --auth-gap: 1.35rem;
+    --auth-side: 2rem;
+  }
+}
+
+@media (max-height: 780px) {
+  .auth-screen {
+    --auth-pad: 1.5rem;
+    --auth-gap: 1.1rem;
+    --auth-side: 1.75rem;
+  }
+}
+
+@media (max-height: 700px) {
+  .auth-screen {
+    --auth-pad: 1rem;
+    --auth-gap: 0.8rem;
+    --auth-field: 2.75rem;
+    --auth-side: 1.5rem;
+  }
+}
+
+@media (max-height: 600px) {
+  .auth-screen {
+    --auth-pad: 0.25rem;
+    --auth-gap: 0.35rem;
+    --auth-field: 2.5rem;
+    --auth-side: 1rem;
+  }
+}
+
+
+
+/* ─── Bandeau beauté : les couches et les animations du bandeau promo. ─── */
+
+.beauty-banner {
+  /* Les couches du bandeau restent entre elles : le z-10 des textes ne doit
+     pas rivaliser avec le reste de la page. */
+  isolation: isolate;
+}
+
+/* Balayage de lumière, de gauche à droite, avec une longue pause entre deux
+   passages : une lueur qui repasse sans cesse fatigue au lieu d’attirer. */
+.banner-shine {
+  background: linear-gradient(
+    100deg,
+    transparent 35%,
+    rgba(255, 255, 255, 0.16) 48%,
+    rgba(255, 255, 255, 0.04) 56%,
+    transparent 70%
+  );
+  transform: translateX(-100%);
+  animation: bannerShine 6s cubic-bezier(0.4, 0, 0.2, 1) infinite;
+}
+
+@keyframes bannerShine {
+  0%,
+  65% {
+    transform: translateX(-100%);
+  }
+  100% {
+    transform: translateX(100%);
+  }
+}
+
+/* L’étoile scintille : l’échelle et l’opacité bougent ensemble, jamais la
+   position, pour ne pas décaler les mots voisins. */
+.banner-sparkle {
+  display: inline-block;
+  animation: bannerSparkle 2.6s ease-in-out infinite;
+}
+
+@keyframes bannerSparkle {
+  0%,
+  100% {
+    opacity: 0.55;
+    transform: scale(0.9) rotate(-6deg);
+  }
+  50% {
+    opacity: 1;
+    transform: scale(1.12) rotate(6deg);
+  }
+}
+
+/* Le losange tourne lentement : il sépare les deux phrases sans les concurrencer. */
+.banner-divider {
+  display: inline-block;
+  animation: bannerDivider 7s linear infinite;
+}
+
+@keyframes bannerDivider {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+/* Le texte secondaire arrive après le titre, une seule fois. */
+.banner-subtitle {
+  animation: bannerFade 0.9s ease-out 0.25s both;
+}
+
+@keyframes bannerFade {
+  from {
+    opacity: 0;
+    transform: translateY(4px);
+  }
+  to {
+    opacity: 0.85;
+    transform: translateY(0);
+  }
+}
+
+/*
+ * Mouvement réduit demandé : tout s’arrête, rien ne disparaît.
+ * Le dégradé du titre est figé sur une position lisible, et le texte
+ * secondaire reste visible — sans cette règle, `both` le laisserait à
+ * l’opacité de départ, c’est-à-dire invisible.
+ */
+@media (prefers-reduced-motion: reduce) {
+  .banner-shine {
+    display: none;
+  }
+
+  .banner-sparkle,
+  .banner-divider,
+  .banner-subtitle {
+    animation: none;
+  }
+
+  .banner-subtitle {
+    opacity: 0.85;
+  }
+}
+
+
+.flip-text-stage {
+  perspective: 420px;
+}
+
+.flip-text {
+  backface-visibility: hidden;
+  transform-origin: center center;
+}
+
+.flip-text-out {
+  animation: flipTextOut 300ms ease-in forwards;
+}
+
+.flip-text-in {
+  animation: flipTextIn 320ms ease-out both;
+}
+
+@keyframes flipTextOut {
+  from {
+    transform: rotateX(0deg);
+    opacity: 1;
+  }
+  to {
+    transform: rotateX(-90deg);
+    opacity: 0;
+  }
+}
+
+@keyframes flipTextIn {
+  from {
+    transform: rotateX(90deg);
+    opacity: 0;
+  }
+  to {
+    transform: rotateX(0deg);
+    opacity: 1;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .flip-text-out,
+  .flip-text-in {
+    animation: none;
+    opacity: 1;
+    transform: none;
+  }
+}
+
+
+/*
+ * Panneau latéral modal.
+ *
+ * Un `<dialog>` s’affiche et se cache par `display`, qui ne s’anime pas :
+ * sans précaution, il entre en glissant et sort d’un coup. Trois pièces
+ * règlent cela, et il faut les trois.
+ *
+ *   `@starting-style` donne l’état d’où part l’élément au moment où il
+ *   apparaît — sans lui, le navigateur n’a qu’un état et rien à interpoler.
+ *
+ *   `allow-discrete` sur `display` et `overlay` retarde la bascule de ces
+ *   deux propriétés jusqu’à la fin de la transition. `overlay` est ce qui
+ *   maintient le dialogue dans la couche supérieure : oublié, le panneau
+ *   disparaît derrière la page avant d’avoir fini de sortir.
+ *
+ *   La transition est déclarée sur l’élément lui-même, pas seulement sur son
+ *   état ouvert, pour qu’elle vaille aussi à la fermeture.
+ */
+.panneau-lateral {
+  translate: 100% 0;
+  transition:
+    translate 360ms cubic-bezier(0.32, 0.72, 0, 1),
+    overlay 360ms allow-discrete,
+    display 360ms allow-discrete;
+}
+
+.panneau-lateral[open] {
+  translate: 0 0;
+}
+
+@starting-style {
+  .panneau-lateral[open] {
+    translate: 100% 0;
+  }
+}
+
+.panneau-lateral::backdrop {
+  background: rgb(0 0 0 / 0.55);
+  opacity: 0;
+  transition:
+    opacity 360ms ease,
+    overlay 360ms allow-discrete,
+    display 360ms allow-discrete;
+}
+
+.panneau-lateral[open]::backdrop {
+  opacity: 1;
+}
+
+@starting-style {
+  .panneau-lateral[open]::backdrop {
+    opacity: 0;
+  }
+}
+
+/*
+ * Fenêtre de consentement.
+ *
+ * Centrée, et non collée en bas : la question se pose une fois, elle mérite
+ * d’être lue. Elle monte de quelques pixels en apparaissant — assez pour
+ * qu’on la voie arriver, trop peu pour attendre.
+ *
+ * `overlay` dans la transition autant que `display` : sans lui, le dialogue
+ * repasse derrière la page dès la fermeture demandée, et l’animation de
+ * sortie se joue sous le contenu, donc invisible.
+ */
+.dialogue-consentement {
+  width: min(960px, calc(100vw - 32px));
+  max-height: calc(100dvh - 32px);
+  margin: auto;
+  padding: 0;
+  overflow: auto;
+  background: transparent;
+  border: 0;
+  opacity: 0;
+  translate: 0 12px;
+  transition:
+    opacity 260ms ease,
+    translate 260ms cubic-bezier(0.32, 0.72, 0, 1),
+    overlay 260ms allow-discrete,
+    display 260ms allow-discrete;
+}
+
+.dialogue-consentement[open] {
+  opacity: 1;
+  translate: 0 0;
+}
+
+@starting-style {
+  .dialogue-consentement[open] {
+    opacity: 0;
+    translate: 0 12px;
+  }
+}
+
+.dialogue-consentement::backdrop {
+  background: rgb(0 0 0 / 0.45);
+  opacity: 0;
+  transition:
+    opacity 260ms ease,
+    overlay 260ms allow-discrete,
+    display 260ms allow-discrete;
+}
+
+.dialogue-consentement[open]::backdrop {
+  opacity: 1;
+}
+
+@starting-style {
+  .dialogue-consentement[open]::backdrop {
+    opacity: 0;
+  }
+}
+
+/*
+ * Écran de chargement : le monogramme se dessine.
+ *
+ * `stroke-dashoffset` passe de 1 à 0 sur un tireté de longueur 1 — rendu
+ * possible par `pathLength="1"` posé sur chaque chemin. La courbe d’easing
+ * est volontairement sans rebond : une main qui trace ne revient pas en
+ * arrière.
+ */
+.ecran-chargement {
+  position: fixed;
+  inset: 0;
+  z-index: 100;
+  display: grid;
+  place-items: center;
+  background: #f7f4ee;
+  transition:
+    opacity 400ms ease,
+    visibility 400ms;
+}
+
+.ecran-chargement--sort {
+  opacity: 0;
+  visibility: hidden;
+}
+
+@keyframes trait-avance {
+  from {
+    stroke-dashoffset: 1;
+  }
+  to {
+    stroke-dashoffset: 0;
+  }
+}
+
+.trace-logo path {
+  stroke-dasharray: 1;
+  stroke-dashoffset: 1;
+  animation: trait-avance 900ms cubic-bezier(0.65, 0, 0.35, 1) forwards;
+}
+
+@keyframes plein-apparait {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+.plein-logo {
+  opacity: 0;
+  /* Démarre après la dernière boucle (7 × 110 ms + le tracé). */
+  animation: plein-apparait 420ms ease 1280ms forwards;
+}
+
+@keyframes nom-apparait {
+  from {
+    opacity: 0;
+    letter-spacing: 0.9em;
+  }
+  to {
+    opacity: 1;
+    letter-spacing: 0.3em;
+  }
+}
+
+.nom-chargement {
+  opacity: 0;
+  letter-spacing: 0.3em;
+  animation: nom-apparait 700ms cubic-bezier(0.32, 0.72, 0, 1) 1180ms forwards;
+}
+
+/*
+ * Changement de rubrique du compte.
+ *
+ * Le contenu ne saute pas d’une rubrique à l’autre : il monte de quelques
+ * pixels en s’éclaircissant. Le déplacement est court — au-delà, l’attente
+ * se sent et la navigation paraît lente.
+ */
+@keyframes rubrique-entre {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.rubrique-entre {
+  animation: rubrique-entre 320ms cubic-bezier(0.32, 0.72, 0, 1) both;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .panneau-lateral,
+  .panneau-lateral::backdrop,
+  .dialogue-consentement,
+  .dialogue-consentement::backdrop {
+    transition-duration: 1ms;
+  }
+
+  .rubrique-entre {
+    animation: none;
+  }
+
+  /*
+   * Mouvement réduit : le monogramme est montré fini, sans être tracé.
+   * L’écran reste — il dit que la page arrive — mais plus rien ne bouge.
+   */
+  .trace-logo {
+    display: none;
+  }
+
+  .plein-logo,
+  .nom-chargement {
+    opacity: 1;
+    animation: none;
+  }
+
+  .nom-chargement {
+    letter-spacing: 0.3em;
+  }
+}

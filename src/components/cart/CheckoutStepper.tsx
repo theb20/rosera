@@ -1,0 +1,67 @@
+import { Link } from 'react-router-dom'
+import { ROUTES } from '../../routes'
+import { FOCUS } from './tokens'
+
+/**
+ * Parcours d’achat en trois temps.
+ *
+ * Les étapes déjà franchies sont cliquables : revenir corriger une adresse
+ * depuis la page de paiement est le premier réflexe, et l’interdire pousse à
+ * utiliser le bouton « précédent » du navigateur — qui, lui, ne garantit
+ * rien. Les étapes suivantes restent inertes : on n’y accède qu’en validant
+ * celle où l’on est.
+ */
+const STEPS = [
+  { label: 'Panier', path: ROUTES.cart },
+  { label: 'Livraison', path: ROUTES.checkoutShipping },
+  { label: 'Paiement', path: ROUTES.checkoutPayment },
+] as const
+
+export default function CheckoutStepper({ current = 1 }: { current?: 1 | 2 | 3 }) {
+  return (
+    <ol className="flex items-center gap-5 max-md:gap-3">
+      {STEPS.map(({ label, path }, index) => {
+        const step = index + 1
+        const active = step === current
+        const done = step < current
+
+        const bullet = (
+          <>
+            <span
+              aria-hidden="true"
+              className={`grid h-[30px] w-[30px] shrink-0 place-items-center rounded-full text-[13px] font-medium ${
+                active ? 'bg-accent text-white' : done ? 'bg-black text-white' : 'bg-carte-gris text-texte-gris'
+              }`}
+            >
+              {step}
+            </span>
+            <span
+              className={`text-[13px] ${active ? 'font-medium text-black' : done ? 'text-black' : 'text-texte-gris'} max-md:hidden`}
+            >
+              {label}
+            </span>
+          </>
+        )
+
+        return (
+          <li key={label} className="flex items-center gap-2.5">
+            {done ? (
+              <Link
+                to={path}
+                className={`flex items-center gap-2.5 underline-offset-4 hover:underline ${FOCUS}`}
+              >
+                {bullet}
+                <span className="sr-only">Étape terminée, revenir</span>
+              </Link>
+            ) : (
+              <>
+                {bullet}
+                {active && <span className="sr-only">Étape en cours</span>}
+              </>
+            )}
+          </li>
+        )
+      })}
+    </ol>
+  )
+}

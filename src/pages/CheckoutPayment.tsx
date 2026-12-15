@@ -1,0 +1,284 @@
+import { useEffect, useMemo, useRef, useState } from 'react'
+import { Link, useNavigate } from 'react-router-dom'
+import { Pencil } from 'lucide-react'
+import Seo from '../components/Seo'
+import CheckoutShell from '../components/checkout/CheckoutShell'
+import OrderRecap from '../components/checkout/OrderRecap'
+import PaymentPicker from '../components/checkout/PaymentPicker'
+import { BOX, CARD, FOCUS, H2, LABEL, SOLID } from '../components/cart/tokens'
+import { formatPrice } from '../config'
+import { useCart } from '../context/CartContext'
+import { PROMO_CODES } from '../data/cartConfig'
+import { findPaymentMethod } from '../data/paymentMethods'
+import { computeTotals, deliveryWindow, findShippingMethod } from '../lib/cartService'
+import {
+  billingOf,
+  fullName,
+  hasErrors,
+  initialCheckout,
+  validatePaymentStep,
+  validateShippingStep,
+  writeCheckout,
+  type CheckoutAddress,
+  type CheckoutData,
+} from '../lib/checkout'
+import { placeOrder } from '../lib/orders'
+import { track } from '../lib/analytics'
+import { ROUTES } from '../routes'
+
+/**
+ * Étape 3 : relire, puis régler.
+ *
+ * Ce qui a été saisi à l’étape précédente est rappelé en clair, avec un lien
+ * pour le corriger : une adresse fausse se repère ici ou jamais. Le choix du
+ * moyen de paiement vient ensuite, puis le bouton — qui porte le montant
+ * exact, parce qu’un bouton « Payer » sans chiffre demande une confiance
+ * qu’on n’a pas à exiger.
+ */
+export default function CheckoutPayment() {
+  const navigate = useNavigate()
+  const { lines, count, subtotal, options, hasOutOfStock, clear } = useCart()
+  const [data, setData] = useState<CheckoutData>(initialCheckout)
+  const [submitted, setSubmitted] = useState(false)
+  const [sending, setSending] = useState(false)
+  /**
+   * Commande déjà enregistrée. Vider le panier fait repasser cette page par
+   * un rendu où il est vide : sans ce drapeau, la garde ci-dessous renverrait
+   * au panier au lieu de laisser la confirmation s’afficher.
+   */
+  const placed = useRef(false)
+
+  useEffect(() => {
+    writeCheckout(data)
+  }, [data])
+
+  const method = findShippingMethod(options.country, options.shipping)
+  const payment = findPaymentMethod(options.country, data.payment)
+  const fee = payment?.fee ?? 0
+
+  const promo = options.promo ? PROMO_CODES.find((p) => p.code === options.promo) ?? null : null
+  const totals = computeTotals({ subtotal, promo, method, giftWrap: options.gift.wrap, fee })
+
+  /** Ce qui manquait à l’étape précédente : on n’encaisse pas sans adresse. */
+  const shippingErrors = useMemo(
+    () => validateShippingStep(data, options.country, options.shipping, method?.pickup),
+    [data, options.country, options.shipping, method?.pickup],
+  )
+
+  useEffect(() => {
+    if (placed.current) return
+    if (lines.length === 0) {
+      navigate(ROUTES.cart, { replace: true })
+      return
+    }
+    if (hasErrors(shippingErrors)) navigate(ROUTES.checkoutShipping, { replace: true })
+  }, [lines.length, shippingErrors, navigate])
+
+  const errors = validatePaymentStep(data)
+  const shown = submitted ? errors : {}
+
+  function submit() {
+    setSubmitted(true)
+    if (hasErrors(errors) || hasOutOfStock) return
+
+    setSending(true)
+    placed.current = true
+    const window = method && !method.pickup ? deliveryWindow(method) : null
+    const order = placeOrder({
+      contact: data.contact,
+      shippingAddress: method?.pickup ? null : data.shippingAddress,
+      shippingMethod: method ? { id: method.id, label: method.label } : null,
+      paymentMethod: payment ? { id: payment.id, label: payment.label } : null,
+      items: lines.map((line) => ({
+        productId: line.productId,
+        qty: line.qty,
+        shade: line.shade,
+        variantId: line.variantId,
+        engraving: line.engraving,
+        name: line.product.name,
+        brand: line.product.brand,
+        unitPrice: line.unitPrice,
+        variantLabel: line.variant?.label,
+      })),
+      samples: options.samples,
+      gift: options.gift,
+      promo: options.promo,
+      totals: {
+        subtotal: totals.subtotal,
+        discount: totals.discount,
+        giftWrap: totals.giftWrap,
+        shipping: totals.shipping,
+        fee: totals.fee,
+        total: totals.total,
+        points: totals.points,
+      },
+      deliveryWindow: window ? [window[0].toISOString(), window[1].toISOString()] : null,
+    })
+
+    track('add_payment_info', { payment: data.payment, total: totals.total })
+    track('purchase', { order: order.number, total: totals.total, count })
+
+    // Le panier se vide une fois la commande enregistrée, pas avant : si
+    // l’enregistrement échouait, la cliente retrouverait ses articles.
+    clear()
+    navigate(`${ROUTES.orderConfirmation}?commande=${order.number}`, { replace: true })
+  }
+
+  const billing = billingOf(data)
+
+  return (
+    <CheckoutShell step={3} back={ROUTES.checkoutShipping} backLabel="Retour à la livraison">
+      <Seo
+        title="Paiement"
+        description="Vérifiez votre commande et choisissez votre moyen de paiement."
+        path={ROUTES.checkoutPayment}
+        noindex
+      />
+
+      <div className="gap-[50px] lg:grid lg:grid-cols-[1fr_440px] lg:items-start">
+        {/* ───────────────────────────────── colonne gauche */}
+        <div className="min-w-0">
+          <section aria-labelledby="verification" className={CARD}>
+            <h1 id="verification" className={H2}>
+              Vérifiez vos informations
+            </h1>
+
+            <div className="mt-6 grid gap-6 sm:grid-cols-2">
+              <Recap title="Contact" to={ROUTES.checkoutShipping}>
+                <p className="text-[14px] text-black">{fullName(data.contact)}</p>
+                <p className="mt-1 break-words text-[13px] text-texte-gris">{data.contact.email}</p>
+                <p className="text-[13px] text-texte-gris">{data.contact.phone}</p>
+              </Recap>
+
+              <Recap title={method?.pickup ? 'Retrait' : 'Livraison'} to={ROUTES.checkoutShipping}>
+                {method?.pickup ? (
+                  <p className="text-[14px] text-black">{method.label}</p>
+                ) : (
+                  <AddressLines address={data.shippingAddress} />
+                )}
+                {method && <p className="mt-2 text-[13px] text-texte-gris">{method.label}</p>}
+              </Recap>
+
+              {!data.billingSame && (
+                <Recap title="Facturation" to={ROUTES.checkoutShipping}>
+                  <AddressLines address={billing} />
+                </Recap>
+              )}
+
+              {options.gift.message.trim() !== '' && (
+                <Recap title="Message cadeau" to={ROUTES.cart}>
+                  <p className="text-[13px] italic leading-relaxed text-texte-gris">
+                    « {options.gift.message.trim()} »
+                  </p>
+                </Recap>
+              )}
+            </div>
+          </section>
+
+          <section aria-labelledby="paiement" className={`${CARD} mt-5`}>
+            <h2 id="paiement" className={H2}>
+              Moyen de paiement
+            </h2>
+            <PaymentPicker
+              country={options.country}
+              shippingId={options.shipping}
+              value={data.payment}
+              onChange={(id) => setData((prev) => ({ ...prev, payment: id }))}
+              error={shown.payment}
+            />
+
+            {/* Dire ce qui est branché, et ce qui ne l’est pas. Une cliente qui
+                clique sur « Payer » doit savoir qu’aucun montant ne sera
+                prélevé tant que la maison n’a pas ouvert son compte marchand. */}
+            <p className="mt-5 border-t border-[#e6e6e6] pt-5 text-[13px] leading-relaxed text-texte-gris">
+              Le service de paiement n’est pas encore ouvert sur cette boutique : aucune somme ne sera prélevée. Votre
+              commande nous parvient et nous vous rappelons pour la régler et convenir de la livraison.
+            </p>
+          </section>
+
+          <section aria-labelledby="conditions" className={`${CARD} mt-5`}>
+            <h2 id="conditions" className="sr-only">
+              Conditions
+            </h2>
+            <label className={`flex cursor-pointer items-start gap-3 ${FOCUS}`}>
+              <input
+                type="checkbox"
+                checked={data.terms}
+                onChange={(e) => setData((prev) => ({ ...prev, terms: e.target.checked }))}
+                aria-invalid={shown.terms ? true : undefined}
+                className={`${BOX} mt-1`}
+              />
+              <span className="text-[14px] leading-relaxed text-black">
+                J’ai lu et j’accepte les{' '}
+                <Link to="/conditions-generales" className={`underline underline-offset-4 ${FOCUS}`}>
+                  conditions générales de vente
+                </Link>{' '}
+                et la{' '}
+                <Link to="/confidentialite" className={`underline underline-offset-4 ${FOCUS}`}>
+                  politique de confidentialité
+                </Link>
+                .
+              </span>
+            </label>
+            {shown.terms && (
+              <p role="alert" className="mt-3 text-[13px] text-black">
+                {shown.terms}
+              </p>
+            )}
+          </section>
+        </div>
+
+        {/* ───────────────────────────────── colonne droite */}
+        <aside className="mt-5 lg:sticky lg:top-6 lg:mt-0">
+          <OrderRecap
+            fee={fee}
+            feeLabel={payment ? `Frais · ${payment.label}` : 'Frais de paiement'}
+            action={
+              <button
+                type="button"
+                onClick={submit}
+                disabled={hasOutOfStock || sending}
+                className={`${SOLID} ${FOCUS}`}
+              >
+                {sending ? 'Enregistrement…' : `Commander · ${formatPrice(totals.total)}`}
+              </button>
+            }
+          />
+        </aside>
+      </div>
+    </CheckoutShell>
+  )
+}
+
+/** Un bloc d’information déjà saisie, avec son lien de correction. */
+function Recap({ title, to, children }: { title: string; to: string; children: React.ReactNode }) {
+  return (
+    <div>
+      <div className="flex items-baseline justify-between gap-3">
+        <p className={LABEL}>{title}</p>
+        <Link
+          to={to}
+          className={`inline-flex items-center gap-1 text-[12px] text-texte-gris underline-offset-4 transition-colors duration-150 hover:text-black hover:underline ${FOCUS}`}
+        >
+          <Pencil size={12} strokeWidth={1.8} aria-hidden="true" />
+          Modifier
+          <span className="sr-only"> {title.toLowerCase()}</span>
+        </Link>
+      </div>
+      <div className="mt-2">{children}</div>
+    </div>
+  )
+}
+
+function AddressLines({ address }: { address: CheckoutAddress }) {
+  return (
+    <>
+      <p className="text-[14px] leading-snug text-black">{address.address}</p>
+      <p className="mt-1 text-[13px] text-texte-gris">{address.city}</p>
+      {address.landmark.trim() !== '' && (
+        <p className="text-[13px] text-texte-gris">Repère : {address.landmark}</p>
+      )}
+      {address.notes.trim() !== '' && <p className="mt-1 text-[13px] text-texte-gris">{address.notes}</p>}
+    </>
+  )
+}

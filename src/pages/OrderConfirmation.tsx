@@ -1,0 +1,222 @@
+import { useEffect, useMemo, useState } from 'react'
+import { Link, useSearchParams } from 'react-router-dom'
+import { Check, Package, Phone } from 'lucide-react'
+import Seo from '../components/Seo'
+import Logo from '../components/Logo'
+import { CARD, FOCUS, GHOST, H2, LABEL, SOLID } from '../components/cart/tokens'
+import { SHOP, formatPrice } from '../config'
+import { formatDeliveryWindow } from '../lib/cartService'
+import { findOrder, STATUS_LABEL, type Order } from '../lib/orders'
+import { clearCheckout } from '../lib/checkout'
+import { ROUTES } from '../routes'
+
+/**
+ * Confirmation de commande.
+ *
+ * Elle répond à trois questions, dans cet ordre : est-ce passé, que se
+ * passe-t-il ensuite, et qu’ai-je commandé. Le numéro est en tête parce que
+ * c’est la seule chose à noter ; la suite du parcours est dite en clair,
+ * étape par étape, plutôt que promise par une icône.
+ */
+export default function OrderConfirmation() {
+  const [params] = useSearchParams()
+  const number = params.get('commande')
+  const [order, setOrder] = useState<Order | null>(null)
+  const [loaded, setLoaded] = useState(false)
+
+  useEffect(() => {
+    setOrder(number ? findOrder(number) : null)
+    setLoaded(true)
+    // Les informations de commande ont servi : la prochaine repart propre,
+    // en se remplissant depuis la fiche de profil enregistrée.
+    clearCheckout()
+  }, [number])
+
+  const window = useMemo(() => {
+    if (!order?.deliveryWindow) return ''
+    const [start, end] = order.deliveryWindow
+    return formatDeliveryWindow([new Date(start), new Date(end)])
+  }, [order])
+
+  if (!loaded) return <div className="min-h-[60vh] bg-page-gris" aria-busy="true" />
+
+  if (!order) {
+    return (
+      <Frame>
+        <section className={`${CARD} text-center`}>
+          <h1 className={H2}>Cette commande est introuvable</h1>
+          <p className="mx-auto mt-3 max-w-[460px] text-[15px] leading-relaxed text-texte-gris">
+            Le lien de confirmation a peut-être expiré. Vos commandes restent consultables depuis votre compte.
+          </p>
+          <div className="mt-6 flex flex-wrap justify-center gap-3">
+            <Link to={`${ROUTES.account}?onglet=commandes`} className={`${GHOST} ${FOCUS}`}>
+              Mes commandes
+            </Link>
+            <Link to={ROUTES.catalog} className={`${GHOST} ${FOCUS}`}>
+              Retour à la boutique
+            </Link>
+          </div>
+        </section>
+      </Frame>
+    )
+  }
+
+  const placed = new Intl.DateTimeFormat('fr-FR', { dateStyle: 'long', timeStyle: 'short' }).format(
+    new Date(order.placedAt),
+  )
+
+  return (
+    <Frame>
+      <Seo
+        title={`Commande ${order.number}`}
+        description="Votre commande est enregistrée."
+        path={ROUTES.orderConfirmation}
+        noindex
+      />
+
+      <section aria-labelledby="merci" className={CARD}>
+        <span aria-hidden="true" className="grid h-[44px] w-[44px] place-items-center rounded-full bg-black">
+          <Check size={22} strokeWidth={2.2} className="text-white" />
+        </span>
+        <h1 id="merci" className="mt-5 text-[26px] font-bold leading-tight text-black">
+          Merci {order.contact.firstName.trim() || ''}, votre commande est enregistrée.
+        </h1>
+        <p className="mt-3 max-w-[560px] text-[15px] leading-relaxed text-texte-gris">
+          Un récapitulatif part à l’adresse <span className="text-black">{order.contact.email}</span>. Conservez le
+          numéro ci-dessous : c’est lui qui nous permet de retrouver votre commande.
+        </p>
+
+        <dl className="mt-6 flex flex-wrap gap-x-10 gap-y-5 border-t border-[#e6e6e6] pt-6">
+          <div>
+            <dt className={LABEL}>Numéro</dt>
+            <dd className="mt-1.5 text-[17px] font-bold tracking-[.04em] text-black">{order.number}</dd>
+          </div>
+          <div>
+            <dt className={LABEL}>Passée le</dt>
+            <dd className="mt-1.5 text-[15px] text-black">{placed}</dd>
+          </div>
+          <div>
+            <dt className={LABEL}>Montant</dt>
+            <dd className="mt-1.5 text-[15px] font-bold text-black">{formatPrice(order.totals.total)}</dd>
+          </div>
+          <div>
+            <dt className={LABEL}>État</dt>
+            <dd className="mt-1.5 text-[15px] text-black">{STATUS_LABEL[order.status]}</dd>
+          </div>
+        </dl>
+      </section>
+
+      {/* Ce qui va se passer, dit sans détour : le paiement n’est pas encaissé,
+          c’est la maison qui rappelle. Promettre un suivi automatique qui
+          n’existe pas se paierait au premier appel du service client. */}
+      <section aria-labelledby="suite" className={`${CARD} mt-5`}>
+        <h2 id="suite" className={H2}>
+          Et maintenant ?
+        </h2>
+        <ol className="mt-6 flex flex-col gap-6">
+          <Step icon={<Phone size={16} strokeWidth={1.8} />} title="Nous vous appelons">
+            {SHOP.name} vous contacte au {order.contact.phone} pour confirmer la commande et le règlement
+            {order.paymentMethod ? ` par ${order.paymentMethod.label}` : ''}.
+          </Step>
+          <Step icon={<Package size={16} strokeWidth={1.8} />} title="Nous préparons votre commande">
+            {order.shippingMethod?.label ?? 'Livraison'}
+            {window ? ` · estimée ${window}` : ''}
+            {order.shippingAddress
+              ? ` · ${order.shippingAddress.address}, ${order.shippingAddress.city}`
+              : ''}
+          </Step>
+        </ol>
+      </section>
+
+      <section aria-labelledby="detail" className={`${CARD} mt-5`}>
+        <h2 id="detail" className={H2}>
+          Détail
+        </h2>
+        <ul className="mt-5 flex flex-col gap-4 border-b border-[#e6e6e6] pb-5">
+          {order.items.map((item, index) => (
+            <li key={`${item.productId}-${index}`} className="flex items-baseline justify-between gap-4">
+              <span className="min-w-0">
+                <span className="block text-[12px] uppercase tracking-grotesk text-black">{item.brand}</span>
+                <span className="mt-0.5 block text-[13px] leading-snug text-texte-gris">
+                  {item.name}
+                  {item.variantLabel ? ` · ${item.variantLabel}` : ''} · ×{item.qty}
+                </span>
+              </span>
+              <span className="shrink-0 text-[13px] font-medium text-black">
+                {formatPrice(item.unitPrice * item.qty)}
+              </span>
+            </li>
+          ))}
+        </ul>
+
+        <dl className="mt-5 flex flex-col gap-3 text-[15px]">
+          <Row label="Sous-total" value={formatPrice(order.totals.subtotal)} />
+          {order.totals.discount > 0 && (
+            <Row label={`Remise · ${order.promo ?? ''}`} value={`− ${formatPrice(order.totals.discount)}`} />
+          )}
+          <Row
+            label="Livraison"
+            value={order.totals.shipping === 0 ? 'Offerte' : formatPrice(order.totals.shipping)}
+          />
+          {order.totals.fee > 0 && <Row label="Frais de paiement" value={formatPrice(order.totals.fee)} />}
+        </dl>
+        <div className="mt-5 flex items-baseline justify-between border-t border-[#e6e6e6] pt-5">
+          <p className="text-[17px] font-bold text-black">Total</p>
+          <p className="text-[20px] font-bold text-black">{formatPrice(order.totals.total)}</p>
+        </div>
+        {order.totals.points > 0 && (
+          <p className="mt-3 text-[13px] text-texte-gris">
+            Cette commande vous rapporte {order.totals.points} points de fidélité.
+          </p>
+        )}
+      </section>
+
+      <div className="mt-5 flex flex-wrap gap-3">
+        <Link to={ROUTES.catalog} className={`${SOLID} sm:w-auto ${FOCUS}`}>
+          Continuer mes achats
+        </Link>
+        <Link to={`${ROUTES.account}?onglet=commandes`} className={`${GHOST} ${FOCUS}`}>
+          Voir mes commandes
+        </Link>
+      </div>
+    </Frame>
+  )
+}
+
+function Frame({ children }: { children: React.ReactNode }) {
+  return (
+    <div className="min-h-screen bg-page-gris font-grotesk">
+      <header className="border-b border-[#e0e0e0] bg-white">
+        <div className="mx-auto w-full max-w-[1320px] px-5 py-5 md:px-8">
+          <Link to={ROUTES.home} aria-label="Retour à l’accueil" className={`inline-flex ${FOCUS}`}>
+            <Logo size={44} asLink={false} />
+          </Link>
+        </div>
+      </header>
+      <div className="mx-auto w-full max-w-[760px] px-5 pb-20 pt-8 md:px-8">{children}</div>
+    </div>
+  )
+}
+
+function Step({ icon, title, children }: { icon: React.ReactNode; title: string; children: React.ReactNode }) {
+  return (
+    <li className="flex items-start gap-4">
+      <span aria-hidden="true" className="mt-0.5 grid h-[34px] w-[34px] shrink-0 place-items-center rounded-full bg-carte-gris text-black">
+        {icon}
+      </span>
+      <span className="min-w-0">
+        <span className="block text-[14px] font-medium text-black">{title}</span>
+        <span className="mt-1 block text-[14px] leading-relaxed text-texte-gris">{children}</span>
+      </span>
+    </li>
+  )
+}
+
+function Row({ label, value }: { label: string; value: string }) {
+  return (
+    <div className="flex items-baseline justify-between gap-4">
+      <dt className="text-texte-gris">{label}</dt>
+      <dd className="font-medium text-black">{value}</dd>
+    </div>
+  )
+}

@@ -1,0 +1,10 @@
+# ROSERA
+User-agent: *
+Allow: /
+
+# Pages propres à chaque visiteur ou sans contenu à indexer.
+Disallow: /panier
+Disallow: /login
+Disallow: /*?q=
+
+Sitemap: https://rosera.example/sitemap.xml
