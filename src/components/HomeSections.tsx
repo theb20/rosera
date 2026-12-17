@@ -502,7 +502,7 @@ const giftServices = [
 export function HolidayEdit() {
   return (
     <section className="mt-[72px]">
-      <div className=" px-10 max-md:px-03">
+      <div className="px-10">
       <SectionHeader
         title="Une sélection festive"
         subtitle="Célébrez les beaux moments avec des créations parfumées et des présents choisis avec soin."

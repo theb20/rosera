@@ -4,13 +4,34 @@ import react from '@vitejs/plugin-react'
 import tailwindcss from '@tailwindcss/vite'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { splashHtml } from './src/data/splashMarkup'
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url))
+
+/**
+ * Pose l’écran de chargement dans `index.html`, juste avant `#root`.
+ *
+ * Il est écrit là plutôt que dans le composant React pour s’afficher dès
+ * l’arrivée du HTML et de la feuille de style, sans attendre le paquet
+ * JavaScript. Les tracés viennent de `src/data/splashMarkup.ts`, les mêmes
+ * que ceux du composant : un seul endroit à corriger si le logo change.
+ */
+function splash() {
+  return {
+    name: 'rosera-splash',
+    transformIndexHtml: {
+      order: 'pre' as const,
+      handler: (html: string) =>
+        html.replace('<div id="root"></div>', `${splashHtml()}<div id="root"></div>`),
+    },
+  }
+}
 
 export default defineConfig({
   plugins: [
     react(),
     tailwindcss(),
+    splash(),
   ],
 
   // Alias de chemins

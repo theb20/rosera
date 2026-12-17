@@ -12,6 +12,7 @@ import CartSkeleton from './components/cart/CartSkeleton'
 import Home from './pages/Home'
 import { SmoothScroll } from './motion'
 import { ROUTES } from './routes'
+import { markContentLoaded } from './lib/appReady'
 import { fetchProducts } from './lib/api'
 import { replaceProducts } from './data/products'
 
@@ -60,6 +61,10 @@ export default function App() {
       .catch((error: unknown) => {
         if (active) setCatalogError(error instanceof Error ? error.message : 'Catalogue indisponible')
       })
+      // Dans les deux cas : l’écran de chargement n’a plus à attendre. En
+      // erreur aussi, sinon le message d’indisponibilité resterait caché
+      // derrière le monogramme jusqu’au filet de sécurité.
+      .finally(markContentLoaded)
     return () => {
       active = false
     }

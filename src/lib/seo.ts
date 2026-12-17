@@ -12,7 +12,7 @@ import type { Product } from '../data/products'
  * Le domaine par défaut est celui de production.
  */
 export const SITE = {
-  url: String(import.meta.env.VITE_SITE_URL ?? 'https://rosera.ci').replace(/\/+$/, ''),
+  url: String(import.meta.env.VITE_SITE_URL ?? 'https://rosera-by-skignas.web.app').replace(/\/+$/, ''),
   locale: 'fr_FR',
   /** Image des aperçus de partage. En JPG/PNG : les réseaux refusent le SVG. */
   defaultImage: '/imgs/og-image.jpg',

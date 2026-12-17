@@ -60,6 +60,21 @@ schéma sans supprimer les enregistrements existants. Les services commandes,
 clients, opérations et notifications utilisent la même base. En Docker Compose,
 les services protégés contactent l'authentification via le nom réseau `auth`.
 
+## Railway
+
+Configurez le répertoire racine du service sur `backend/` et utilisez le
+`Dockerfile` fourni. Il compile les sept services métier et la gateway dans
+une seule image; le lanceur les supervise dans le même conteneur. Seule la
+gateway est exposée sur le port Railway `PORT`.
+
+Attachez un volume persistant sur `/data` et définissez `DATA_DIR=/data`.
+N’utilisez qu’une réplique et désactivez Serverless : les services partagent
+un fichier SQLite. Réglez le health check sur `/healthz` et définissez
+`CORS_ALLOWED_ORIGINS`, `ADMIN_EMAIL` et `ADMIN_PASSWORD` comme variables
+Railway; ne placez aucun secret ni fichier de données dans le dépôt. Le fichier
+`.dockerignore` exclut les données locales et les fichiers d’environnement du
+contexte de build.
+
 ## Catalogue
 
 - `GET /v1/catalog/products` — produits actifs, public.

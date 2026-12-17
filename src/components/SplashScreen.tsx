@@ -1,140 +1,103 @@
-import { useEffect, useRef, useState } from 'react'
-import { SHOP } from '../config'
-import { markAppReady } from '../lib/appReady'
-import { LOGO_FILL, LOGO_STROKES, LOGO_VIEWBOX } from '../data/logoPaths'
+import { useEffect } from 'react'
+import { contenuPret, markAppReady } from '../lib/appReady'
+import { SPLASH_CLE, SPLASH_ID } from '../lib/splashKeys'
 
 /**
- * Écran de chargement : le monogramme se dessine, puis se remplit.
+ * Pilote l’écran de chargement — il ne le dessine pas.
  *
- * Le trait est obtenu par `stroke-dasharray` / `stroke-dashoffset` — le
- * tireté fait la longueur du tracé, et on le décale jusqu’à zéro, si bien
- * que la ligne paraît avancer. `pathLength="1"` normalise chaque boucle :
- * sans lui, il faudrait mesurer chaque chemin en JavaScript et les longues
- * boucles iraient plus vite que les courtes.
+ * Le monogramme qui se trace puis se remplit est écrit dans `index.html`
+ * (voir `data/splashMarkup.ts`), et non ici. La raison tient à l’ordre des
+ * choses : un composant React n’existe qu’une fois le paquet JavaScript
+ * téléchargé, analysé et exécuté. À la première ouverture sur une connexion
+ * lente, cela faisait plusieurs secondes de page blanche, *puis* l’écran de
+ * chargement — l’habillage arrivait après l’attente qu’il devait habiller.
+ * Écrit dans le HTML, le monogramme s’affiche dès la feuille de style
+ * arrivée, sans une ligne de JavaScript.
  *
- * Deux calques superposés : les huit boucles en trait, qui s’écrivent l’une
- * après l’autre, puis une seule forme pleine en `evenodd` qui apparaît par
- * dessus — c’est elle qui creuse les vides du bouton de rose, ce que des
- * chemins séparés ne savent pas faire.
+ * Ce composant ne garde donc qu’un rôle : décider quand l’écran s’en va.
+ * Il attend trois choses, et non plus un simple minuteur :
+ *   — le tracé joué en entier, pour ne pas couper l’animation au milieu ;
+ *   — les polices d’affichage, dont l’arrivée tardive faisait sauter le
+ *     texte de la page sous les yeux de la visiteuse ;
+ *   — le catalogue, pour qu’elle découvre une boutique garnie et non des
+ *     rayons qui se remplissent après coup.
+ *
+ * Il peut donc durer : c’est voulu. Une attente habillée se supporte, une
+ * page blanche non. Reste le filet de `SECURITE_MS` — une API muette ne doit
+ * pas retenir la boutique pour toujours.
  *
  * Ce qu’il ne fait pas, volontairement :
- *   — il ne retient pas la page. Le contenu est là derrière, et l’écran
- *     s’efface dès que la police d’affichage est prête, sans attendre un
- *     temps rond. Un chargement inventé est du temps volé.
  *   — il ne revient pas à chaque page. Une fois par session : revoir
  *     l’animation en revenant de la page d’aide serait une punition.
- *   — il ne piège pas la lecture : `aria-hidden`, et un `role="status"`
- *     discret annonce simplement « Chargement ».
+ *   — il ne piège pas la lecture : `aria-hidden` sur le dessin, et un
+ *     `role="status"` discret annonce simplement « Chargement ».
  */
 
-/** Durée du tracé, en ms. Au-delà on n’attend plus : on efface. */
+/** Durée du tracé, en ms : en deçà, l’animation serait tronquée. */
 const TRACE_MS = 1700
-const SECURITE_MS = 4000
-const CLE = 'rosera-splash'
+
+/** Version sans mouvement : le monogramme fini, montré brièvement. */
+const TRACE_REDUIT_MS = 400
+
+/**
+ * Filet de sécurité.
+ *
+ * Généreux à dessein — c’est tout l’objet du réglage : à la première
+ * ouverture, le chargement a le droit de prendre du temps. Il ne borne pas
+ * une attente normale, il empêche seulement l’écran de rester indéfiniment
+ * si une police ou l’API ne répond jamais.
+ */
+const SECURITE_MS = 15000
+
+/** Durée du fondu de sortie, accordée à `.ecran-chargement` dans `index.css`. */
+const FONDU_MS = 420
 
 export default function SplashScreen() {
-  // L’état initial se décide avant le premier rendu : afficher puis cacher
-  // ferait clignoter l’écran chez qui l’a déjà vu.
-  const [visible, setVisible] = useState(() => {
-    if (typeof window === 'undefined') return false
-    let montrer = true
-    try {
-      montrer = sessionStorage.getItem(CLE) !== 'vu'
-    } catch {
-      /* stockage refusé : on montre */
-    }
-    // Déjà vu : rien ne masque la boutique, elle est prête tout de suite.
-    if (!montrer) markAppReady()
-    return montrer
-  })
-  const [sortie, setSortie] = useState(false)
-  const minuteurs = useRef<number[]>([])
-
   useEffect(() => {
-    if (!visible) return
+    const ecran = document.getElementById(SPLASH_ID)
+
+    // Absent : le petit script d’`index.html` l’a déjà retiré, parce que la
+    // visiteuse l’a vu plus tôt dans la session. Rien ne masque la boutique,
+    // elle est prête tout de suite.
+    if (!ecran) {
+      markAppReady()
+      return
+    }
 
     try {
-      sessionStorage.setItem(CLE, 'vu')
+      sessionStorage.setItem(SPLASH_CLE, 'vu')
     } catch {
       /* stockage refusé : l’écran se reverra, sans conséquence */
     }
 
-    // Mouvement réduit : on montre le monogramme fini, brièvement, sans
-    // le tracé. L’écran reste — c’est un repère de chargement — mais il
-    // ne bouge pas.
-    const reduit = window.matchMedia('(prefers-reduced-motion: reduce)').matches
-    const duree = reduit ? 400 : TRACE_MS
+    const minuteurs: number[] = []
+    const apres = (ms: number) =>
+      new Promise<void>((resolve) => {
+        minuteurs.push(window.setTimeout(resolve, ms))
+      })
 
-    const effacer = () => {
-      setSortie(true)
-      // Le signal part avec le début du fondu, pas à la fin : la fenêtre
-      // de consentement apparaît ainsi dans le même mouvement, sans
-      // temps mort entre les deux.
-      markAppReady()
-      minuteurs.current.push(window.setTimeout(() => setVisible(false), 420))
-    }
-
-    // La police d’affichage est ce qui se voit arriver en retard : tant
-    // qu’elle manque, le nom s’affiche dans une autre fonte puis saute.
-    const prete = document.fonts?.ready ?? Promise.resolve()
     let fini = false
-    const termine = () => {
+    const effacer = () => {
       if (fini) return
       fini = true
-      effacer()
+      ecran.classList.add('ecran-chargement--sort')
+      // Le signal part avec le début du fondu, pas à la fin : la fenêtre de
+      // consentement apparaît ainsi dans le même mouvement, sans temps mort.
+      markAppReady()
+      minuteurs.push(window.setTimeout(() => ecran.remove(), FONDU_MS))
     }
 
-    Promise.all([prete, new Promise((r) => minuteurs.current.push(window.setTimeout(r, duree)))])
-      .then(termine)
-      .catch(termine)
+    const reduit = window.matchMedia('(prefers-reduced-motion: reduce)').matches
+    const polices = document.fonts?.ready ?? Promise.resolve()
 
-    // Filet : une police qui n’arrive jamais ne doit pas retenir l’écran.
-    minuteurs.current.push(window.setTimeout(termine, SECURITE_MS))
+    Promise.all([polices, contenuPret, apres(reduit ? TRACE_REDUIT_MS : TRACE_MS)])
+      .then(effacer)
+      .catch(effacer)
 
-    const liste = minuteurs.current
-    return () => liste.forEach(clearTimeout)
-  }, [visible])
+    minuteurs.push(window.setTimeout(effacer, SECURITE_MS))
 
-  if (!visible) return null
+    return () => minuteurs.forEach(clearTimeout)
+  }, [])
 
-  return (
-    <div
-      className={`ecran-chargement ${sortie ? 'ecran-chargement--sort' : ''}`}
-      role="status"
-      aria-live="polite"
-    >
-      <span className="sr-only">Chargement</span>
-
-      <div className="flex flex-col items-center gap-6">
-        <svg
-          viewBox={LOGO_VIEWBOX}
-          className="h-[132px] w-[132px] max-md:h-[104px] max-md:w-[104px]"
-          aria-hidden="true"
-          focusable="false"
-        >
-          <g className="trace-logo">
-            {LOGO_STROKES.map((d, i) => (
-              <path
-                key={i}
-                d={d}
-                fill="none"
-                stroke="#1b1b1f"
-                strokeWidth={6}
-                strokeLinecap="round"
-                strokeLinejoin="round"
-                pathLength={1}
-                // Chaque boucle part un peu après la précédente : la
-                // silhouette d’abord, les détails ensuite.
-                style={{ animationDelay: `${i * 110}ms` }}
-              />
-            ))}
-          </g>
-          {/* Le plein arrive quand le trait est posé. */}
-          <path className="plein-logo" d={LOGO_FILL} fill="#1b1b1f" fillRule="evenodd" />
-        </svg>
-
-        <p className="nom-chargement font-display text-[13px] uppercase text-[#1b1b1f]">{SHOP.name}</p>
-      </div>
-    </div>
-  )
+  return null
 }

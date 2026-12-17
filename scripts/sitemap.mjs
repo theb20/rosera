@@ -16,7 +16,7 @@ import { loadEnv } from 'vite'
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..')
 const env = loadEnv('production', root, 'VITE_')
-const site = (process.env.VITE_SITE_URL ?? env.VITE_SITE_URL ?? 'https://rosera.ci').replace(/\/+$/, '')
+const site = (process.env.VITE_SITE_URL ?? env.VITE_SITE_URL ?? 'https://rosera-by-skignas.web.app').replace(/\/+$/, '')
 
 // Les données sont en TypeScript : on les compile en mémoire pour les lire.
 const bundle = await build({

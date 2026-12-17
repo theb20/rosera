@@ -40,3 +40,27 @@ export function onAppReady(fn: () => void): () => void {
   window.addEventListener(EVENEMENT, fn, { once: true })
   return () => window.removeEventListener(EVENEMENT, fn)
 }
+
+/*
+ * Second signal : « le catalogue est arrivé ».
+ *
+ * L’écran de chargement s’effaçait sur un minuteur, donc parfois avant que
+ * les produits soient là : la cliente voyait une boutique vide se remplir
+ * sous ses yeux. Il attend maintenant ce signal, émis par `App` que la
+ * requête ait abouti ou échoué — un catalogue en erreur doit révéler son
+ * message d’erreur, pas retenir l’écran.
+ *
+ * C’est une promesse et non un événement : l’écran peut l’attendre même si
+ * elle s’est résolue avant qu’il regarde.
+ */
+let signalerContenu: () => void = () => {}
+
+/** Résolue dès que la requête du catalogue est retombée, dans un sens ou dans l’autre. */
+export const contenuPret: Promise<void> = new Promise((resolve) => {
+  signalerContenu = resolve
+})
+
+/** Appelé par `App`, une fois la requête du catalogue terminée. */
+export function markContentLoaded(): void {
+  signalerContenu()
+}

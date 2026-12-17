@@ -1,0 +1,9 @@
+.git
+bin/
+data/
+.env
+.env.*
+*.sqlite
+*.sqlite-*
+*.db
+*.db-*
