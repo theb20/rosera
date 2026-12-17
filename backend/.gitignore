@@ -2,5 +2,6 @@ bin/
 data/
 .env
 .env.mail
+.env.mail.*
 .env.example
 .env.mail.example
