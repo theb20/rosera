@@ -1,0 +1,231 @@
+# Backend Go ROSERA
+
+Services Go accessibles derrière une gateway HTTP. Le catalogue, les clients,
+les commandes, les opérations et les notifications internes partagent une base
+SQLite. Le service administration/audit lit également cette base partagée.
+
+## Services
+
+- `gateway` — point d’entrée HTTP
+- `auth` — connexion administrateur
+- `catalog` — produits et catalogue
+- `orders` — commandes
+- `customers` — comptes clients
+- `operations` — tickets, retours, campagnes, fournisseurs, commandes et dépenses
+- `admin` — audit administratif
+- `notifications` — journal des notifications
+
+## Lancement local
+
+```bash
+cd backend
+test -e .env || cp .env.example .env
+set -a
+. ./.env
+set +a
+make build
+
+# Dans des terminaux séparés
+DATA_DIR=./data AUTH_PORT=8081 ./bin/auth
+DATA_DIR=./data CATALOG_PORT=8082 ./bin/catalog
+DATA_DIR=./data ORDERS_PORT=8083 ./bin/orders
+DATA_DIR=./data CUSTOMERS_PORT=8084 ./bin/customers
+DATA_DIR=./data OPERATIONS_PORT=8085 ./bin/operations
+DATA_DIR=./data ADMIN_PORT=8086 ./bin/admin
+DATA_DIR=./data NOTIFICATIONS_PORT=8087 ./bin/notifications
+GATEWAY_PORT=8080 ./bin/gateway
+```
+
+La gateway est disponible sur `http://localhost:8080`. À la racine du dépôt,
+`./play.sh` compile puis démarre tous les services et vérifie leurs health
+checks. Il démarre uniquement le backend, pas les serveurs Vite. Pour que le
+lanceur lise votre configuration locale, exportez d'abord les variables dans
+le terminal (`set -a; . backend/.env; set +a` depuis la racine).
+
+`CORS_ALLOWED_ORIGINS` accepte une liste d’origines séparées par des virgules
+et est appliqué à tous les services. La valeur d’exemple `*` conserve le
+comportement de développement; remplacez-la par les origines exactes du
+front-office et du back-office avant tout environnement partagé ou de
+production. Les requêtes avec identifiants cross-origin ne sont pas activées.
+
+## Docker
+
+```bash
+cd backend
+docker compose up --build
+```
+
+Le service catalogue crée `rosera.sqlite` dans `DATA_DIR` et applique son
+schéma sans supprimer les enregistrements existants. Les services commandes,
+clients, opérations et notifications utilisent la même base. En Docker Compose,
+les services protégés contactent l'authentification via le nom réseau `auth`.
+
+## Catalogue
+
+- `GET /v1/catalog/products` — produits actifs, public.
+- `GET /v1/catalog/products/{id}` — produit actif, public.
+- `GET /v1/catalog/products?all=true` — tous les produits, session
+  administrateur requise.
+- `POST /v1/catalog/products` et `PUT /v1/catalog/products/{id}` — création et
+  modification, session administrateur requise.
+- `POST /v1/catalog/products/bulk` — import de 1 à 500 produits en une seule
+  transaction, session administrateur requise.
+- `PATCH /v1/catalog/products/{id}/stock` — définition du stock d’un produit ou
+  d’une variante; enregistre le delta comme mouvement avec son motif.
+- `GET /v1/catalog/stock-movements?productId=&limit=&offset=` — historique
+  paginé des ajustements et des mouvements liés aux commandes, session
+  administrateur requise; renvoie aussi le coût unitaire et la devise lorsqu’ils
+  sont connus (`unitCost: null` pour les mouvements sans coût historisé).
+- `GET /v1/catalog/home-content` — bannières configurées de la page d’accueil,
+  public; renvoie une liste vide si aucune personnalisation n’est enregistrée.
+- `PUT /v1/catalog/home-content` — remplace les bannières de la page d’accueil,
+  session administrateur requise; accepte jusqu’à 10 images déjà servies sous
+  `/imgs/`. Une liste vide rétablit les bannières par défaut.
+- `GET /v1/catalog/home-navigation` — menu principal configuré, public;
+  renvoie une liste vide si aucune personnalisation n’est définie.
+- `PUT /v1/catalog/home-navigation` — modifie le menu, session administrateur
+  requise; les liens externes et les chemins de traversal sont refusés.
+- `PUT /v1/catalog/carts/{id}` — synchronise le contenu minimal d’un panier
+  anonyme; seules les références produit, variantes, options et quantités sont
+  conservées, sans coordonnées client ni prix.
+- `GET /v1/catalog/abandoned-carts?limit=&offset=` — paniers actifs sans
+  modification depuis 24 heures, session administrateur requise. Une commande
+  convertit le panier dans la même transaction; les instantanés expirent après
+  90 jours.
+- `GET /v1/admin/audit?limit=&offset=&q=` — journal paginé des actions
+  enregistrées, session administrateur requise; les écritures sont générées
+  par les services métier et ne sont pas acceptées directement depuis l’API.
+- `GET /v1/admin/reports/orders.csv` — export CSV des commandes et lignes de
+  commande enregistrées, session administrateur requise.
+- `GET /v1/admin/reports/operations.csv?resource=` — export CSV des tickets,
+  retours, campagnes, fournisseurs ou commandes fournisseurs, session
+  administrateur requise. La ressource `expenses` exporte le registre des
+  dépenses avec leurs montants et justificatifs référencés.
+- `DELETE /v1/catalog/products/{id}` — archivage logique, session
+  administrateur requise.
+
+Les écritures administratives valident le token en interrogeant le service
+auth. Les identifiants par défaut et le mot de passe de développement peuvent
+être remplacés par `ADMIN_EMAIL` et `ADMIN_PASSWORD`; définissez des valeurs
+fortes avant tout environnement partagé. Les sessions administrateur expirent
+après huit heures, sont conservées dans SQLite sous forme de hash de jeton, et
+peuvent être révoquées à la déconnexion. Les connexions et déconnexions
+réussies sont ajoutées au journal d’activité. Les tentatives de connexion sont
+limitées par adresse IP dans le processus auth.
+
+Les migrations SQLite 8, 9 et 10 ajoutent respectivement `site_content` pour
+les bannières et le menu, `carts` pour le suivi des paniers et le coût unitaire
+ainsi que la devise des mouvements de stock. Les mouvements historiques restent
+conservés; leur coût est marqué inconnu plutôt que reconstitué. La relance par
+e-mail n’est pas activée et aucun contact n’est collecté pour les paniers
+anonymes. Les instantanés anciens sont purgés au démarrage du catalogue, puis
+une fois par jour.
+
+## Commandes
+
+- `POST /v1/orders` — enregistre une demande de commande à partir des produits
+  actifs et de leurs prix et stocks en base; ignore les montants envoyés par le
+  navigateur et renvoie un jeton client aléatoire.
+- `POST /v1/orders/track` — permet le suivi invité avec le numéro de commande
+  et l’e-mail ou le téléphone correspondant. Les réponses omettent les
+  coordonnées et l’adresse; les recherches sont limitées à 20 par adresse IP
+  sur 15 minutes.
+- `GET /v1/orders` — liste les commandes, session administrateur requise.
+- `GET /v1/orders/{number}` — lecture par session administrateur ou par le
+  jeton client transmis dans `X-Order-Access-Token` (seul son hash est stocké).
+- `POST /v1/orders/{number}/returns` — demande de retour réservée à la commande
+  livrée et protégée par le même jeton privé. Le motif, les précisions, une
+  notification interne et une entrée d’audit sont enregistrés atomiquement;
+  aucun remboursement n’est déclenché.
+- `PATCH /v1/orders/{number}` — transition de statut, session administrateur
+  requise. La réponse comprend `statusHistory`; la confirmation réserve le
+  stock suivi et l’annulation le restitue.
+
+La création est une demande et non une confirmation de vente : les promotions,
+frais de livraison, frais de paiement et encaissement ne sont pas configurés.
+Le serveur calcule uniquement le sous-total des produits et le marque « à
+confirmer ». Le stock est réservé seulement lorsque l’administrateur confirme
+la commande. Une notification interne est créée pour les demandes et les
+changements de statut; aucun e-mail ou SMS n’est envoyé.
+
+## Notifications internes
+
+- `GET /v1/notifications?limit=25&offset=0` — liste paginée et non lues,
+  session administrateur requise.
+- `PATCH /v1/notifications/{id}` — marque une notification comme lue,
+  session administrateur requise.
+
+La création de commande et les changements de statut écrivent les notifications
+dans la même transaction SQLite que la commande. Les anciens journaux
+`notifications.json` sont importés sans être supprimés. Les anciennes lignes
+restent un historique importé; elles ne prouvent pas qu’un e-mail ou SMS a été
+envoyé.
+
+## Clients
+
+- `GET /v1/customers?limit=25&offset=0&q=` — liste paginée et filtrable des
+  clients, session administrateur requise.
+- `POST /v1/customers` — crée ou actualise un client par adresse e-mail,
+  session administrateur requise.
+
+Les demandes de commande créent ou actualisent également le client associé
+dans la même base. La page Clients du back-office lit cette liste ainsi que les
+commandes du service de commandes. Le suivi invité vérifie le numéro et l’une
+des coordonnées de la commande, sans exposer l’adresse de livraison. Les
+comptes clients authentifiés ne sont pas encore disponibles; l’inscription,
+la connexion et les données de compte multi-appareil restent bloquées tant
+qu’un système de session client et une vérification d’adresse e-mail ne sont
+pas configurés.
+
+## Opérations administratives
+
+- `POST /v1/support/tickets` — reçoit une demande publique avec nom, e-mail,
+  sujet et message; limite cinq demandes par adresse IP sur quinze minutes et
+  crée un ticket, une entrée d’audit et une notification interne atomiquement.
+- `GET /v1/operations/{resource}?limit=25&offset=0` — liste paginée,
+  session administrateur requise. Ressources : `tickets`, `returns`,
+  `campaigns`, `suppliers` et `purchase-orders`.
+- `POST /v1/operations/{resource}` — crée un enregistrement avec `subject`,
+  `status` et `data`, session administrateur requise.
+- `PATCH /v1/operations/{resource}/{id}` — modifie le statut, le sujet et les
+  données, session administrateur requise.
+
+Les commandes fournisseurs enregistrent le coût unitaire par produit, dans la
+devise XOF ou EUR choisie pour la commande (montants EUR en centimes). Chaque
+réception, y compris partielle, copie ce coût et cette devise au mouvement de
+stock correspondant; les anciens mouvements conservent un coût inconnu.
+- `POST /v1/operations/purchase-orders/{id}/receive` — enregistre une réception
+  partielle ou complète, met à jour le stock et son historique dans une
+  transaction unique.
+- `/v1/operations/expenses` — liste paginée, création et modification des
+  dépenses; les annulations sont historisées et exclues du total actif.
+
+Les tickets, retours, brouillons de campagne et fiches fournisseurs sont
+persistés. Les créations et modifications administratives de ces
+enregistrements sont inscrites dans le journal d’activité dans la même
+transaction que le changement. Au premier démarrage, les fichiers
+`operations-*.json` existants
+sont importés sans être supprimés; l’import est idempotent. La réception des
+commandes fournisseurs met à jour le stock réel; aucun e-mail, remboursement
+ou envoi de commande au fournisseur n’est déclenché. Les réponses aux tickets
+ne sont pas envoyées par e-mail; seule la demande entrante est historisée.
+
+La migration 7 ajoute le registre structuré des dépenses sans modifier les
+enregistrements existants. L’interface saisit les montants en XOF; les pièces
+de facture ne sont pas téléversées et ce registre ne remplace pas une
+comptabilité certifiée.
+
+## Limites à lever avant la production
+
+- Les notifications externes restent à configurer avec un fournisseur réel;
+  la réponse aux tickets est manuelle et aucune conversation de retour client
+  n’est encore disponible. Une durée de conservation des données de support
+  doit aussi être définie avant la production.
+- Les commandes sont persistées dans SQLite, mais l’accès du client repose sur
+  un jeton conservé dans son navigateur; il n’existe pas encore de compte
+  client avec historique multi-appareil.
+- Aucun prestataire de paiement, e-mail ou SMS n'est configuré.
+- Il n'y a pas de gestion complète des rôles ni de réinitialisation de mot de
+  passe. La limitation de connexion est en mémoire dans le processus auth.
+- Configurez une origine CORS limitée, des identifiants d'administration forts,
+  des sauvegardes et une base adaptée à la charge avant le déploiement.

@@ -1,0 +1,137 @@
+// Package mailer rend, met en file et envoie les e-mails de la boutique.
+//
+// Le découpage tient en une phrase : *ce qui déclenche un e-mail l'écrit en
+// base, un envoyeur s'occupe du reste.* Une inscription n'attend donc jamais
+// un serveur distant, et aucun message ne se perd parce qu'un appel HTTP a
+// échoué dans un handler qui a déjà répondu 201.
+//
+// Pour monter en charge, ce qu'il faut changer est connu d'avance : lancer
+// plusieurs envoyeurs (la réservation des lots est atomique), ou remplacer
+// Resend par un autre transporteur (l'interface Transporteur ne demande
+// qu'une méthode). Le reste — gabarits, file, reprises, désabonnements —
+// ne bouge pas.
+package mailer
+
+import (
+	"context"
+	"crypto/rand"
+	"database/sql"
+	"encoding/hex"
+	"errors"
+	"fmt"
+	"strings"
+	"time"
+)
+
+// Execer est ce dont la mise en file a besoin : une base ou une transaction.
+//
+// Prendre l'interface plutôt que *sql.DB est ce qui permet d'écrire l'e-mail
+// dans la transaction qui crée le compte. Si l'inscription échoue, le message
+// n'existe pas ; si elle réussit, il est déjà en file. Aucun entre-deux.
+type Execer interface {
+	ExecContext(ctx context.Context, query string, args ...any) (sql.Result, error)
+}
+
+// Message est un e-mail prêt à partir.
+type Message struct {
+	// Clé d'idempotence : deux appels de même clé ne produisent qu'un envoi.
+	// Par exemple « bienvenue:<id client> ».
+	Cle string
+	// Nom du gabarit, sans extension (« bienvenue »).
+	Gabarit string
+	A       string
+	Nom     string
+	Objet   string
+	// Données passées au gabarit, en plus du contexte de la boutique.
+	Donnees any
+	// Un message transactionnel part même sans abonnement aux nouveautés :
+	// il accompagne un acte de la cliente (inscription, commande). Un message
+	// de marketing, non : il respecte le désabonnement.
+	Transactionnel bool
+	// Envoi différé. Zéro signifie « dès que possible ».
+	PasAvant time.Time
+}
+
+var (
+	// ErrSupprime signale une adresse à laquelle on a cessé d'écrire.
+	ErrSupprime = errors.New("adresse en liste de suppression")
+	// ErrDejaEnFile signale une clé d'idempotence déjà employée. Ce n'est pas
+	// une panne : c'est la preuve que la garantie fonctionne.
+	ErrDejaEnFile = errors.New("message déjà en file")
+)
+
+const (
+	StatutEnAttente = "en-attente"
+	StatutEnvoye    = "envoye"
+	StatutAbandonne = "abandonne"
+)
+
+// MaxTentatives borne les reprises.
+//
+// Six essais couvrent, avec la progression ci-dessous, un peu plus de deux
+// heures de panne du fournisseur. Au-delà, insister n'arrange rien et finit
+// par peser sur la réputation du domaine : le message est abandonné, visible,
+// et le gérant décide.
+const MaxTentatives = 6
+
+// delai donne l'attente avant la n-ième reprise : 1, 4, 9, 16, 25 minutes.
+//
+// Progression quadratique plutôt qu'exponentielle : assez douce pour qu'une
+// coupure brève se rattrape vite, assez ferme pour ne pas marteler un
+// fournisseur en difficulté.
+func delai(tentative int) time.Duration {
+	if tentative < 1 {
+		tentative = 1
+	}
+	return time.Duration(tentative*tentative) * time.Minute
+}
+
+// Enqueue rend le message et l'écrit dans la boîte d'envoi.
+//
+// Le rendu a lieu ici, et non au moment de l'envoi, pour une raison de
+// fidélité : l'e-mail est figé tel qu'il devait partir. Si un gabarit change
+// demain, les messages déjà en file ne s'en trouvent pas réécrits.
+func (e *Envoyeur) Enqueue(ctx context.Context, db Execer, message Message) (string, error) {
+	adresse := strings.TrimSpace(strings.ToLower(message.A))
+	if adresse == "" || !strings.Contains(adresse, "@") {
+		return "", fmt.Errorf("adresse destinataire invalide")
+	}
+	if strings.TrimSpace(message.Cle) == "" {
+		return "", fmt.Errorf("clé d'idempotence requise")
+	}
+
+	rendu, err := e.Rendre(message)
+	if err != nil {
+		return "", err
+	}
+
+	id, err := identifiant()
+	if err != nil {
+		return "", err
+	}
+	quand := message.PasAvant
+	if quand.IsZero() {
+		quand = time.Now().UTC()
+	}
+
+	result, err := db.ExecContext(ctx, `INSERT OR IGNORE INTO email_outbox
+		(id,idempotency_key,template,recipient,recipient_name,subject,html,text,transactional,status,next_attempt_at)
+		VALUES(?,?,?,?,?,?,?,?,?,?,?)`,
+		id, message.Cle, message.Gabarit, adresse, message.Nom, rendu.Objet,
+		rendu.HTML, rendu.Texte, message.Transactionnel, StatutEnAttente, quand.Format(time.RFC3339))
+	if err != nil {
+		return "", err
+	}
+	if n, _ := result.RowsAffected(); n == 0 {
+		return "", ErrDejaEnFile
+	}
+	return id, nil
+}
+
+func identifiant() (string, error) {
+	brut := make([]byte, 12)
+	if _, err := rand.Read(brut); err != nil {
+		return "", err
+	}
+	return hex.EncodeToString(brut), nil
+}

@@ -1,0 +1,50 @@
+{{ .ShopName }}
+VOTRE COMPTE EST OUVERT
+
+{{ .HeroTitle }}
+
+{{ .HeroSubtitle }}
+
+{{ .ActionLabel }} : {{ if .ActionURL }}{{ .ActionURL }}{{ else }}{{ .SiteURL }}/compte{{ end }}
+
+--
+VOTRE ESPACE — LES TROIS CHOSES QUI CHANGENT
+
+1. Suivre
+   Chaque commande, de la préparation à la remise, visible à tout moment.
+
+2. Garder
+   Vos favoris vous attendent d'une visite à l'autre, sur tous vos appareils.
+
+3. Commander
+   Adresse et coordonnées enregistrées une fois : la commande suivante tient
+   en deux écrans.
+
+--
+UN PARFUM QUI RESTE
+
+Des matières choisies, un sillage qui tient la journée, un flacon qu'on garde.
+Voir les parfums : {{ .SiteURL }}/catalogue
+
+LA MAISON — PARFUM. SOIN. TEINT.
+
+Les parfums posent le sillage. Les soins préparent la peau. Le teint vient en
+dernier, et tient parce que le reste a été fait. Trois rayons, une même
+exigence : peu de références, toutes choisies.
+Découvrir les collections : {{ .SiteURL }}/collections
+
+--
+{{ if .FirstName }}{{ .FirstName }}, votre compte est prêt.{{ else }}Votre compte est prêt.{{ end }}
+
+Vous pouvez vous connecter dès maintenant avec l'adresse qui a reçu ce message.
+
+{{ .ActionLabel }} : {{ if .ActionURL }}{{ .ActionURL }}{{ else }}{{ .SiteURL }}/compte{{ end }}
+
+--
+Besoin d'aide ?{{ if .ContactEmail }}
+Écrivez-nous à {{ .ContactEmail }}.{{ end }}{{ if .ContactPhone }}
+Appelez le {{ .ContactPhone }}.{{ end }}
+Centre d'aide : {{ .SiteURL }}/aide
+{{ if not .Transactional }}
+Ne plus recevoir ces e-mails : {{ .UnsubscribeURL }}{{ end }}{{ if .PostalAddress }}
+{{ .PostalAddress }}{{ end }}

@@ -1,0 +1,8 @@
+{{ .Data.Titre }}
+Commande {{ .Data.Numero }}
+
+{{ if .Data.SousTitre }}{{ .Data.SousTitre }}
+
+{{ end }}{{ if .Data.Message }}{{ if .FirstName }}{{ .FirstName }}, {{ end }}{{ .Data.Message }}
+{{ end }}
+{{- template "recapitulatif-texte" . -}}

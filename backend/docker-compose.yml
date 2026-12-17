@@ -1,0 +1,71 @@
+x-cors-environment: &cors-environment
+  CORS_ALLOWED_ORIGINS: ${CORS_ALLOWED_ORIGINS:-*}
+
+services:
+  gateway:
+    build:
+      context: .
+      args:
+        SERVICE: gateway
+    ports: ["8080:8080"]
+    environment:
+      <<: *cors-environment
+      AUTH_URL: http://auth:8081
+      CATALOG_URL: http://catalog:8082
+      ORDERS_URL: http://orders:8083
+      CUSTOMERS_URL: http://customers:8084
+      OPERATIONS_URL: http://operations:8085
+      ADMIN_URL: http://admin:8086
+      NOTIFICATIONS_URL: http://notifications:8087
+
+  auth:
+    build: { context: ., args: { SERVICE: auth } }
+    environment:
+      <<: *cors-environment
+      ADMIN_EMAIL: ${ADMIN_EMAIL:-admin@rosera.local}
+      ADMIN_PASSWORD: ${ADMIN_PASSWORD:-change-me}
+    volumes: ["rosera-data:/data"]
+
+  catalog:
+    build: { context: ., args: { SERVICE: catalog } }
+    environment:
+      <<: *cors-environment
+      AUTH_URL: http://auth:8081
+    volumes: ["rosera-data:/data"]
+
+  orders:
+    build: { context: ., args: { SERVICE: orders } }
+    environment:
+      <<: *cors-environment
+      AUTH_URL: http://auth:8081
+    volumes: ["rosera-data:/data"]
+
+  customers:
+    build: { context: ., args: { SERVICE: customers } }
+    environment:
+      <<: *cors-environment
+      AUTH_URL: http://auth:8081
+    volumes: ["rosera-data:/data"]
+
+  operations:
+    build: { context: ., args: { SERVICE: operations } }
+    environment:
+      <<: *cors-environment
+      AUTH_URL: http://auth:8081
+    volumes: ["rosera-data:/data"]
+
+  admin:
+    build: { context: ., args: { SERVICE: admin } }
+    environment:
+      <<: *cors-environment
+    volumes: ["rosera-data:/data"]
+
+  notifications:
+    build: { context: ., args: { SERVICE: notifications } }
+    environment:
+      <<: *cors-environment
+      AUTH_URL: http://auth:8081
+    volumes: ["rosera-data:/data"]
+
+volumes:
+  rosera-data:

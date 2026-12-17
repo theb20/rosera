@@ -1,0 +1,15 @@
+{{ .Data.Titre }}
+Commande {{ .Data.Numero }}
+
+{{ if .Data.SousTitre }}{{ .Data.SousTitre }}
+
+{{ end }}{{ if .Data.Message }}{{ if .FirstName }}{{ .FirstName }}, {{ end }}{{ .Data.Message }}
+{{ end }}
+LES PROCHAINES ETAPES
+1. Commande confirmee : vos articles sont reserves sous le numero {{ .Data.Numero }}.
+2. Preparation avec soin : notre equipe prepare votre selection avant son expedition.
+3. Suivi du colis : consultez l'avancement depuis le suivi de commande.
+
+{{ if .Data.ActionURL }}{{ if .Data.ActionLabel }}{{ .Data.ActionLabel }}{{ else }}Suivre ma commande{{ end }} : {{ .Data.ActionURL }}
+{{ end }}
+{{- template "recapitulatif-texte" . -}}

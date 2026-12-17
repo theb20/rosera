@@ -1,0 +1,18 @@
+{{- /*
+Étape de commande.
+
+Le gabarit ne porte aucune phrase : tout le propos (titre, sous-titre,
+paragraphe, motif, bouton) vient des données bâties par le service, où il
+se teste. Ce fichier n'est que l'ordre des blocs, partagés avec les autres
+étapes dans partiels.html.
+*/ -}}
+{{ define "contenu" }}
+{{ template "entete-commande" . }}
+{{ template "message-commande" . }}
+{{ template "motif-commande" . }}
+{{ template "suivi-commande" . }}
+{{ template "bouton-commande" . }}
+{{ template "recapitulatif-commande" . }}
+{{ template "livraison-commande" . }}
+{{ template "aide-commande" . }}
+{{ end }}

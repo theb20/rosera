@@ -1,0 +1,77 @@
+{{- /*
+Gabarit des messages d'avis produit.
+
+Même sobriété que les messages de compte, mais pour une autre raison : une
+décision de modération se lit en deux lignes, et la noyer dans une mise en
+avant de produits donnerait au refus des airs de démarchage.
+
+Deux mécaniques du gabarit de sécurité sont volontairement absentes : la
+durée de validité et l'adresse recopiée en clair. Le lien d'un avis mène à
+une fiche produit publique — il ne périme pas, il ne s'use pas, et il n'y a
+rien à vérifier avant de le suivre.
+
+Le dernier bloc porte le motif du refus. Il est vide pour une publication.
+*/ -}}
+{{ define "contenu" }}
+<tr>
+<td class="section-padding" style="padding:30px 34px 0;" bgcolor="#f4ead8">
+<p style="margin:0;font-family:Arial,sans-serif;font-size:9px;font-weight:bold;
+letter-spacing:2.2px;text-transform:uppercase;color:#9a7d63;">
+Votre avis
+</p>
+<h1 class="headline" style="margin:8px 0 0;font-family:Georgia,'Times New Roman',serif;
+font-size:40px;line-height:1.04;font-style:italic;font-weight:normal;color:#321a13;">
+{{ .Data.Titre }}
+</h1>
+{{ if .Data.SousTitre }}
+<p style="margin:12px 0 0;font-family:Arial,sans-serif;font-size:12px;line-height:1.65;color:#59372b;">
+{{ .Data.SousTitre }}
+</p>
+{{ end }}
+</td>
+</tr>
+
+{{ if .Data.Message }}
+<tr>
+<td class="section-padding" style="padding:18px 34px 0;" bgcolor="#f4ead8">
+<p style="margin:0;font-family:Arial,sans-serif;font-size:12.5px;line-height:1.7;color:#59372b;">
+{{ if .FirstName }}{{ .FirstName }}, {{ end }}{{ .Data.Message }}
+</p>
+</td>
+</tr>
+{{ end }}
+
+{{ if .Data.Motif }}
+<tr>
+<td class="section-padding" style="padding:20px 34px 0;" bgcolor="#f4ead8">
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0"
+style="width:100%;border-left:3px solid #cbb8a4;">
+<tr>
+<td style="padding:4px 0 4px 14px;font-family:Arial,sans-serif;font-size:11.5px;
+line-height:1.65;color:#59372b;">
+{{ .Data.Motif }}
+</td>
+</tr>
+</table>
+</td>
+</tr>
+{{ end }}
+
+{{ if .Data.ActionURL }}
+<tr>
+<td class="section-padding" align="left" style="padding:22px 34px 32px;" bgcolor="#f4ead8">
+<table role="presentation" cellpadding="0" cellspacing="0" border="0">
+<tr>
+<td bgcolor="#321a13" style="border-radius:20px;padding:10px 26px;">
+<a href="{{ .Data.ActionURL }}"
+style="font-family:Arial,sans-serif;font-size:9px;font-weight:bold;letter-spacing:0.6px;
+color:#f4ead8;display:inline-block;text-transform:uppercase;">
+{{ .Data.ActionLabel }}
+</a>
+</td>
+</tr>
+</table>
+</td>
+</tr>
+{{ end }}
+{{ end }}

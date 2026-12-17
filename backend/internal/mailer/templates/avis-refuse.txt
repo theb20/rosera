@@ -1,0 +1,15 @@
+{{ .Data.Titre }}
+{{ if .Data.SousTitre }}
+{{ .Data.SousTitre }}
+{{ end }}
+{{ if .Data.Message }}{{ if .FirstName }}{{ .FirstName }}, {{ end }}{{ .Data.Message }}
+{{ end }}
+{{- if .Data.Motif }}
+{{ .Data.Motif }}
+{{ end }}
+{{- if .Data.ActionURL }}
+{{ .Data.ActionLabel }} :
+{{ .Data.ActionURL }}
+{{ end }}
+{{ .ShopName }}
+{{ .SiteURL }}

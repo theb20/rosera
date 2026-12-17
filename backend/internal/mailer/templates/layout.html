@@ -1,0 +1,231 @@
+<!DOCTYPE html>
+<html lang="fr" xmlns:v="urn:schemas-microsoft-com:vml">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="x-apple-disable-message-reformatting">
+<meta name="color-scheme" content="light">
+<meta name="supported-color-schemes" content="light">
+
+<title>{{ .Subject }}</title>
+
+<style>
+body {
+  margin: 0;
+  padding: 0;
+  background-color: #ffffff;
+  -webkit-text-size-adjust: 100%;
+}
+
+table {
+  border-collapse: collapse;
+  border-spacing: 0;
+}
+
+img {
+  border: 0;
+  -ms-interpolation-mode: bicubic;
+}
+
+a {
+  text-decoration: none;
+}
+
+@media only screen and (max-width:620px) {
+  .outer {
+    padding: 12px 8px !important;
+  }
+
+  .main {
+    width: 100% !important;
+  }
+
+  .headline {
+    font-size: 38px !important;
+  }
+
+  .editorial-title {
+    font-size: 34px !important;
+  }
+
+  .section-padding {
+    padding-left: 22px !important;
+    padding-right: 22px !important;
+  }
+
+  .hero-image {
+    width: 100% !important;
+  }
+
+  .footer-padding {
+    padding-left: 15px !important;
+    padding-right: 15px !important;
+  }
+
+  .stack-col {
+    display: block !important;
+    width: 100% !important;
+  }
+}
+</style>
+</head>
+
+<body>
+
+<!-- PREHEADER -->
+<div style="display:none;max-height:0;overflow:hidden;mso-hide:all;">
+{{ .Preheader }}
+</div>
+
+<!-- BACKGROUND -->
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" bgcolor="#ffffff">
+<tr>
+<td align="center" class="outer" style="padding:30px 12px;">
+
+<!-- MAIN NEWSLETTER -->
+<table role="presentation" class="main" width="520" cellpadding="0" cellspacing="0" border="0" bgcolor="#f4ead8" style="width:100%;max-width:520px;">
+
+<!-- ================================= -->
+<!-- 01 / HEADER -->
+<!-- ================================= -->
+<tr>
+<td style="padding:18px 20px 14px;" bgcolor="#f4ead8">
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0">
+<tr>
+
+<!-- Le logo porte ses propres styles de texte, et non ceux du lien qui
+     l'entoure : les images sont bloquées par défaut chez beaucoup de
+     clients de messagerie, et c'est alors le texte de remplacement qui
+     s'affiche dans la boîte de 38 px. Avec l'interlettrage de l'en-tête,
+     « ROSERA » y était coupé à « ROS ». -->
+<td align="left" valign="middle">
+<a href="{{ .SiteURL }}"
+style="font-family:Arial,sans-serif;
+font-size:13px;
+font-weight:bold;
+letter-spacing:2.6px;
+text-transform:uppercase;
+color:#59372b;
+display:inline-block;
+line-height:1;">
+{{ if .LogoURL }}<img src="{{ .LogoURL }}"
+width="38" height="38"
+alt="{{ if .ShopName }}{{ .ShopName }}{{ else }}ROSERA{{ end }}"
+style="width:38px;height:38px;display:block;border:0;
+font-family:Arial,sans-serif;font-size:8px;font-weight:bold;letter-spacing:0;
+line-height:38px;color:#59372b;text-align:center;">{{ else }}{{ if .ShopName }}{{ .ShopName }}{{ else }}ROSERA{{ end }}{{ end }}
+</a>
+</td>
+
+<td align="right" valign="middle">
+<a href="{{ .SiteURL }}/catalogue"
+style="font-family:Arial,sans-serif;
+font-size:8px;
+font-weight:bold;
+letter-spacing:0.6px;
+color:#59372b;
+border:1px solid #a99a85;
+border-radius:20px;
+padding:5px 10px;
+display:inline-block;">
+PARFUMS
+</a>
+
+&nbsp;
+
+<a href="{{ .SiteURL }}/collections"
+style="font-family:Arial,sans-serif;
+font-size:8px;
+font-weight:bold;
+letter-spacing:0.6px;
+color:#59372b;
+border:1px solid #a99a85;
+border-radius:20px;
+padding:5px 10px;
+display:inline-block;">
+SOINS
+</a>
+</td>
+
+</tr>
+</table>
+</td>
+</tr>
+
+<!-- ================================= -->
+<!-- CONTENU PROPRE AU MESSAGE -->
+<!-- ================================= -->
+{{ template "contenu" . }}
+
+<!-- ================================= -->
+<!-- 09 / FOOTER -->
+<!-- ================================= -->
+<tr>
+<td bgcolor="#e7d9c6" align="center" class="footer-padding" style="padding:14px 20px 12px;">
+
+<p style="font-family:Arial,sans-serif;
+font-size:8.5px;
+font-weight:bold;
+letter-spacing:1.2px;
+color:#4a3126;
+margin:0;">
+PARFUM | SOIN | MAQUILLAGE
+</p>
+
+<!-- RACCOURCIS -->
+<p style="font-family:Arial,sans-serif;
+font-size:9px;
+font-weight:bold;
+color:#4a3126;
+margin:7px 0;">
+<a href="{{ .SiteURL }}/catalogue" style="color:#4a3126;">Boutique</a>
+&nbsp;&nbsp;
+<a href="{{ .SiteURL }}/compte" style="color:#4a3126;">Mon espace</a>
+&nbsp;&nbsp;
+<a href="{{ .SiteURL }}/aide" style="color:#4a3126;">Aide</a>
+</p>
+
+{{ if or .ContactEmail .ContactPhone }}
+<p style="font-family:Arial,sans-serif;
+font-size:8px;
+line-height:1.5;
+color:#6e5a4d;
+margin:0 0 4px;">
+Une question&nbsp;?
+{{ if .ContactEmail }}<a href="mailto:{{ .ContactEmail }}" style="color:#6e5a4d;text-decoration:underline;">{{ .ContactEmail }}</a>{{ end }}
+{{ if and .ContactEmail .ContactPhone }}&nbsp;·&nbsp;{{ end }}
+{{ if .ContactPhone }}{{ .ContactPhone }}{{ end }}
+</p>
+{{ end }}
+
+<p style="font-family:Arial,sans-serif;
+font-size:7.5px;
+line-height:1.5;
+color:#6e5a4d;
+margin:6px 0 0;">
+&copy; {{ if .ShopName }}{{ .ShopName }}{{ else }}ROSERA{{ end }}. Tous droits réservés.
+&nbsp;|&nbsp;
+{{ if .Transactional }}
+Ce message est lié à votre compte.
+{{ else }}
+<a href="{{ .UnsubscribeURL }}" style="color:#6e5a4d;text-decoration:underline;">Se désabonner</a>
+{{ end }}
+&nbsp;|&nbsp;
+<a href="{{ .SiteURL }}/confidentialite" style="color:#6e5a4d;text-decoration:underline;">Politique de confidentialité</a>
+{{ if .PostalAddress }}
+<br>{{ .PostalAddress }}
+{{ end }}
+</p>
+
+</td>
+</tr>
+
+</table>
+<!-- END NEWSLETTER -->
+
+</td>
+</tr>
+</table>
+
+</body>
+</html>

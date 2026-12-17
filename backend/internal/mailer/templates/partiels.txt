@@ -1,0 +1,31 @@
+{{- define "recapitulatif-texte" -}}
+{{ if .Data.Lignes }}
+VOTRE COMMANDE
+{{ range .Data.Lignes }}- {{ .Nom }}{{ if .Variante }} ({{ .Variante }}){{ end }} — {{ .Quantite }} x {{ .PrixUnitaire }} = {{ .Total }}
+{{ end }}{{ range .Data.Totaux }}{{ .Libelle }} : {{ .Valeur }}
+{{ end }}{{ end }}
+{{- if .Data.Adresse }}
+LIVREE A
+{{ range .Data.Adresse }}{{ . }}
+{{ end }}{{ end }}
+{{- if .Data.ModeLivraison }}Livraison : {{ .Data.ModeLivraison }}
+{{ end }}
+{{- if .Data.ModePaiement }}Paiement : {{ .Data.ModePaiement }}
+{{ end }}
+{{- if .Data.NumeroSuivi }}
+SUIVI DU COLIS
+{{ if .Data.Transporteur }}{{ .Data.Transporteur }} — {{ end }}{{ .Data.NumeroSuivi }}
+{{ if .Data.SuiviURL }}{{ .Data.SuiviURL }}
+{{ end }}{{ end }}
+{{- if .Data.Motif }}
+{{ .Data.Motif }}
+{{ end }}
+{{- if .Data.ActionURL }}
+{{ if .Data.ActionLabel }}{{ .Data.ActionLabel }}{{ else }}Suivre ma commande{{ end }} : {{ .Data.ActionURL }}
+{{ end }}
+Une question sur cette commande ? Repondez a ce message{{ if .ContactEmail }} ou ecrivez a {{ .ContactEmail }}{{ end }}{{ if .ContactPhone }}, ou appelez le {{ .ContactPhone }}{{ end }}.
+Gardez le numero {{ .Data.Numero }} sous la main.
+
+{{ .ShopName }}
+{{ .SiteURL }}
+{{- end -}}
