@@ -1,33 +1,42 @@
-import { useEffect, useState } from 'react'
-import { Link, useSearchParams } from 'react-router-dom'
+import { useEffect, useState, type FormEvent } from 'react'
+import { Link, Navigate, useLocation, useNavigate, useSearchParams } from 'react-router-dom'
 import { SiApple, SiGoogle } from 'react-icons/si'
 import Logo from '../components/Logo'
 import Seo from '../components/Seo'
 import { ROUTES } from '../routes'
 import { AUTH_VISUALS, AUTH_VISUAL_INTERVAL, AUTH_VISUAL_POSITION } from '../data/auth'
 import { SHOP } from '../config'
+import { useAccount } from '../context/AccountContext'
+import { PASSWORD_MIN, messageLisible } from '../lib/account'
+import { googleSignInAvailable, messageGoogle } from '../lib/googleSignIn'
 
 /**
- * Aucun service d’authentification n’est branché. Les boutons ne simulent donc
- * pas une connexion : ils affichent ce qu’il en est. Mieux vaut un message franc
- * qu’un faux succès, qui ferait croire à un compte créé.
+ * Apple n’est pas branché. Le bouton l’annonce plutôt que de simuler une
+ * connexion : un faux succès ferait croire à un compte créé.
  */
-const NOT_WIRED = 'Le service de comptes n’est pas encore branché.'
+const NOT_WIRED = 'La connexion par Apple n’est pas encore disponible. Utilisez Google ou votre adresse e-mail.'
+
+const CHAMP =
+  'h-[var(--auth-field)] w-full border-b border-b-[#e2e0e4] px-4 text-sm text-[#44444a] outline-none transition-colors placeholder:text-[#b4b4bb] focus:border-[#b39a75]'
+const ETIQUETTE = 'mb-2 block text-xs font-medium text-[#55565d]'
 
 function ProviderButton({
   icon: Icon,
   label,
   onClick,
+  disabled = false,
 }: {
   icon: typeof SiGoogle
   label: string
   onClick: () => void
+  disabled?: boolean
 }) {
   return (
     <button
       type="button"
       onClick={onClick}
-      className="flex h-[var(--auth-field)] w-full items-center justify-center gap-3  border border-[#e2e0e4] bg-white text-sm text-[#44444a] transition-colors hover:border-black hover:bg-[#fcfbfa]"
+      disabled={disabled}
+      className="flex h-[var(--auth-field)] w-full items-center justify-center gap-3  border border-[#e2e0e4] bg-white text-sm text-[#44444a] transition-colors hover:border-black hover:bg-[#fcfbfa] disabled:opacity-60"
     >
       <Icon aria-hidden="true" size={17} />
       {label}
@@ -99,7 +108,69 @@ export default function Login() {
   const onPhoto = AUTH_VISUALS.length > 0
 
   const [email, setEmail] = useState('')
+  const [password, setPassword] = useState('')
+  const [firstName, setFirstName] = useState('')
+  const [lastName, setLastName] = useState('')
+  const [phone, setPhone] = useState('')
   const [notice, setNotice] = useState('')
+  const [erreur, setErreur] = useState('')
+  const [envoi, setEnvoi] = useState(false)
+
+  const compte = useAccount()
+  const navigate = useNavigate()
+  const location = useLocation()
+  // La page d'où venait la cliente, posée par RequireAccount. On la renvoie
+  // là-bas une fois identifiée, et non sur l'accueil.
+  const destination =
+    typeof (location.state as { from?: unknown } | null)?.from === 'string'
+      ? (location.state as { from: string }).from
+      : ROUTES.account
+
+  const avecGoogle = async () => {
+    setErreur('')
+    setNotice('')
+    setEnvoi(true)
+    try {
+      await compte.signinWithGoogle()
+      navigate(destination, { replace: true })
+    } catch (cause) {
+      setErreur(messageGoogle(cause))
+    } finally {
+      setEnvoi(false)
+    }
+  }
+
+  const soumettre = async (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault()
+    setErreur('')
+    setNotice('')
+    if (signup && firstName.trim() === '') {
+      setErreur('Indiquez votre prénom.')
+      return
+    }
+    if (password.length < PASSWORD_MIN) {
+      setErreur(`Le mot de passe doit faire au moins ${PASSWORD_MIN} caractères.`)
+      return
+    }
+    setEnvoi(true)
+    try {
+      if (signup) {
+        await compte.signup({ email, password, firstName, lastName, phone })
+      } else {
+        await compte.signin(email, password)
+      }
+      navigate(destination, { replace: true })
+    } catch (cause) {
+      setErreur(messageLisible(cause))
+    } finally {
+      setEnvoi(false)
+    }
+  }
+
+  // Déjà connectée : la page de connexion n’a plus rien à lui demander.
+  if (compte.etat === 'connectee') {
+    return <Navigate to={destination} replace />
+  }
 
   // flex-1 et non min-h-[100vh] : la hauteur vient de AuthLayout, qui occupe
   // déjà l’écran. Une hauteur fixée ici s’ajouterait à son pied de page, et la
@@ -158,7 +229,12 @@ export default function Login() {
               <ProviderButton
                 icon={SiGoogle}
                 label={signup ? 'S’inscrire avec Google' : 'Continuer avec Google'}
-                onClick={() => setNotice(NOT_WIRED)}
+                onClick={() =>
+                  googleSignInAvailable()
+                    ? void avecGoogle()
+                    : setNotice('La connexion Google n’est pas configurée sur ce site.')
+                }
+                disabled={envoi}
               />
               <ProviderButton
                 icon={SiApple}
@@ -173,30 +249,97 @@ export default function Login() {
               <span className="h-px flex-1 bg-[#e6e5e3]" />
             </div>
 
-            <form
-              onSubmit={(event) => {
-                event.preventDefault()
-                setNotice(NOT_WIRED)
-              }}
-            >
-              <label className="mb-2 block text-xs font-medium text-[#55565d]" htmlFor="login-email">
-                Adresse e-mail
-              </label>
+            <form onSubmit={(event) => void soumettre(event)}>
+              {signup && (
+                <div className="mb-4 grid grid-cols-2 gap-3 max-sm:grid-cols-1">
+                  <div>
+                    <label className={ETIQUETTE} htmlFor="login-prenom">Prénom</label>
+                    <input
+                      id="login-prenom"
+                      required
+                      autoComplete="given-name"
+                      value={firstName}
+                      onChange={(event) => { setFirstName(event.target.value); setErreur('') }}
+                      placeholder="Awa"
+                      className={CHAMP}
+                    />
+                  </div>
+                  <div>
+                    <label className={ETIQUETTE} htmlFor="login-nom">Nom</label>
+                    <input
+                      id="login-nom"
+                      autoComplete="family-name"
+                      value={lastName}
+                      onChange={(event) => setLastName(event.target.value)}
+                      placeholder="Koné"
+                      className={CHAMP}
+                    />
+                  </div>
+                </div>
+              )}
+
+              <label className={ETIQUETTE} htmlFor="login-email">Adresse e-mail</label>
               <input
                 id="login-email"
                 type="email"
                 required
                 autoComplete="email"
                 value={email}
-                onChange={(event) => { setEmail(event.target.value); setNotice('') }}
+                onChange={(event) => { setEmail(event.target.value); setErreur('') }}
                 placeholder="vous@exemple.com"
-                className="h-[var(--auth-field)] w-full border-b border-b-[#e2e0e4] px-4 text-sm text-[#44444a] outline-none transition-colors placeholder:text-[#b4b4bb] focus:border-[#b39a75]"
+                className={CHAMP}
               />
+
+              <label className={`${ETIQUETTE} mt-4`} htmlFor="login-mdp">Mot de passe</label>
+              <input
+                id="login-mdp"
+                type="password"
+                required
+                minLength={PASSWORD_MIN}
+                autoComplete={signup ? 'new-password' : 'current-password'}
+                value={password}
+                onChange={(event) => { setPassword(event.target.value); setErreur('') }}
+                placeholder={signup ? `Au moins ${PASSWORD_MIN} caractères` : 'Votre mot de passe'}
+                className={CHAMP}
+              />
+              {signup && (
+                <p className="mt-2 text-xs text-[#9a9aa2]">
+                  {PASSWORD_MIN} caractères au minimum. Une phrase que vous seule retenez vaut mieux
+                  qu’un mot compliqué.
+                </p>
+              )}
+
+              {signup && (
+                <>
+                  <label className={`${ETIQUETTE} mt-4`} htmlFor="login-tel">
+                    Téléphone <span className="font-normal text-[#9a9aa2]">(facultatif)</span>
+                  </label>
+                  <input
+                    id="login-tel"
+                    type="tel"
+                    autoComplete="tel"
+                    value={phone}
+                    onChange={(event) => setPhone(event.target.value)}
+                    placeholder="07 00 00 00 00"
+                    className={CHAMP}
+                  />
+                </>
+              )}
+
+              {erreur && (
+                <p role="alert" className="mt-4 rounded-lg bg-[#fce8e6] px-4 py-3 text-center text-xs text-[#8c1d18]">
+                  {erreur}
+                </p>
+              )}
+
               <button
                 type="submit"
-                className="mt-3 h-[var(--auth-field)] w-full bg-[#1b1b1f] text-sm font-medium text-white transition-colors hover:bg-[#3c3c44]"
+                disabled={envoi}
+                className="mt-4 h-[var(--auth-field)] w-full bg-[#1b1b1f] text-sm font-medium text-white transition-colors hover:bg-[#3c3c44] disabled:opacity-60"
               >
-                {signup ? 'Créer mon compte' : 'Se connecter'}
+                {envoi
+                  ? (signup ? 'Création…' : 'Connexion…')
+                  : (signup ? 'Créer mon compte' : 'Se connecter')}
               </button>
             </form>
 

@@ -7,6 +7,7 @@ import { SHOP, formatPrice } from '../config'
 import { useCart } from '../context/CartContext'
 import { clearFavorites, removeFavorite, useFavorites } from '../lib/favorites'
 import { clearRecents, readRecents } from '../lib/recentlyViewed'
+import { useAccount } from '../context/AccountContext'
 import { EMPTY_PROFILE, clearProfile, hasAddress, readProfile, writeProfile, type ProfileData } from '../lib/profile'
 import DataNotice from '../components/profile/DataNotice'
 import DeleteAccount from '../components/profile/DeleteAccount'
@@ -14,7 +15,7 @@ import JoinCard from '../components/profile/JoinCard'
 import JoinPanel from '../components/profile/JoinPanel'
 import LoyaltyPass from '../components/profile/LoyaltyPass'
 import { readLoyalty, type LoyaltyState } from '../lib/loyalty'
-import { clearOrders, readOrders, STATUS_LABEL, type Order } from '../lib/orders'
+import { cacheOrders, clearOrders, readOrders, refreshOrder, STATUS_LABEL, type Order } from '../lib/orders'
 import { clearCheckout } from '../lib/checkout'
 import { formatDeliveryWindow } from '../lib/cartService'
 import { ROUTES, productPath, signupPath } from '../routes'
@@ -28,8 +29,8 @@ import { ROUTES, productPath, signupPath } from '../routes'
  *
  * Règle de rédaction : rien de ce qui s’affiche ne parle de technique. Le
  * client lit des bénéfices, pas des détails de stockage. Les commentaires du
- * code, eux, disent la vérité : faute de service de comptes, les informations
- * saisies ne vivent que dans le navigateur, et aucune commande n’existe.
+ * code, eux, disent la vérité : faute de comptes clients persistants, l’accès
+ * aux commandes reste lié au jeton conservé sur cet appareil.
  *
  * Règle d’affichage : aucune valeur inventée. Pas de compteur de points tant
  * qu’aucun compte n’existe, pas de note ni d’avis tant qu’aucun avis n’est
@@ -38,7 +39,7 @@ import { ROUTES, productPath, signupPath } from '../routes'
 
 const SECTIONS = [
   { id: 'apercu', label: 'Vue d’ensemble', hint: 'Panier, favoris et dernières fiches vues' },
-  { id: 'commandes', label: 'Mes commandes', hint: 'Suivi, factures et retours' },
+  { id: 'commandes', label: 'Mes commandes', hint: 'État et articles commandés' },
   { id: 'favoris', label: 'Mes favoris', hint: 'Vos produits coup de cœur' },
   { id: 'adresse', label: 'Mes informations', hint: 'Adresse et téléphone de livraison' },
   { id: 'preferences', label: 'Mes préférences', hint: 'Newsletter et notifications' },
@@ -61,6 +62,7 @@ export default function Profile() {
   const asked = params.get('onglet')
   const tab: TabId = SECTIONS.some((s) => s.id === asked) ? (asked as TabId) : 'apercu'
 
+  const { account, signout } = useAccount()
   const { lines, count, subtotal } = useCart()
   const favorites = useFavorites()
   const [recents, setRecents] = useState<string[]>(readRecents)
@@ -81,7 +83,9 @@ export default function Profile() {
   const favoriteProducts = favorites.map((id) => byId.get(id)).filter((p): p is Product => Boolean(p))
   const recentProducts = recents.map((id) => byId.get(id)).filter((p): p is Product => Boolean(p))
 
-  const name = profile.firstName.trim()
+  // Le prénom vient du compte, pas du pense-bête local: c'est la seule source
+  // que la cliente a prouvée en se connectant.
+  const name = (account?.firstName || profile.firstName).trim()
   const goTo = (id: TabId) => setParams(id === 'apercu' ? {} : { onglet: id }, { replace: true })
 
   return (
@@ -106,6 +110,18 @@ export default function Profile() {
                 Suivez vos commandes, retrouvez vos favoris et profitez des avantages du programme
                 Les Amis de la Rosera.
               </p>
+              {account && (
+                <p className="mt-3 text-[13px] text-[#9a9aa2]">
+                  Connectée avec {account.email}.{' '}
+                  <button
+                    type="button"
+                    onClick={() => void signout()}
+                    className="border-b border-[#c9c8c6] pb-0.5 transition-colors hover:border-[#55565d] hover:text-[#55565d]"
+                  >
+                    Se déconnecter
+                  </button>
+                </p>
+              )}
             </div>
           </div>
         </div>
@@ -384,14 +400,35 @@ function Overview({
 /* -------------------------------------------------------------- commandes */
 
 function Orders() {
-  // Lues au montage : le stockage n’est pas lisible pendant le rendu côté
-  // serveur, et une commande passée dans un autre onglet doit apparaître.
   const [orders, setOrders] = useState<Order[]>([])
-  useEffect(() => setOrders(readOrders()), [])
+  const [refreshFailures, setRefreshFailures] = useState(0)
+  useEffect(() => {
+    let active = true
+    const cached = readOrders()
+    setOrders(cached)
+    Promise.all(cached.map((order) => refreshOrder(order.number).catch(() => null))).then((updated) => {
+      if (!active) return
+      const failures = updated.filter((order) => order === null).length
+      const next = updated.map((order, index) => order ?? cached[index])
+      setOrders(next)
+      setRefreshFailures(failures)
+      cacheOrders(next)
+    })
+    return () => {
+      active = false
+    }
+  }, [])
 
   return (
     <div className="flex flex-col gap-8">
       <SectionTitle id="commandes-titre" title="Vos commandes" />
+
+      {refreshFailures > 0 && (
+        <p role="status" className="text-sm leading-relaxed text-[#6f6a62]">
+          Certaines commandes n’ont pas pu être actualisées. Les informations enregistrées sur cet appareil restent
+          affichées; réessayez plus tard.
+        </p>
+      )}
 
       {orders.length === 0 ? (
         <Empty
@@ -412,7 +449,12 @@ function Orders() {
                     {STATUS_LABEL[order.status]}
                   </p>
                 </div>
-                <p className="text-[15px] text-[#2e2e33]">{formatPrice(order.totals.total)}</p>
+                <p className="text-[15px] text-[#2e2e33]">
+                  {formatPrice(order.totals.total)}
+                  {order.pricingStatus === 'awaiting_confirmation' && (
+                    <span className="mt-1 block text-[12px] text-[#8f8a80]">Sous-total provisoire</span>
+                  )}
+                </p>
               </div>
 
               <ul className="mt-4 flex flex-col gap-1.5">

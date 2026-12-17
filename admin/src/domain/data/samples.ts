@@ -11,6 +11,8 @@ export interface Sample {
   name: string
   /** Deux mots sur la matière, lus en diagonale. */
   note: string
+  /** Image publique du produit, facultative. */
+  image?: string
 }
 
 export const SAMPLES: Sample[] = [

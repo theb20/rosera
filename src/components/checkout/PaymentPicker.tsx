@@ -33,7 +33,12 @@ export default function PaymentPicker({
     <fieldset>
       <legend className="sr-only">Moyen de paiement</legend>
       <div className="mt-2 flex flex-col">
-        {methods.map((method) => {
+        {methods.length === 0 ? (
+          <p role="status" className="border-t border-[#e6e6e6] py-4 text-[13px] leading-relaxed text-texte-gris">
+            Les moyens de paiement sont actuellement disponibles uniquement pour les commandes en Côte d’Ivoire.
+            Revenez à l’étape Livraison pour modifier le pays.
+          </p>
+        ) : methods.map((method) => {
           const id = `paiement-${method.id}`
           const active = value === method.id
           return (

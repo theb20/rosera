@@ -21,7 +21,7 @@ export default function ProductGallery({ product }: { product: Product }) {
       {images.length > 1 && (
         <ul className="flex shrink-0 gap-3 max-md:overflow-x-auto md:w-[72px] md:flex-col">
           {images.map((src, position) => (
-            <li key={src}>
+            <li key={`${position}-${src}`}>
               <button
                 type="button"
                 onClick={() => setActive(position)}
@@ -42,7 +42,7 @@ export default function ProductGallery({ product }: { product: Product }) {
         <div className={frame}>
           {images.length > 0 ? (
             <img
-              src={images[active]}
+              src={images[active] ?? images[0]}
               alt={`${product.name} — ${product.brand}`}
               /* La première photo est l’élément le plus visible de la page :
                  chargée tôt, elle décide du ressenti de vitesse. */

@@ -27,6 +27,12 @@ export default defineConfig({
     strictPort: true,
     open: false,
     cors: true,
+    proxy: {
+      '/v1': {
+        target: 'http://localhost:8080',
+        changeOrigin: true,
+      },
+    },
 
     // Accès réseau local
     hmr: true,

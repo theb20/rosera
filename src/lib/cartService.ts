@@ -26,7 +26,20 @@ export function freeShippingProgress(subtotal: number): number {
   return Math.min(1, Math.max(0, subtotal / CART.freeShippingFrom))
 }
 
-export type PromoError = 'inconnu' | 'expire' | 'minimum'
+export type PromoError = 'inconnu' | 'expire' | 'minimum' | 'premiere' | 'deja-utilise' | 'aucun-article'
+
+/**
+ * Ce que la boutique sait de la cliente au moment où elle saisit un code.
+ *
+ * Passé en argument plutôt que lu ici : `cartService` reste une suite de
+ * fonctions pures, testables sans navigateur ni commande enregistrée.
+ */
+export interface PromoContext {
+  /** Nombre de commandes déjà passées, annulations comprises. */
+  ordersPlaced?: number
+  /** Codes déjà consommés par cette cliente. */
+  usedCodes?: string[]
+}
 
 export interface PromoResult {
   ok: boolean
@@ -42,7 +55,12 @@ export interface PromoResult {
  * L’ordre des refus compte : un code inconnu ne doit pas se voir reprocher un
  * montant minimum, et un code expiré n’a pas à être évalué plus loin.
  */
-export function validatePromo(raw: string, subtotal: number, now: Date = new Date()): PromoResult {
+export function validatePromo(
+  raw: string,
+  subtotal: number,
+  now: Date = new Date(),
+  contexte: PromoContext = {},
+): PromoResult {
   const code = raw.trim().toUpperCase()
   const promo = PROMO_CODES.find((p) => p.code === code)
   if (!promo) return { ok: false, error: 'inconnu', message: 'Ce code n’est pas reconnu.' }
@@ -50,22 +68,52 @@ export function validatePromo(raw: string, subtotal: number, now: Date = new Dat
   if (promo.expiresAt && new Date(promo.expiresAt).getTime() < now.getTime()) {
     return { ok: false, error: 'expire', message: 'Ce code a expiré.' }
   }
+  if (promo.firstOrderOnly && (contexte.ordersPlaced ?? 0) > 0) {
+    return {
+      ok: false,
+      error: 'premiere',
+      message: 'Ce code est réservé à une première commande.',
+    }
+  }
+  if (promo.oncePerCustomer && contexte.usedCodes?.includes(promo.code)) {
+    return { ok: false, error: 'deja-utilise', message: 'Ce code a déjà été utilisé.' }
+  }
+  // Le sous-total reçu est celui des articles éligibles : un panier qui
+  // n’en contient aucun ne peut pas prétendre à la remise, et le dire vaut
+  // mieux que d’accepter un code qui retire zéro.
+  if (subtotal <= 0) {
+    return {
+      ok: false,
+      error: 'aucun-article',
+      message: 'Aucun article de votre panier n’est éligible aux promotions.',
+    }
+  }
   if (promo.minSubtotal && subtotal < promo.minSubtotal) {
     return {
       ok: false,
       error: 'minimum',
-      message: `Ce code s’applique dès ${formatForMessage(promo.minSubtotal, promo.currency)} d’achat.`,
+      message: `Ce code s’applique dès ${formatForMessage(promo.minSubtotal, promo.currency)} d’achat éligible.`,
     }
   }
   return { ok: true, promo, message: promo.label }
 }
 
-/** Remise accordée par un code, bornée au sous-total : jamais de total négatif. */
+/**
+ * Remise accordée par un code.
+ *
+ * `subtotal` est le sous-total **éligible** : les articles exclus des
+ * promotions n’y figurent pas. La remise est bornée deux fois — par son
+ * plafond éventuel, puis par ce sous-total éligible, pour qu’un code ne
+ * puisse jamais financer un article qui en est exclu ni rendre un total
+ * négatif.
+ */
 export function discountFor(promo: PromoCode | null, subtotal: number): number {
   if (!promo) return 0
+  if (subtotal <= 0) return 0
   if (promo.minSubtotal && subtotal < promo.minSubtotal) return 0
   const raw = promo.kind === 'percent' ? (subtotal * promo.value) / 100 : promo.value
-  return Math.min(subtotal, roundMoney(raw))
+  const plafonne = promo.maxDiscount ? Math.min(raw, promo.maxDiscount) : raw
+  return Math.min(subtotal, roundMoney(plafonne))
 }
 
 /**
@@ -88,9 +136,20 @@ export function loyaltyPoints(total: number): number {
 
 export interface TotalsInput {
   subtotal: number
+  /**
+   * Sous-total des articles ouverts aux promotions.
+   *
+   * Absent, il vaut le sous-total entier. La page panier le fournit en
+   * retirant les articles marqués « hors promotions » : sans cela, un code
+   * de 10 % s’appliquerait aussi aux coffrets qui en sont exclus — la
+   * boutique afficherait l’exclusion sur la ligne et accorderait la remise
+   * quand même.
+   */
+  eligibleSubtotal?: number
   promo?: PromoCode | null
   method?: ShippingMethod | null
   giftWrap?: boolean
+  giftWrapPrice?: number
   /**
    * Frais du moyen de paiement, connus seulement à la dernière étape. Ils ne
    * comptent pas dans le seuil de livraison offerte : ce seuil porte sur ce
@@ -101,6 +160,8 @@ export interface TotalsInput {
 
 export interface Totals {
   subtotal: number
+  /** Part du sous-total ouverte aux promotions. */
+  eligibleSubtotal: number
   discount: number
   giftWrap: number
   shipping: number
@@ -109,22 +170,35 @@ export interface Totals {
   points: number
   /** Reste à atteindre pour la livraison offerte, après remise. */
   remainingForFreeShipping: number
+  /**
+   * Part de TVA contenue dans le total, extraite et non ajoutée.
+   * Donnée pour mémoire sur la facture ; elle ne change pas le total.
+   */
+  vat: number
+  /** Ce qu’il manque pour atteindre le minimum de commande. 0 si atteint. */
+  missingForMinOrder: number
+  /** Total au-delà du plafond de commande en ligne. */
+  aboveMaxOrder: boolean
 }
 
 export function computeTotals({
   subtotal,
+  eligibleSubtotal,
   promo = null,
   method = null,
   giftWrap = false,
+  giftWrapPrice = CART.giftWrapPrice,
   fee = 0,
 }: TotalsInput): Totals {
-  const discount = discountFor(promo, subtotal)
-  const wrap = giftWrap ? CART.giftWrapPrice : 0
+  const eligible = Math.min(eligibleSubtotal ?? subtotal, subtotal)
+  const discount = discountFor(promo, eligible)
+  const wrap = giftWrap ? giftWrapPrice : 0
   const payable = subtotal - discount
   const shipping = shippingCost(method, payable)
   const total = Math.max(0, payable + wrap + shipping + fee)
   return {
     subtotal,
+    eligibleSubtotal: eligible,
     discount,
     giftWrap: wrap,
     shipping,
@@ -132,7 +206,25 @@ export function computeTotals({
     total,
     points: loyaltyPoints(total),
     remainingForFreeShipping: freeShippingRemaining(payable),
+    vat: vatPart(total),
+    // Le minimum s’apprécie sur les articles payés, livraison exclue : une
+    // commande ne devient pas acceptable parce qu’on a choisi le transport
+    // le plus cher.
+    missingForMinOrder: Math.max(0, CART.minOrder - payable),
+    aboveMaxOrder: total > CART.maxOrder,
   }
+}
+
+/**
+ * Part de TVA contenue dans un montant toutes taxes comprises.
+ *
+ * Extraction, pas addition : le prix affiché est déjà celui qui sera payé.
+ * Retourne 0 si la maison n’est pas assujettie.
+ */
+export function vatPart(totalTtc: number): number {
+  const { rate, included } = SHOP.vat
+  if (!included || rate <= 0) return 0
+  return roundMoney(totalTtc - totalTtc / (1 + rate / 100))
 }
 
 /** Modes de livraison proposés pour un pays. */

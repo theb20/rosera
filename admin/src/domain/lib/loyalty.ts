@@ -29,13 +29,13 @@ export interface LoyaltyState {
 }
 
 /** Le palier correspondant à un cumul de points. */
-export function tierFor(points: number): LoyaltyTier {
+export function tierFor(points: number, tiers: LoyaltyTier[] = TIERS): LoyaltyTier {
   // Parcours à rebours : le premier seuil franchi en partant du haut est le bon.
-  return [...TIERS].reverse().find((t) => points >= t.from) ?? TIERS[0]
+  return [...tiers].sort((a, b) => a.from - b.from).reverse().find((t) => points >= t.from) ?? tiers[0] ?? TIERS[0]
 }
 
-export function nextTier(points: number): LoyaltyTier | null {
-  return TIERS.find((t) => t.from > points) ?? null
+export function nextTier(points: number, tiers: LoyaltyTier[] = TIERS): LoyaltyTier | null {
+  return [...tiers].sort((a, b) => a.from - b.from).find((t) => t.from > points) ?? null
 }
 
 /**
@@ -45,16 +45,17 @@ export function nextTier(points: number): LoyaltyTier | null {
  * ce qui permet de l’éprouver sans navigateur, et de lui donner demain les
  * commandes venues du serveur sans toucher une ligne.
  */
-export function summarize(orders: Order[]): LoyaltyState {
-  // Une commande annulée ne rapporte rien : les points suivent la vente, pas
-  // l’intention d’achat.
-  const retenues = orders.filter((o) => o.status !== 'annulee')
+export function summarize(orders: Order[], tiers: LoyaltyTier[] = TIERS): LoyaltyState {
+  // Les points suivent une commande payée et tarifée, pas une demande.
+  const retenues = orders.filter(
+    (o) => o.status !== 'annulee' && o.pricingStatus === 'confirmed' && o.paymentStatus === 'paid',
+  )
   const points = retenues.reduce((n, o) => n + (o.totals.points ?? 0), 0)
   const spent = retenues.reduce((n, o) => n + (o.totals.total ?? 0), 0)
   const dates = retenues.map((o) => o.placedAt).filter(Boolean).sort()
 
-  const tier = tierFor(points)
-  const next = nextTier(points)
+  const tier = tierFor(points, tiers)
+  const next = nextTier(points, tiers)
   const span = next ? next.from - tier.from : 0
 
   return {

@@ -1,7 +1,48 @@
+import { useEffect, useState } from 'react'
 import type { Product } from '../data/products'
 
-// Visuel provisoire en dégradé : remplace par <img src={product.image} /> quand tu auras les photos
+/**
+ * Visuel d’un produit, pour les cartes et les carrousels.
+ *
+ * La photographie du catalogue si elle existe, le flacon dessiné sinon.
+ *
+ * Ce composant ne regardait pas `product.images` : il dessinait toujours le
+ * flacon de substitution, y compris pour les références dûment
+ * photographiées. Les photos n’apparaissaient que sur la fiche produit, qui
+ * a sa propre galerie — d’où des cartes toutes identiques dans la boutique
+ * alors que les images étaient bien saisies.
+ *
+ * Les fichiers de `public/imgs/flyers/` sont écartés, comme dans le panier :
+ * ils montrent des produits d’autres maisons, et une carte qui les affiche
+ * fait passer la référence d’un concurrent pour la nôtre.
+ */
 export default function ProductVisual({ product, className = '' }: { product: Product; className?: string }) {
+  const photo = product.images?.find((src) => src && !src.includes('/flyers/'))
+  /**
+   * Une URL morte afficherait l’icône d’image brisée du navigateur, pire
+   * que pas de photo du tout. On repasse alors au flacon dessiné.
+   */
+  const [cassee, setCassee] = useState(false)
+  // Le catalogue arrive du serveur : une carte réutilisée pour un autre
+  // produit doit retenter le chargement plutôt que rester en repli.
+  useEffect(() => setCassee(false), [photo])
+
+  if (photo && !cassee) {
+    return (
+      <img
+        src={photo}
+        alt=""
+        loading="lazy"
+        decoding="async"
+        onError={() => setCassee(true)}
+        // Ni hauteur ni ratio imposés ici : l’appelant les fixe (la carte
+        // par son `aspect-[…]`, la galerie par `h-full`). Les imposer ferait
+        // s’annuler les deux règles.
+        className={`block w-full object-cover object-center ${className}`}
+      />
+    )
+  }
+
   return (
     <div
       className={`relative isolate grid place-items-center overflow-hidden ${className}`}

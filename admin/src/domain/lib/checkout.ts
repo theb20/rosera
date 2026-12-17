@@ -147,8 +147,8 @@ export function isEmail(value: string): boolean {
  * Contrôle d’un numéro de téléphone.
  *
  * Les chiffres seuls sont comptés : espaces, points et indicatif écrit
- * `+225` ou `00225` passent tous. Dix chiffres en Côte d’Ivoire depuis 2021,
- * neuf en France sans le zéro initial — on accepte de 8 à 15 chiffres, la
+ * `+225` ou `00225` passent tous. Dix chiffres en Côte d’Ivoire depuis 2021 —
+ * on accepte de 8 à 15 chiffres, la
  * fourchette des numéros internationaux.
  */
 export function isPhone(value: string): boolean {
@@ -170,17 +170,14 @@ export function validateContact(contact: CheckoutContact): FieldErrors {
 /**
  * Contrôle d’une adresse.
  *
- * `landmark` n’est pas exigé en France, où l’adresse postale suffit, et l’est
- * en Côte d’Ivoire, où un livreur ne trouve pas sans repère. Exiger partout
- * le même formulaire, c’est demander un code postal à Abidjan.
+ * Le repère est indispensable en Côte d’Ivoire, où un livreur ne trouve pas
+ * sans indication de quartier.
  */
-export function validateAddress(addr: CheckoutAddress, country: CountryCode): FieldErrors {
+export function validateAddress(addr: CheckoutAddress, _country: CountryCode): FieldErrors {
   const errors: FieldErrors = {}
   if (!addr.address.trim()) errors.address = 'Indiquez votre adresse.'
-  if (!addr.city.trim()) errors.city = country === 'fr' ? 'Indiquez votre ville.' : 'Indiquez votre ville ou commune.'
-  if (country === 'ci' && !addr.landmark.trim()) {
-    errors.landmark = 'Un repère aide le livreur à vous trouver.'
-  }
+  if (!addr.city.trim()) errors.city = 'Indiquez votre ville ou commune.'
+  if (!addr.landmark.trim()) errors.landmark = 'Un repère aide le livreur à vous trouver.'
   return errors
 }
 

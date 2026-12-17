@@ -4,6 +4,7 @@ import { useCart } from '../../context/CartContext'
 import { formatPrice } from '../../config'
 import { PROMO_CODES } from '../../data/cartConfig'
 import { computeTotals, deliveryWindow, findShippingMethod, formatDeliveryWindow } from '../../lib/cartService'
+import { blocageCommande } from '../../lib/checkoutGuards'
 import { track } from '../../lib/analytics'
 import OrderSummary from './OrderSummary'
 import { FOCUS, SOLID } from './tokens'
@@ -18,13 +19,14 @@ import { ROUTES } from '../../routes'
  * elle-même à deux informations : combien, et après.
  */
 export default function CheckoutBar() {
-  const { count, subtotal, options, hasOutOfStock, lines } = useCart()
+  const { count, subtotal, options, hasOutOfStock, lines, eligibleSubtotal, cartRules } = useCart()
   const [open, setOpen] = useState(false)
 
   const promo = options.promo ? PROMO_CODES.find((p) => p.code === options.promo) ?? null : null
   const method = findShippingMethod(options.country, options.shipping)
-  const totals = computeTotals({ subtotal, promo, method, giftWrap: options.gift.wrap })
+  const totals = computeTotals({ subtotal, eligibleSubtotal, promo, method, giftWrap: options.gift.wrap, giftWrapPrice: cartRules.giftWrapPrice })
   const window = method && !method.pickup ? deliveryWindow(method) : null
+  const blocage = blocageCommande({ lignes: lines.length, articles: count, hasOutOfStock, totals })
 
   const notes = [
     'TVA incluse',
@@ -61,7 +63,7 @@ export default function CheckoutBar() {
             <p className="mt-1 truncate text-[11px] text-texte-gris">{notes.join(' · ')}</p>
           </div>
 
-          {hasOutOfStock || lines.length === 0 ? (
+          {blocage ? (
             <button type="button" disabled className={`${SOLID} ${FOCUS}`}>
               Continuer
             </button>
@@ -76,9 +78,9 @@ export default function CheckoutBar() {
           )}
         </div>
 
-        {hasOutOfStock && (
-          <p role="alert" className="px-5 pb-3 text-[11px] uppercase tracking-grotesk text-black md:px-8">
-            Un article est en rupture de stock. Retirez-le pour poursuivre.
+        {blocage && blocage.cle !== 'vide' && (
+          <p role="alert" className="px-5 pb-3 text-[11px] leading-snug text-black md:px-8">
+            {blocage.message}
           </p>
         )}
       </div>

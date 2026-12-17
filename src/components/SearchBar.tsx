@@ -1,13 +1,46 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
 import { useLocation, useNavigate } from 'react-router-dom'
 import { Search, X } from 'lucide-react'
-import { CATEGORIES, PRODUCTS } from '../data/products'
+import { CATEGORIES, catalogVersion, getCatalogProducts, subscribeCatalog } from '../data/products'
 import type { Product } from '../data/products'
 import { formatPrice } from '../config'
 import { ROUTES, productPath } from '../routes'
 import { slugify } from '../lib/slug'
 
 const MAX_PRODUCTS = 6
+
+function SuggestionImage({ product }: { product: Product }) {
+  const images = useMemo(
+    () => product.images?.filter((image) => image && !image.includes('/flyers/')) ?? [],
+    [product.images],
+  )
+  const [imageIndex, setImageIndex] = useState(0)
+
+  useEffect(() => setImageIndex(0), [images])
+
+  const image = images[imageIndex]
+  if (image) {
+    return (
+      <img
+        src={image}
+        alt=""
+        aria-hidden="true"
+        loading="lazy"
+        decoding="async"
+        onError={() => setImageIndex((index) => index + 1)}
+        className="h-11 w-11 shrink-0 bg-[#f4f2f0] object-cover object-center"
+      />
+    )
+  }
+
+  return (
+    <span
+      aria-hidden="true"
+      className="h-11 w-11 shrink-0 bg-[#f4f2f0]"
+      style={{ backgroundImage: `linear-gradient(135deg, ${product.tint[0]}, ${product.tint[1]})` }}
+    />
+  )
+}
 
 /**
  * Compare sans tenir compte des accents ni de la casse : « creme » doit
@@ -29,14 +62,16 @@ export default function SearchBar() {
   const location = useLocation()
   const rootRef = useRef<HTMLDivElement>(null)
   const inputRef = useRef<HTMLInputElement>(null)
+  const catalogRevision = useSyncExternalStore(subscribeCatalog, catalogVersion, catalogVersion)
 
   const term = normalize(query.trim())
+  const products = useMemo(() => getCatalogProducts(), [catalogRevision])
 
   // Le catalogue tient en mémoire : le filtre tourne à chaque frappe sans
   // réseau ni temporisation, et la liste suit la saisie sans décalage.
   const suggestions = useMemo<Suggestion[]>(() => {
     if (term.length < 2) return []
-    return PRODUCTS.map((product) => {
+    return products.map((product) => {
       const name = normalize(product.name)
       const brand = normalize(product.brand)
       const haystack = `${name} ${brand} ${normalize(product.category)}`
@@ -46,7 +81,7 @@ export default function SearchBar() {
       .filter((entry): entry is Suggestion => entry !== null)
       .sort((a, b) => a.rank - b.rank || b.product.rating - a.product.rating)
       .slice(0, MAX_PRODUCTS)
-  }, [term])
+  }, [products, term])
 
   const categoryHits = useMemo(
     () =>
@@ -60,10 +95,10 @@ export default function SearchBar() {
     () =>
       term.length < 2
         ? 0
-        : PRODUCTS.filter((product) =>
+        : products.filter((product) =>
             `${normalize(product.name)} ${normalize(product.brand)} ${normalize(product.category)}`.includes(term),
           ).length,
-    [term],
+    [products, term],
   )
 
   const hasPanel = open && term.length >= 2
@@ -208,15 +243,7 @@ export default function SearchBar() {
                         index === active ? 'bg-[#f6f4f2]' : ''
                       }`}
                     >
-                      <span
-                        aria-hidden="true"
-                        className="h-11 w-11 shrink-0 bg-[#f4f2f0] bg-cover bg-center"
-                        style={
-                          product.images?.[0]
-                            ? { backgroundImage: `url(${product.images[0]})` }
-                            : { background: `linear-gradient(135deg, ${product.tint[0]}, ${product.tint[1]})` }
-                        }
-                      />
+                      <SuggestionImage product={product} />
                       <span className="min-w-0 flex-1">
                         <span className="block truncate text-[10px] lowercasews text-[#9a9aa2]">
                           {product.brand}

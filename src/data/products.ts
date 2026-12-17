@@ -1,4 +1,4 @@
-export type Category = 'maquillage' | 'soin' | 'parfum' | 'corps' | 'cheveux' | 'homme'
+export type Category = string
 
 export interface Product {
   id: string
@@ -14,6 +14,15 @@ export interface Product {
   rating: number
   reviews: number
   description: string
+  seoTitle?: string
+  seoDescription?: string
+  /** Identifiant de la fiche parent pour une teinte vendue comme produit distinct. */
+  parentProductId?: string
+  /** Libellé de la teinte portée par cette fiche produit. */
+  shadeLabel?: string
+  /** Couleur HEX utilisée pour le nuancier des fiches sœurs. */
+  shadeColor?: string
+  /** Ancien nuancier embarqué, conservé pour la compatibilité des produits existants. */
   shades?: string[]
   /** Contenance affichée sous le nom, ex. '50 ml'. */
   volume?: string
@@ -132,6 +141,8 @@ export const CATEGORIES: CategoryDef[] = [
       sub('Yeux & lèvres', ['Contour des yeux', 'Patchs yeux', 'Baume lèvres', 'Gommage lèvres']),
       sub('Masques & exfoliants', ['Masque tissu', 'Masque argile', 'Gommage visage', 'Peeling']),
       sub('Protection solaire', ['SPF visage', 'Autobronzant visage']),
+      sub('Coffrets & minis', ['Coffret soins', "Calendrier de l'Avent", 'Kit découverte']),
+      sub('Outils & accessoires', ['Appareil soin visage', 'Accessoire beauté']),
     ],
   },
   {
@@ -155,9 +166,12 @@ export const CATEGORIES: CategoryDef[] = [
       sub('Bain & douche', ['Gel douche', 'Savon', 'Huile de douche', 'Bombes de bain']),
       sub('Soin du corps', ['Lait corps', 'Beurre corps', 'Huile corps', 'Crème mains', 'Soin pieds']),
       sub('Gommages', ['Gommage sucre', 'Gommage sel', 'Gant exfoliant']),
-      sub('Soins ciblés', ['Raffermissant', 'Anti-vergetures', 'Unifiant']),
+      sub('Soins ciblés', ['Raffermissant', 'Anti-vergetures', 'Unifiant', 'Soin anti-poils incarnés']),
       sub('Hygiène', ['Déodorant', 'Rasage', 'Épilation']),
       sub('Solaire corps', ['Protection solaire corps', 'Après-soleil', 'Autobronzant']),
+      sub('Coffrets & minis', ['Coffret corps', 'Kit découverte']),
+      sub('Outils & accessoires', ['Outil massage corps']),
+      sub('Intimité', ['Soin intime', 'Accessoire intime']),
     ],
   },
   {
@@ -204,11 +218,42 @@ export const isGift = (p: Product): boolean =>
 export const getSubcategory = (catId: string, subId: string) =>
   getCategory(catId)?.subcategories.find((s) => s.id === subId)
 
+/** Les fiches vendables du groupe, parent compris, chacune restant un SKU. */
+export function getShadeProducts(product: Product): Product[] {
+  const parentId = product.parentProductId || product.id
+  const children = PRODUCTS.filter(
+    (candidate) =>
+      candidate.parentProductId === parentId &&
+      Boolean(candidate.shadeLabel?.trim()) &&
+      Boolean(candidate.shadeColor),
+  )
+  if (children.length === 0) return []
+  const parent = PRODUCTS.find((candidate) => candidate.id === parentId)
+  return parent ? [parent, ...children] : children
+}
+
+/** Teinte initiale cohérente entre la page produit et les cartes catalogue. */
+export function getDefaultShadeProduct(product: Product): Product {
+  const shades = getShadeProducts(product)
+  return shades.reduce(
+    (cheapest, candidate) => candidate.price < cheapest.price ? candidate : cheapest,
+    shades[0] ?? product,
+  )
+}
+
+/** Une entrée par groupe de teintes; les enfants restent accessibles depuis la fiche parente. */
+export function getCatalogProducts(): Product[] {
+  const productIds = new Set(PRODUCTS.map((product) => product.id))
+  return PRODUCTS.filter(
+    (product) => !product.parentProductId || !productIds.has(product.parentProductId),
+  )
+}
+
 // Catalogue de démonstration : au moins un produit par sous-catégorie.
 // Remplace par tes vrais produits ou par une API.
 // ⚠️ DONNÉES DE DÉMONSTRATION : les contenances, les prix par contenance et
 // les stocks ci-dessous tiennent la place en attendant le catalogue réel.
-export const PRODUCTS: Product[] = [
+export const LEGACY_DEMO_PRODUCTS: Product[] = [
   // ─── MAQUILLAGE ───
   { id: 'fond-teint-eclat', name: 'Fond de teint Éclat Velours', brand: 'ATELIER MAISON', category: 'maquillage', subcategory: 'teint', type: 'fond-de-teint', price: 14500, rating: 4.7, reviews: 182, description: 'Couvrance modulable, fini satiné, tenue 24 h. Formulé pour toutes les carnations, des plus claires aux plus profondes.', shades: ['#f1d3c2', '#d9a987', '#b07a55', '#8a5a3c', '#5e3b26', '#3d2516'], isBestSeller: true, tint: ['#f3d9cf', '#c98f78'],
     // Galerie : la fiche affiche des vignettes dès la deuxième image.
@@ -294,6 +339,48 @@ export const PRODUCTS: Product[] = [
   { id: 'hydratant-homme-mat', name: 'Hydratant Matifiant Homme', brand: 'ATELIER HOMME', category: 'homme', subcategory: 'soin-visage-homme', type: 'hydratant-homme', price: 9500, rating: 4.4, reviews: 43, description: 'Hydrate sans briller. Absorption immédiate, adapté aux climats chauds.', tint: ['#e3e8ec', '#3c4a57'] },
   { id: 'deo-homme-48h', name: 'Déodorant Homme 48 h', brand: 'ATELIER HOMME', category: 'homme', subcategory: 'corps-homme', type: 'deodorant-homme', price: 4500, rating: 4.3, reviews: 59, description: 'Protection longue durée, sans traces sur les vêtements.', tint: ['#e6e9ee', '#2b3440'] },
 ]
+
+export let PRODUCTS: Product[] = []
+
+/**
+ * Numéro de version du catalogue, incrémenté à chaque remplacement.
+ *
+ * `PRODUCTS` est une liaison mutable, pas un état React : la remplacer ne
+ * réveille aucun calcul mémoïsé. Sans ce compteur, un panier restauré au
+ * chargement se résolvait contre un catalogue encore vide et se vidait à
+ * l’écran — les lignes étaient bien en mémoire, mais plus aucune ne
+ * retrouvait son produit.
+ */
+let version = 0
+const abonnes = new Set<() => void>()
+
+// Certaines fiches contiennent plusieurs URL dans un seul élément, séparées par « , ».
+function normaliserImages(images?: string[]) {
+  return images?.flatMap((image) =>
+    image
+      .split(/,\s*(?=https?:\/\/)|\r?\n/i)
+      .map((url) => url.trim())
+      .filter(Boolean),
+  )
+}
+
+export function replaceProducts(products: Product[]) {
+  PRODUCTS = products.map((product) => {
+    const images = normaliserImages(product.images)
+    return images ? { ...product, images } : product
+  })
+  version += 1
+  for (const prevenir of abonnes) prevenir()
+}
+
+/** Pour `useSyncExternalStore` : la version courante. */
+export const catalogVersion = () => version
+
+/** Pour `useSyncExternalStore` : s’abonner aux remplacements de catalogue. */
+export function subscribeCatalog(prevenir: () => void): () => void {
+  abonnes.add(prevenir)
+  return () => abonnes.delete(prevenir)
+}
 
 export const getProduct = (id: string) => PRODUCTS.find((p) => p.id === id)
 

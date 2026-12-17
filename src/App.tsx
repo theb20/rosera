@@ -1,7 +1,10 @@
+import { useEffect, useState } from 'react'
 import { lazy, Suspense } from 'react'
 import { Route, Routes } from 'react-router-dom'
 import AuthLayout from './components/AuthLayout'
 import ErrorBoundary from './components/ErrorBoundary'
+import PageViewTracker from './components/PageViewTracker'
+import RequireAccount from './components/RequireAccount'
 import ScrollToTop from './components/ScrollToTop'
 import SplashScreen from './components/SplashScreen'
 import SiteLayout from './components/SiteLayout'
@@ -9,6 +12,8 @@ import CartSkeleton from './components/cart/CartSkeleton'
 import Home from './pages/Home'
 import { SmoothScroll } from './motion'
 import { ROUTES } from './routes'
+import { fetchProducts } from './lib/api'
+import { replaceProducts } from './data/products'
 
 /**
  * Pages chargées à la demande. L’accueil reste dans le paquet initial —
@@ -39,6 +44,27 @@ function RouteFallback() {
 }
 
 export default function App() {
+  const [catalogError, setCatalogError] = useState('')
+  const [catalogEmpty, setCatalogEmpty] = useState(false)
+  const [, refreshCatalog] = useState(0)
+
+  useEffect(() => {
+    let active = true
+    fetchProducts()
+      .then((products) => {
+        if (!active) return
+        replaceProducts(products)
+        setCatalogEmpty(products.length === 0)
+        refreshCatalog((version) => version + 1)
+      })
+      .catch((error: unknown) => {
+        if (active) setCatalogError(error instanceof Error ? error.message : 'Catalogue indisponible')
+      })
+    return () => {
+      active = false
+    }
+  }, [])
+
   return (
     <SmoothScroll>
     <div className="min-h-screen min-w-[320px] bg-white font-sans text-[#414147] antialiased">
@@ -51,9 +77,20 @@ export default function App() {
         Aller au contenu
       </a>
       <ScrollToTop />
+      {catalogError && (
+        <div role="alert" className="fixed inset-x-4 top-4 z-[200] mx-auto max-w-xl rounded border border-[#f3b4b1] bg-[#fce8e6] px-4 py-3 text-center text-sm text-[#8c1d18] shadow">
+          Impossible de charger le catalogue depuis le serveur : {catalogError}
+        </div>
+      )}
+      {!catalogError && catalogEmpty && (
+        <div role="status" className="fixed inset-x-4 top-4 z-[200] mx-auto max-w-xl rounded border border-[#e0e0e0] bg-white px-4 py-3 text-center text-sm text-[#414147] shadow">
+          La boutique ne propose aucun article pour le moment. Revenez bientôt.
+        </div>
+      )}
       {/* Au-dessus de tout, tunnel de commande compris : il ne passe pas
           par SiteLayout et n’aurait sinon aucun écran d’attente. */}
       <SplashScreen />
+      <PageViewTracker />
       <ErrorBoundary>
         <Suspense fallback={<RouteFallback />}>
           <Routes>
@@ -73,20 +110,34 @@ export default function App() {
                   </Suspense>
                 }
               />
-              <Route path={ROUTES.account} element={<Profile />} />
+              {/* Espace client : réservé à une cliente identifiée. */}
+              <Route
+                path={ROUTES.account}
+                element={
+                  <RequireAccount>
+                    <Profile />
+                  </RequireAccount>
+                }
+              />
               <Route path={ROUTES.help} element={<Help />} />
               <Route path={ROUTES.about} element={<About />} />
               <Route path={ROUTES.legal} element={<Legal />} />
               <Route path={ROUTES.privacy} element={<Privacy />} />
               <Route path={ROUTES.terms} element={<Terms />} />
               <Route path={ROUTES.accessibility} element={<Accessibility />} />
-              <Route path={ROUTES.trackOrder} element={<TrackOrder />} />
+              <Route path={ROUTES.trackOrder} element={
+                <RequireAccount>
+                  <TrackOrder />
+                </RequireAccount>
+              } />
             </Route>
 
             {/* Tunnel de commande : son propre habillage, sans la boutique
                 autour — chaque lien vers le catalogue y est une sortie de
                 route, et le pied de page n’a rien à y faire. */}
-            <Route path={ROUTES.checkoutShipping} element={<CheckoutShipping />} />
+
+            <Route path={ROUTES.checkoutShipping} element={
+              <CheckoutShipping />} />
             <Route path={ROUTES.checkoutPayment} element={<CheckoutPayment />} />
             <Route path={ROUTES.orderConfirmation} element={<OrderConfirmation />} />
 

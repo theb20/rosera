@@ -4,7 +4,7 @@ import { ArrowDown, ArrowRight } from 'lucide-react'
 import gsap from 'gsap'
 import { ScrollTrigger } from 'gsap/ScrollTrigger'
 import { COLLECTIONS } from '../data/collections'
-import { CATEGORIES, PRODUCTS } from '../data/products'
+import { CATEGORIES, getCatalogProducts } from '../data/products'
 import ProductCard from '../components/ProductCard'
 import Seo from '../components/Seo'
 import { ROUTES } from '../routes'
@@ -311,7 +311,7 @@ export default function Collections() {
           CATEGORIES.find((category) => category.id === collection.category)?.label ??
           collection.category
         const reversed = position % 2 === 1
-        const produits = PRODUCTS.filter((product) => product.category === collection.category)
+        const produits = getCatalogProducts().filter((product) => product.category === collection.category)
 
         return (
           <section

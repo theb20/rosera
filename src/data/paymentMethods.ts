@@ -65,22 +65,6 @@ export const PAYMENT_METHODS: Record<CountryCode, PaymentMethod[]> = {
       excludesShipping: ['retrait'],
     },
   ],
-  fr: [
-    {
-      id: 'carte',
-      label: 'Carte bancaire',
-      detail: 'Visa, Mastercard ou American Express, sur la page sécurisée de notre banque.',
-      kind: 'card',
-      fee: 0,
-    },
-    {
-      id: 'paypal',
-      label: 'PayPal',
-      detail: 'Vous serez redirigée vers PayPal pour vous identifier.',
-      kind: 'wallet',
-      fee: 0,
-    },
-  ],
 }
 
 export function paymentMethodsFor(country: CountryCode, shippingId: string | null): PaymentMethod[] {

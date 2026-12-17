@@ -4,21 +4,18 @@ import type { Product } from '../data/products'
 /**
  * Réglages de référencement, en un seul endroit.
  *
- * L’URL du site ne peut pas être devinée : elle sert à écrire les liens
- * canoniques et les aperçus de partage, qui doivent être absolus. Mets-la dans
- * un fichier `.env` à la racine :
+ * L’URL du site sert à écrire les liens canoniques et les aperçus de partage,
+ * qui doivent être absolus. Elle peut être remplacée dans `.env` :
  *
  *     VITE_SITE_URL=https://ton-domaine.fr
  *
- * Sans cela, la valeur ci-dessous est utilisée — elle est volontairement fausse
- * pour que l’oubli se voie, plutôt que de publier des canoniques vers un
- * domaine qui n’est pas le tien.
+ * Le domaine par défaut est celui de production.
  */
 export const SITE = {
-  url: String(import.meta.env.VITE_SITE_URL ?? 'https://rosera.example').replace(/\/+$/, ''),
+  url: String(import.meta.env.VITE_SITE_URL ?? 'https://rosera.ci').replace(/\/+$/, ''),
   locale: 'fr_FR',
   /** Image des aperçus de partage. En JPG/PNG : les réseaux refusent le SVG. */
-  defaultImage: '/imgs/hero/noel-trio-oud.jpg',
+  defaultImage: '/imgs/og-image.jpg',
 } as const
 
 /** `/catalogue` → `https://ton-domaine.fr/catalogue`. Une URL déjà absolue est rendue telle quelle. */

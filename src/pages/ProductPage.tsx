@@ -12,7 +12,13 @@ import {
   Star,
   Truck,
 } from 'lucide-react'
-import { CATEGORIES, PRODUCTS, getProduct } from '../data/products'
+import {
+  CATEGORIES,
+  getCatalogProducts,
+  getDefaultShadeProduct,
+  getProduct,
+  getShadeProducts,
+} from '../data/products'
 import type { Product } from '../data/products'
 import { SHOP, formatPrice } from '../config'
 import { useCart } from '../context/CartContext'
@@ -20,14 +26,12 @@ import ProductGallery from '../components/ProductGallery'
 import ProductCard from '../components/ProductCard'
 import Accordion from '../components/Accordion'
 import ProductStory from '../components/ProductStory'
+import ProductReviews from '../components/ProductReviews'
 import Seo from '../components/Seo'
-import { breadcrumbLd, productLd } from '../lib/seo'
+import { breadcrumbLd, productLd, SITE } from '../lib/seo'
 import { ROUTES, productPath } from '../routes'
 import { pushRecent, readRecents } from '../lib/recentlyViewed'
 import { toggleFavorite, useFavorites } from '../lib/favorites'
-
-/** Service d’avis non branché : mieux vaut le dire que simuler un envoi. */
-const REVIEWS_NOT_WIRED = 'Le dépôt d’avis n’est pas encore ouvert.'
 
 function Stars({ rating, size = 14 }: { rating: number; size?: number }) {
   return (
@@ -65,9 +69,27 @@ function Rail({ title, products }: { title: string; products: Product[] }) {
   )
 }
 
+function shadeName(product: Product): string {
+  if (product.shadeLabel?.trim()) return product.shadeLabel
+  const namedShade = product.name.match(/(?:^|\s)teinte\s+(.+)$/i)
+  return namedShade?.[1] ?? product.name
+}
+
 export default function ProductPage() {
   const { id = '' } = useParams()
-  const product = getProduct(id)
+  const routeProduct = getProduct(id)
+  const shadeGroupId = routeProduct?.parentProductId || routeProduct?.id
+  const shadeProducts = routeProduct ? getShadeProducts(routeProduct) : []
+  const [selectedShadeId, setSelectedShadeId] = useState(
+    routeProduct?.parentProductId
+      ? routeProduct.id
+      : routeProduct
+        ? getDefaultShadeProduct(routeProduct).id
+        : '',
+  )
+  const product =
+    shadeProducts.find((shadeProduct) => shadeProduct.id === selectedShadeId) ?? routeProduct
+  const [selectedVariantId, setSelectedVariantId] = useState(product?.variants?.[0]?.id ?? '')
   const { add, subtotal } = useCart()
 
   const [shade, setShade] = useState<string | undefined>(product?.shades?.[0])
@@ -80,6 +102,14 @@ export default function ProductPage() {
   const favorites = useFavorites()
   const favorite = product ? favorites.includes(product.id) : false
   const ctaRef = useRef<HTMLDivElement>(null)
+
+  useEffect(() => {
+    if (!routeProduct) return
+    const initialShade = routeProduct.parentProductId
+      ? routeProduct.id
+      : getDefaultShadeProduct(routeProduct).id
+    setSelectedShadeId(initialShade ?? '')
+  }, [routeProduct?.id])
 
   // La barre d’achat mobile n’apparaît qu’une fois le vrai bouton dépassé :
   // sinon elle doublerait une action déjà visible à l’écran.
@@ -113,18 +143,20 @@ export default function ProductPage() {
   // s’afficherait dans sa propre liste de produits déjà vus.
   useEffect(() => {
     if (!product) return
-    setRecents(readRecents().filter((other) => other !== product.id))
-    pushRecent(product.id)
+    const groupId = shadeGroupId ?? product.id
+    setRecents(readRecents().filter((other) => other !== groupId))
+    pushRecent(groupId)
     setShade(product.shades?.[0])
+    setSelectedVariantId(product.variants?.[0]?.id ?? '')
     setQty(1)
     setAdded(false)
     setCopied(false)
-  }, [product])
+  }, [product, shadeGroupId])
 
   const recentProducts = useMemo(
     () =>
       recents
-        .map((recentId) => PRODUCTS.find((item) => item.id === recentId))
+        .map((recentId) => getCatalogProducts().find((item) => item.id === recentId))
         .filter((item): item is Product => Boolean(item))
         .slice(0, 4),
     [recents],
@@ -149,56 +181,67 @@ export default function ProductPage() {
     )
   }
 
-  const path = productPath(product.id)
+  const groupProductId = shadeGroupId ?? product.id
+  const path = productPath(groupProductId)
+  const groupProductIds = new Set([groupProductId, ...shadeProducts.map((shadeProduct) => shadeProduct.id)])
   const category = CATEGORIES.find((item) => item.id === product.category)
   const categoryLabel = category?.label ?? product.category
   const subcategoryLabel =
     category?.subcategories.find((sub) => sub.id === product.subcategory)?.label ??
     product.subcategory
+  const selectedVariant =
+    product.variants?.find((variant) => variant.id === selectedVariantId) ?? product.variants?.[0]
+  const prixActuel = selectedVariant?.price ?? product.price
+  const prixBarreActuel = selectedVariant ? selectedVariant.oldPrice : product.oldPrice
+  const contenanceActuelle = selectedVariant?.label ?? product.volume
   const typeLabel =
     category?.subcategories
       .flatMap((sub) => sub.types)
       .find((type) => type.id === product.type)?.label ?? product.type
 
-  const similar = PRODUCTS.filter(
-    (other) => other.category === product.category && other.id !== product.id,
+  const similar = getCatalogProducts().filter(
+    (other) => other.category === product.category && !groupProductIds.has(other.id),
   ).slice(0, 4)
-  const sameBrand = PRODUCTS.filter(
-    (other) => other.brand === product.brand && other.id !== product.id,
+  const sameBrand = getCatalogProducts().filter(
+    (other) => other.brand === product.brand && !groupProductIds.has(other.id),
   ).slice(0, 4)
 
   // Complément : les mieux notés de deux AUTRES catégories, une chacune. Au
   // prix le plus bas on obtenait un bonnet de nuit à côté d’un fond de teint ;
   // en limitant à une catégorie par ligne, le trio se tient.
-  const bundle = [...PRODUCTS]
-    .filter((other) => other.category !== product.category)
+  const bundle = [...getCatalogProducts()]
+    .filter((other) => other.category !== product.category && !groupProductIds.has(other.id))
     .sort((a, b) => b.rating - a.rating)
     .reduce<Product[]>((picked, candidate) => {
       if (picked.length === 2) return picked
       if (picked.some((item) => item.category === candidate.category)) return picked
       return [...picked, candidate]
     }, [])
-  const bundleTotal = bundle.reduce((sum, item) => sum + item.price, product.price)
+  const bundleTotal = [product, ...bundle.map(getDefaultShadeProduct)]
+    .reduce((sum, item) => sum + (item.id === product.id ? prixActuel : item.price), 0)
 
-  const discount = product.oldPrice
-    ? Math.round(((product.oldPrice - product.price) / product.oldPrice) * 100)
+  const discount = prixBarreActuel
+    ? Math.round(((prixBarreActuel - prixActuel) / prixBarreActuel) * 100)
     : 0
-  const missingForFreeShipping = Math.max(0, SHOP.freeShippingFrom - subtotal - product.price)
+  const missingForFreeShipping = Math.max(0, SHOP.freeShippingFrom - subtotal - prixActuel)
   const shippingProgress = Math.min(
     100,
-    Math.round(((subtotal + product.price) / SHOP.freeShippingFrom) * 100),
+    Math.round(((subtotal + prixActuel) / SHOP.freeShippingFrom) * 100),
   )
 
   const addToCart = () => {
     // `add` incrémente d’une unité : on l’appelle autant de fois que demandé.
-    add(product.id, shade, { qty })
+    add(product.id, shade, { qty, variantId: selectedVariant?.id })
     setAdded(true)
     window.setTimeout(() => setAdded(false), 2000)
   }
 
   const addBundle = () => {
-    add(product.id, shade)
-    bundle.forEach((item) => add(item.id, item.shades?.[0]))
+    add(product.id, shade, { variantId: selectedVariant?.id })
+    bundle.forEach((item) => {
+      const selectedProduct = getDefaultShadeProduct(item)
+      add(selectedProduct.id, selectedProduct.shades?.[0])
+    })
     setAdded(true)
     window.setTimeout(() => setAdded(false), 2000)
   }
@@ -244,18 +287,20 @@ export default function ProductPage() {
   return (
     <div className="bg-white">
       <Seo
-        title={`${product.name} — ${product.brand}`}
+        title={product.seoTitle?.trim() || `${product.name} — ${product.brand}`}
         /* La description du produit sert de résumé, coupée à 160 caractères :
            au-delà, les moteurs tronquent eux-mêmes, souvent en plein mot. */
         description={
-          product.description.length > 160
+          product.seoDescription?.trim() ||
+          (product.description.length > 160
             ? `${product.description.slice(0, 157).trimEnd()}…`
-            : product.description
+            : product.description)
         }
         path={path}
+        image={product.images?.[0] ?? SITE.defaultImage}
         type="product"
         jsonLd={[
-          productLd(product, path, product.images?.[0] ?? '/imgs/hero/noel-trio-oud.jpg'),
+          productLd({ ...product, price: prixActuel }, path, product.images?.[0] ?? '/imgs/hero/noel-trio-oud.jpg'),
           breadcrumbLd([
             ['Accueil', ROUTES.home],
             [categoryLabel, `${ROUTES.catalog}?cat=${product.category}`],
@@ -296,11 +341,18 @@ export default function ProductPage() {
           </ol>
         </nav>
 
-        <div className="grid gap-14 pb-14 lg:grid-cols-[minmax(0,1.05fr)_minmax(0,.95fr)] lg:gap-20">
+        <div className="grid grid-cols-1 gap-14 pb-14 lg:grid-cols-[minmax(0,1.05fr)_minmax(0,.95fr)] lg:gap-20">
           {/* La galerie reste à l’écran pendant la lecture de la colonne de
               droite, plus longue : on garde le produit sous les yeux. */}
-          <div className="lg:sticky lg:top-[calc(var(--header-h,0px)+1.5rem)] lg:self-start">
-            <ProductGallery product={product} />
+          {/*
+            `min-w-0` : sans lui, cet enfant de grille garde la largeur
+            naturelle de son contenu — la bande de vignettes — et pousse la
+            page de 66 px à 390 px de large, malgré son `overflow-x-auto`.
+            Une case de grille ne rétrécit pas sous son contenu tant qu’on ne
+            le lui dit pas.
+          */}
+          <div className="min-w-0 lg:sticky lg:top-[calc(var(--header-h,0px)+1.5rem)] lg:self-start">
+            <ProductGallery key={product.id} product={product} />
           </div>
 
           <div className="max-w-[700px] px-3 lg:pe-6">
@@ -308,7 +360,7 @@ export default function ProductPage() {
             <h1 className="mt-3 text-[clamp(28px,3.4vw,40px)] leading-[1.15] text-[#1b1b1f]">
               {product.name}
             </h1>
-            {product.volume && <p className="mt-2 text-sm text-[#8a8a92]">{product.volume}</p>}
+            {contenanceActuelle && <p className="mt-2 text-sm text-[#8a8a92]">{contenanceActuelle}</p>}
 
             <div className="mt-4 flex flex-wrap items-center gap-4">
               <a href="#avis" className="inline-flex items-center gap-2 text-xs text-[#63646c]">
@@ -328,13 +380,13 @@ export default function ProductPage() {
             </div>
 
             <div className="mt-6 flex items-baseline gap-3">
-              <span className={`text-[26px] ${product.oldPrice ? 'text-rose-fonce' : 'text-[#1b1b1f]'}`}>
-                {formatPrice(product.price)}
+              <span className={`text-[26px] ${prixBarreActuel ? 'text-rose-fonce' : 'text-[#1b1b1f]'}`}>
+                {formatPrice(prixActuel)}
               </span>
-              {product.oldPrice && (
+              {prixBarreActuel && (
                 <>
                   <span className="text-sm text-[#9a9aa2] line-through">
-                    {formatPrice(product.oldPrice)}
+                    {formatPrice(prixBarreActuel)}
                   </span>
                   <span className="bg-rose-poudre px-2 py-0.5 text-[11px] text-rose-fonce">
                     -{discount} %
@@ -342,6 +394,42 @@ export default function ProductPage() {
                 </>
               )}
             </div>
+
+            {product.variants && product.variants.length > 1 && (
+              <fieldset className="mt-6">
+                <legend className="text-[11px] uppercase tracking-[.14em] text-[#2a2a30]">
+                  Contenance
+                  {selectedVariant && (
+                    <span className="ml-1 normal-case tracking-normal text-[#9a9aa2]">
+                      {selectedVariant.label}
+                    </span>
+                  )}
+                </legend>
+                <div className="mt-3 grid grid-cols-2 gap-2 sm:grid-cols-3">
+                  {product.variants.map((variant) => {
+                    const selected = variant.id === selectedVariant?.id
+                    return (
+                      <button
+                        key={variant.id}
+                        type="button"
+                        onClick={() => setSelectedVariantId(variant.id)}
+                        aria-pressed={selected}
+                        className={`flex min-h-16 flex-col justify-center border px-3 py-2 text-left transition-colors ${
+                          selected
+                            ? 'border-[#1b1b1f] bg-[#f7f6f4]'
+                            : 'border-[#d9d7d4] hover:border-[#1b1b1f]'
+                        }`}
+                      >
+                        <span className="text-sm text-[#1b1b1f]">{variant.label}</span>
+                        <span className="mt-1 text-xs tabular-nums text-[#63646c]">
+                          {formatPrice(variant.price)}
+                        </span>
+                      </button>
+                    )
+                  })}
+                </div>
+              </fieldset>
+            )}
 
             <p className="mt-6 text-[15px] leading-relaxed text-[#53545b]">{product.description}</p>
 
@@ -358,7 +446,41 @@ export default function ProductPage() {
               </ul>
             )}
 
-            {product.shades && product.shades.length > 0 && (
+            {shadeProducts.length > 0 ? (
+              <fieldset className="mt-9">
+                <legend className="text-[11px] uppercase tracking-[.14em] text-[#2a2a30]">
+                  Teinte{' '}
+                  <span className="ml-1 normal-case tracking-normal text-[#9a9aa2]">
+                    {shadeName(product)}
+                  </span>
+                </legend>
+                <div className="mt-4 flex flex-wrap gap-3">
+                  {shadeProducts.map((shadeProduct) => {
+                    const label = shadeName(shadeProduct)
+                    return (
+                      <button
+                        key={shadeProduct.id}
+                        type="button"
+                        onClick={() => setSelectedShadeId(shadeProduct.id)}
+                        title={`${label} — ${shadeProduct.name}`}
+                        aria-label={`${label} — ${shadeProduct.name}`}
+                        aria-pressed={shadeProduct.id === product.id}
+                        className={`${
+                          shadeProduct.shadeColor
+                            ? 'h-9 w-9 rounded-full'
+                            : 'min-h-9 rounded-full border border-black/10 bg-white px-3 text-xs text-[#53545b]'
+                        } ring-offset-2 transition-shadow ${
+                          shadeProduct.id === product.id ? 'ring-2 ring-[#1b1b1f]' : 'ring-1 ring-black/10'
+                        }`}
+                        style={shadeProduct.shadeColor ? { background: shadeProduct.shadeColor } : undefined}
+                      >
+                        {!shadeProduct.shadeColor && label}
+                      </button>
+                    )
+                  })}
+                </div>
+              </fieldset>
+            ) : product.shades && product.shades.length > 0 ? (
               <fieldset className="mt-9">
                 <legend className="text-[11px] uppercase tracking-[.14em] text-[#2a2a30]">
                   Teinte{' '}
@@ -382,7 +504,7 @@ export default function ProductPage() {
                   ))}
                 </div>
               </fieldset>
-            )}
+            ) : null}
 
             <div ref={ctaRef} className="mt-9 flex gap-3">
               {/* Quantité au clavier aussi : les flèches ne sont qu’un raccourci. */}
@@ -467,7 +589,9 @@ export default function ProductPage() {
                 )}
               </p>
               <div
-                className="mt-2.5 h-1 w-100 "
+                // `w-full`, pas `w-100` : cette dernière vaut 25 rem (400 px),
+                // une largeur fixe qui débordait de la colonne sur mobile.
+                className="mt-2.5 h-1 w-full"
                 role="progressbar"
                 aria-valuenow={shippingProgress}
                 aria-valuemin={0}
@@ -516,10 +640,10 @@ export default function ProductPage() {
                   <dd>{subcategoryLabel}</dd>
                   <dt className="text-[#9a9aa2]">Type</dt>
                   <dd>{typeLabel}</dd>
-                  {product.volume && (
+                  {contenanceActuelle && (
                     <>
                       <dt className="text-[#9a9aa2]">Contenance</dt>
-                      <dd>{product.volume}</dd>
+                      <dd>{contenanceActuelle}</dd>
                     </>
                   )}
                   {product.shades && (
@@ -574,7 +698,9 @@ export default function ProductPage() {
                     <p className="mt-3 line-clamp-2 text-xs text-[#53545b] group-hover:underline">
                       {item.name}
                     </p>
-                    <p className="mt-1 text-xs text-[#8a8a92]">{formatPrice(item.price)}</p>
+                    <p className="mt-1 text-xs text-[#8a8a92]">
+                      {formatPrice(item.id === product.id ? prixActuel : item.price)}
+                    </p>
                   </Link>
                 </div>
               ))}
@@ -595,49 +721,7 @@ export default function ProductPage() {
         </section>
       )}
 
-      {/* ── Avis ── */}
-      <section id="avis" className="relative isolate border-t border-[#ecebe9] py-16">
-        {/* Le fond est décoratif : hors du flux et sous un voile, pour que le
-            texte foncé reste lisible quelle que soit la photo déposée ici.
-            Posé en couche séparée plutôt que sur la section, sinon `bg-cover`
-            et le voile se disputeraient la même propriété `background`. */}
-        <div
-          aria-hidden="true"
-          className="absolute inset-0 -z-10 bg-[url('https://i.pinimg.com/1200x/f5/66/41/f566413fdc374bced6d1a8e716f42b48.jpg')] bg-cover bg-center"
-        />
-        <div aria-hidden="true" className="absolute inset-0 -z-10 bg-white/85" />
-
-        <div className="mx-auto max-w-[1280px] px-6 max-md:px-4">
-          <SectionTitle>Avis des clientes</SectionTitle>
-          <div className="mt-8 grid gap-10 md:grid-cols-[260px_1fr]">
-            <div>
-              <p className=" text-[46px] leading-none text-[#1b1b1f]">
-                {product.rating.toFixed(1)}
-                <span className="text-[18px] text-[#9a9aa2]">/5</span>
-              </p>
-              <div className="mt-3">
-                <Stars rating={product.rating} size={16} />
-              </div>
-              <p className="mt-2 text-xs text-[#8a8a92]">Sur {product.reviews} avis</p>
-              <button
-                type="button"
-                onClick={() => setNotice(REVIEWS_NOT_WIRED)}
-                className="mt-5 h-11 w-full border border-[#1b1b1f] px-5 text-[11px] uppercase tracking-[.14em] text-[#1b1b1f] transition-colors hover:bg-[#1b1b1f] hover:text-white"
-              >
-                Donner mon avis
-              </button>
-            </div>
-            {/* Les avis individuels ne sont pas encore collectés. Afficher des
-                témoignages fabriqués tromperait l’acheteur : on dit l’état réel. */}
-            <div className="grid place-items-center border border-dashed border-[#d9d7d4] px-6 py-14 text-center">
-              <p className="max-w-[420px] text-sm leading-relaxed text-[#8a8a92]">
-                La note moyenne vient de {product.reviews} acheteuses. Le détail des avis sera publié
-                ici dès l’ouverture du service de commentaires.
-              </p>
-            </div>
-          </div>
-        </div>
-      </section>
+      <ProductReviews product={product} />
 
       {/* ── Questions fréquentes ── */}
       <section className="mx-auto max-w-[1280px] px-6 py-14 max-md:px-4">
@@ -666,7 +750,7 @@ export default function ProductPage() {
       >
         <div className="min-w-0 flex-1">
           <p className="truncate text-[11px] text-[#8a8a92]">{product.name}</p>
-          <p className="text-sm text-[#1b1b1f]">{formatPrice(product.price)}</p>
+          <p className="text-sm text-[#1b1b1f]">{formatPrice(prixActuel)}</p>
         </div>
         <button
           type="button"

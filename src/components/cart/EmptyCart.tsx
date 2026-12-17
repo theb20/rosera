@@ -1,5 +1,5 @@
 import { Link } from 'react-router-dom'
-import { PRODUCTS } from '../../data/products'
+import { getCatalogProducts } from '../../data/products'
 import { ROUTES } from '../../routes'
 import CrossSellCarousel from './CrossSellCarousel'
 import { CARD, FOCUS, GHOST, H2, SOLID } from './tokens'
@@ -11,7 +11,7 @@ import { CARD, FOCUS, GHOST, H2, SOLID } from './tokens'
  * dessous, et le rappel qu’un compte retrouve un panier commencé ailleurs.
  */
 export default function EmptyCart() {
-  const best = PRODUCTS.filter((p) => p.isBestSeller && p.stock !== 0).slice(0, 8)
+  const best = getCatalogProducts().filter((p) => p.isBestSeller && p.stock !== 0).slice(0, 8)
 
   return (
     <div>

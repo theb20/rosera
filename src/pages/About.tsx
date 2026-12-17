@@ -25,7 +25,7 @@ export default function About() {
         <>
           <p>
             {SHOP.name} est une parfumerie installée à Abidjan. Nous réunissons des parfums, des soins et des
-            objets choisis un par un, et nous les expédions en Côte d’Ivoire et en France.
+            objets choisis un par un, et nous les expédions en Côte d’Ivoire.
           </p>
           <p>
             Nous ne vendons que ce que nous aurions envie de porter. C’est une contrainte avant d’être une

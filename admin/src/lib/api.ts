@@ -1,0 +1,472 @@
+import { getAdminToken } from './auth'
+
+const API_BASE_URL = (import.meta.env.VITE_API_URL ?? '').replace(/\/$/, '')
+
+export async function adminApi<T>(path: string, init: RequestInit = {}): Promise<T> {
+  const headers = new Headers(init.headers)
+  // FormData excepté : le navigateur doit poser lui-même son Content-Type,
+  // avec la frontière multipart qu'il est seul à connaître. L'écraser ici
+  // rendrait le corps illisible au serveur.
+  const estFormulaire = typeof FormData !== 'undefined' && init.body instanceof FormData
+  if (init.body && !estFormulaire && !headers.has('Content-Type')) {
+    headers.set('Content-Type', 'application/json')
+  }
+  const token = getAdminToken()
+  if (token) headers.set('Authorization', `Bearer ${token}`)
+
+  const response = await fetch(`${API_BASE_URL}${path}`, { ...init, headers })
+  if (response.status === 204) return undefined as T
+
+  const body: unknown = await response.json().catch(() => null)
+  if (!response.ok) {
+    const message =
+      body && typeof body === 'object' && 'error' in body && typeof body.error === 'string'
+        ? body.error
+        : `API error (${response.status})`
+    throw Object.assign(new Error(message), { status: response.status })
+  }
+  return body as T
+}
+
+/**
+ * Télécharge ce que sert une route d'administration, quel qu'en soit le
+ * format : un CSV de rapport comme un JSON d'export de données.
+ */
+export async function downloadAdminFile(path: string, filename: string): Promise<void> {
+  const headers = new Headers()
+  const token = getAdminToken()
+  if (token) headers.set('Authorization', `Bearer ${token}`)
+
+  const response = await fetch(`${API_BASE_URL}${path}`, { headers })
+  if (!response.ok) {
+    const body: unknown = await response.json().catch(() => null)
+    const message =
+      body && typeof body === 'object' && 'error' in body && typeof body.error === 'string'
+        ? body.error
+        : `API error (${response.status})`
+    throw Object.assign(new Error(message), { status: response.status })
+  }
+  const url = URL.createObjectURL(await response.blob())
+  const link = document.createElement('a')
+  link.href = url
+  link.download = filename
+  document.body.append(link)
+  link.click()
+  link.remove()
+  window.setTimeout(() => URL.revokeObjectURL(url), 0)
+}
+
+export const verifyAdminSession = () => adminApi<{ email: string; name: string }>('/v1/auth/me')
+
+export const fetchAdminProducts = () =>
+  adminApi<{ items: import('../domain/data/products').Product[] }>('/v1/catalog/products?all=true')
+
+export interface AdminBrand {
+  id: string
+  name: string
+  productCount: number
+}
+
+export const fetchAdminBrands = () =>
+  adminApi<{ items: AdminBrand[]; total: number }>('/v1/catalog/brands')
+
+export const createAdminBrand = (brand: Pick<AdminBrand, 'id' | 'name'>) =>
+  adminApi<AdminBrand>('/v1/catalog/brands', {
+    method: 'POST',
+    body: JSON.stringify(brand),
+  })
+
+export const updateAdminBrand = (id: string, name: string) =>
+  adminApi<AdminBrand>(`/v1/catalog/brands/${encodeURIComponent(id)}`, {
+    method: 'PUT',
+    body: JSON.stringify({ name }),
+  })
+
+export const deleteAdminBrand = (id: string) =>
+  adminApi<void>(`/v1/catalog/brands/${encodeURIComponent(id)}`, { method: 'DELETE' })
+
+export type AdminConfigKey =
+  | 'promotions'
+  | 'loyalty-tiers'
+  | 'shipping-methods'
+  | 'payment-methods'
+  | 'catalog-categories'
+  | 'collections'
+  | 'store-settings'
+  | 'content-links'
+  | 'samples'
+  | 'header-banners'
+
+export interface AdminConfig<T> {
+  value: T | null
+  updatedAt: string | null
+}
+
+export const fetchAdminConfig = <T>(key: AdminConfigKey) =>
+  adminApi<AdminConfig<T>>(`/v1/catalog/admin-config/${key}`)
+
+export const saveAdminConfig = <T>(key: AdminConfigKey, value: T) =>
+  adminApi<AdminConfig<T>>(`/v1/catalog/admin-config/${key}`, {
+    method: 'PUT',
+    body: JSON.stringify({ value }),
+  })
+
+export const resetAdminConfig = (key: AdminConfigKey) =>
+  adminApi<void>(`/v1/catalog/admin-config/${key}`, { method: 'DELETE' })
+
+/* ------------------------------------------------------------------ */
+/* Clientes                                                            */
+/* ------------------------------------------------------------------ */
+
+export type CustomerStatus = 'actif' | 'bloque' | 'anonymise'
+
+/** Clés de tri de la liste. Le serveur refuse toute autre valeur. */
+export type CustomerSort = 'recent' | 'ancien' | 'depense' | 'commandes' | 'nom'
+
+export interface AdminCustomer {
+  id: string
+  email: string
+  firstName: string
+  lastName: string
+  phone: string
+  createdAt: string
+  updatedAt?: string
+  status: CustomerStatus
+  statusReason?: string
+  statusChangedAt?: string
+  newsletter: boolean
+  sms: boolean
+  hasAccount: boolean
+  tags: string[]
+  orders: number
+  /** Somme des commandes payées, dans la devise de la boutique. */
+  spent: number
+  lastOrderAt?: string
+  /** Motif pour lequel on n’écrit plus à cette adresse. Vide si l’envoi est ouvert. */
+  suppressed?: string
+}
+
+export interface CustomerNote {
+  id: string
+  author: string
+  body: string
+  createdAt: string
+}
+
+export interface CustomerOrderLine {
+  id: string
+  number: string
+  status: string
+  pricingStatus: string
+  paid: boolean
+  total: number
+  currency: string
+  placedAt: string
+}
+
+export interface CustomerReviewLine {
+  id: string
+  productId: string
+  rating: number
+  title: string
+  status: string
+  createdAt: string
+}
+
+export interface CustomerEmailLine {
+  id: string
+  template: string
+  subject: string
+  status: string
+  attempts: number
+  lastError?: string
+  createdAt: string
+}
+
+export interface CustomerSessionLine {
+  createdAt: string
+  expiresAt: string
+}
+
+export interface CustomerAuditLine {
+  id: string
+  actor: string
+  action: string
+  payload: unknown
+  createdAt: string
+}
+
+export interface CustomerDetail extends AdminCustomer {
+  notes: CustomerNote[]
+  orderLog: CustomerOrderLine[]
+  reviews: CustomerReviewLine[]
+  emails: CustomerEmailLine[]
+  sessions: CustomerSessionLine[]
+  audit: CustomerAuditLine[]
+}
+
+export interface CustomerFilters {
+  limit?: number
+  offset?: number
+  search?: string
+  statut?: CustomerStatus | ''
+  etiquette?: string
+  tri?: CustomerSort
+}
+
+/**
+ * Paramètres de la liste.
+ *
+ * Les filtres vides sont omis plutôt qu’envoyés à blanc : le serveur refuse
+ * un `statut` qu’il ne connaît pas, et une chaîne vide n’est pas un statut.
+ */
+function customerQuery(filters: CustomerFilters, format?: 'csv'): string {
+  const { limit = 25, offset = 0, search = '', statut = '', etiquette = '', tri = 'recent' } = filters
+  const params = new URLSearchParams({ limit: String(limit), offset: String(offset), q: search, tri })
+  if (statut) params.set('statut', statut)
+  if (etiquette) params.set('etiquette', etiquette)
+  if (format) params.set('format', format)
+  return `/v1/customers?${params.toString()}`
+}
+
+export interface AdminCustomerPage {
+  items: AdminCustomer[]
+  total: number
+  limit: number
+  offset: number
+  /** Les étiquettes en usage dans la base, pour alimenter le filtre. */
+  tags: string[]
+}
+
+export const fetchAdminCustomers = (filters: CustomerFilters = {}) =>
+  adminApi<AdminCustomerPage>(customerQuery(filters))
+
+/**
+ * Export CSV de la sélection entière, pas de la page affichée : le serveur
+ * ignore la pagination quand `format=csv`.
+ */
+export const exportAdminCustomersCsv = (filters: CustomerFilters = {}) =>
+  downloadAdminFile(customerQuery(filters, 'csv'), 'clients.csv')
+
+const customerPath = (id: string, suffix = '') =>
+  `/v1/customers/${encodeURIComponent(id)}${suffix}`
+
+export const fetchAdminCustomer = (id: string) =>
+  adminApi<CustomerDetail>(customerPath(id))
+
+/**
+ * Modification sémantique : un champ absent n’est pas touché. Passer une
+ * chaîne vide efface la valeur, ne rien passer la laisse telle quelle.
+ */
+export const updateAdminCustomer = (
+  id: string,
+  champs: Partial<Pick<AdminCustomer, 'email' | 'firstName' | 'lastName' | 'phone' | 'newsletter' | 'sms'>>,
+) =>
+  adminApi<CustomerDetail>(customerPath(id), {
+    method: 'PUT',
+    body: JSON.stringify(champs),
+  })
+
+/** Bloquer exige un motif : c’est lui qu’on relira dans six mois. */
+export const setAdminCustomerStatus = (id: string, statut: 'actif' | 'bloque', raison = '') =>
+  adminApi<CustomerDetail>(customerPath(id, '/statut'), {
+    method: 'POST',
+    body: JSON.stringify({ statut, raison }),
+  })
+
+export const closeAdminCustomerSessions = (id: string) =>
+  adminApi<{ closed: number }>(customerPath(id, '/sessions'), { method: 'DELETE' })
+
+export const addAdminCustomerNote = (id: string, body: string) =>
+  adminApi<CustomerNote>(customerPath(id, '/notes'), {
+    method: 'POST',
+    body: JSON.stringify({ body }),
+  })
+
+export const removeAdminCustomerNote = (id: string, noteId: string) =>
+  adminApi<void>(customerPath(id, `/notes/${encodeURIComponent(noteId)}`), { method: 'DELETE' })
+
+/** Les étiquettes sont remplacées en bloc, jamais ajoutées une à une. */
+export const setAdminCustomerTags = (id: string, etiquettes: string[]) =>
+  adminApi<CustomerDetail>(customerPath(id, '/etiquettes'), {
+    method: 'PUT',
+    body: JSON.stringify({ etiquettes }),
+  })
+
+export const reopenAdminCustomerMail = (id: string) =>
+  adminApi<CustomerDetail>(customerPath(id, '/suppression'), { method: 'DELETE' })
+
+/**
+ * Deux effacements qui ne se valent pas.
+ *
+ * `anonymiser` vide la personne et garde ses commandes rattachées à une
+ * fiche sans nom. `supprimer` fait disparaître la ligne, et le serveur le
+ * refuse dès qu’une commande existe : la clé étrangère les détacherait sans
+ * les effacer, promettant un effacement qu’il ne réalise pas.
+ */
+export const deleteAdminCustomer = (id: string, mode: 'anonymiser' | 'supprimer') =>
+  adminApi<{ mode: string; id: string; ordersKept?: number }>(
+    `${customerPath(id)}?mode=${mode}`,
+    { method: 'DELETE' },
+  )
+
+/** Export des données détenues sur une personne, notes internes comprises. */
+export const exportAdminCustomerData = (id: string, email: string) =>
+  downloadAdminFile(customerPath(id, '/donnees'), `donnees-${email.replace('@', '-at-') || id}.json`)
+
+export type OperationResource = 'tickets' | 'returns' | 'campaigns' | 'suppliers' | 'purchase-orders'
+
+export interface OperationRecord {
+  id: string
+  status: string
+  subject: string
+  data: Record<string, unknown>
+  createdAt: string
+  updatedAt: string
+}
+
+export interface OperationRecordPage {
+  items: OperationRecord[]
+  total: number
+  limit: number
+  offset: number
+}
+
+export const fetchOperationRecords = (
+  resource: OperationResource,
+  limit = 100,
+  offset = 0,
+  search = '',
+) =>
+  adminApi<OperationRecordPage>(
+    `/v1/operations/${resource}?limit=${limit}&offset=${offset}&q=${encodeURIComponent(search)}`,
+  )
+
+export function saveOperationRecord(
+  resource: OperationResource,
+  record: Pick<OperationRecord, 'status' | 'subject' | 'data'>,
+  id?: string,
+) {
+  const path = `/v1/operations/${resource}${id ? `/${encodeURIComponent(id)}` : ''}`
+  return adminApi<OperationRecord>(path, {
+    method: id ? 'PATCH' : 'POST',
+    body: JSON.stringify(record),
+  })
+}
+
+export interface AdminNotification {
+  id: string
+  channel: string
+  recipient: string
+  subject: string
+  body: string
+  data: unknown
+  createdAt: string
+  readAt: string | null
+}
+
+export interface AdminNotificationPage {
+  items: AdminNotification[]
+  total: number
+  unread: number
+  limit: number
+  offset: number
+}
+
+export const fetchAdminNotifications = (limit = 25, offset = 0) =>
+  adminApi<AdminNotificationPage>(`/v1/notifications?limit=${limit}&offset=${offset}`)
+
+export const markAdminNotificationRead = (id: string) =>
+  adminApi<{ id: string; readAt: string }>(`/v1/notifications/${encodeURIComponent(id)}`, {
+    method: 'PATCH',
+  })
+
+/* ------------------------------------------------------------------ */
+/* Avis produit                                                        */
+/* ------------------------------------------------------------------ */
+
+export type ReviewStatus = 'pending' | 'published' | 'rejected'
+
+export interface AdminReview {
+  id: string
+  productId: string
+  productName: string
+  orderNumber: string
+  customerEmail: string
+  author: string
+  rating: number
+  title?: string
+  body: string
+  status: ReviewStatus
+  moderationNote?: string
+  createdAt: string
+  publishedAt?: string
+}
+
+export interface AdminReviewList {
+  items: AdminReview[]
+  counts: Record<ReviewStatus, number>
+}
+
+export const fetchAdminReviews = (status?: ReviewStatus) =>
+  adminApi<AdminReviewList>(`/v1/catalog/reviews${status ? `?status=${status}` : ''}`)
+
+/**
+ * Décision de modération.
+ *
+ * Un refus exige un motif : le serveur le réclame, et pour une bonne
+ * raison — c’est ce motif qui permettra de répondre à la cliente qui
+ * demandera pourquoi son avis n’est pas en ligne.
+ */
+export const decideAdminReview = (id: string, status: ReviewStatus, moderationNote = '') =>
+  adminApi<{ id: string; status: ReviewStatus; from: ReviewStatus }>(`/v1/catalog/reviews/${encodeURIComponent(id)}`, {
+    method: 'PATCH',
+    body: JSON.stringify({ status, moderationNote }),
+  })
+
+
+export interface MediaDepose {
+  nom: string
+  url: string
+}
+
+/**
+ * Dépose des images sur le serveur et rend leurs adresses.
+ *
+ * Pas d'en-tête Content-Type ici : le navigateur doit poser lui-même la
+ * frontière multipart, qu'il est seul à connaître.
+ */
+export async function deposerImages(fichiers: File[]): Promise<MediaDepose[]> {
+  const corps = new FormData()
+  for (const fichier of fichiers) corps.append('fichiers', fichier)
+  const body = await adminApi<{ items: MediaDepose[]; total: number }>('/v1/catalog/media', {
+    method: 'POST',
+    body: corps,
+  })
+  return body.items
+}
+
+/* ------------------------------------------------------------------ */
+/* Prix d'achat et marge                                               */
+/* ------------------------------------------------------------------ */
+
+/**
+ * Prix d'achat du catalogue.
+ *
+ * Route distincte de celle des produits, et réservée à une session admin :
+ * le catalogue, lui, est public. Le back-office rapproche les deux listes
+ * par identifiant.
+ */
+export const chargerCouts = () =>
+  adminApi<{ items: import('./finance').Cout[]; total: number }>('/v1/catalog/costs')
+
+export const chargerReglagesFinance = () =>
+  adminApi<{ value: import('./finance').ReglagesFinance | null; updatedAt: string | null }>(
+    '/v1/catalog/finance-settings',
+  )
+
+export const enregistrerReglagesFinance = (value: import('./finance').ReglagesFinance) =>
+  adminApi<{ value: import('./finance').ReglagesFinance }>('/v1/catalog/finance-settings', {
+    method: 'PUT',
+    body: JSON.stringify({ value }),
+  })

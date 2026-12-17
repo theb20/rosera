@@ -9,8 +9,9 @@ import type { Order, OrderStatus } from '../domain/lib/orders'
  * n’a pas encore vendu affiche zéro, et c’est l’information juste.
  */
 
-/** Les commandes annulées ne comptent ni en chiffre d’affaires ni en articles. */
-export const encaissees = (orders: Order[]) => orders.filter((o) => o.status !== 'annulee')
+/** Seules les commandes payées et tarifées comptent comme ventes réalisées. */
+export const encaissees = (orders: Order[]) =>
+  orders.filter((o) => o.status !== 'annulee' && o.pricingStatus === 'confirmed' && o.paymentStatus === 'paid')
 
 export const chiffre = (orders: Order[]) =>
   encaissees(orders).reduce((s, o) => s + o.totals.total, 0)
@@ -113,7 +114,9 @@ export function clients(orders: Order[]): Client[] {
       derniere: o.placedAt,
     }
     vu.commandes.push(o)
-    if (o.status !== 'annulee') vu.total += o.totals.total
+    if (o.status !== 'annulee' && o.pricingStatus === 'confirmed' && o.paymentStatus === 'paid') {
+      vu.total += o.totals.total
+    }
     if (o.placedAt > vu.derniere) vu.derniere = o.placedAt
     parMail.set(email, vu)
   }

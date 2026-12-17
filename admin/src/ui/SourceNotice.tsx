@@ -8,7 +8,7 @@ import { Database, FileCode2, Info } from 'lucide-react'
  * rechargement. Chaque écran dit donc franchement d’où il tire ce qu’il
  * montre. C’est la seule façon qu’un outil interne reste digne de foi.
  */
-export type Source = 'code' | 'locale' | 'absente'
+export type Source = 'code' | 'locale' | 'serveur' | 'absente'
 
 const TEXTES: Record<Source, { icone: typeof Info; titre: string; detail: string }> = {
   code: {
@@ -22,6 +22,12 @@ const TEXTES: Record<Source, { icone: typeof Info; titre: string; detail: string
     titre: 'Données de ce navigateur',
     detail:
       'Faute de serveur, ces informations vivent dans le stockage local de ce poste. Les modifications sont réelles, mais visibles d’ici seulement, et perdues si l’on vide le navigateur.',
+  },
+  serveur: {
+    icone: Database,
+    titre: 'Données du serveur',
+    detail:
+      'Ces informations sont lues et enregistrées par l’API ROSERA dans sa base de données partagée entre la boutique et le back-office.',
   },
   absente: {
     icone: Info,

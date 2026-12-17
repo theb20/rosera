@@ -17,10 +17,10 @@
  * ce choix lui-même — ne se refuse pas : sans lui la boutique ne fonctionne
  * pas, et la loi ne demande pas de consentement pour cela.
  *
- * ⚠️ Ce que la bannière ne dit pas, parce que ce serait faux aujourd’hui :
- * la maison ne charge aucun script tiers, n’a aucun partenaire publicitaire
- * et ne revend rien. Le jour où une solution de mesure ou une régie entre
- * ici, il faudra ajouter sa catégorie — et la décrire telle qu’elle est.
+ * ⚠️ Un tiers est désormais en jeu : accepter « audience », c’est transmettre
+ * à Google Analytics. La maison n’a en revanche aucun partenaire publicitaire
+ * et ne revend rien. Le jour où une régie entre ici, il faudra ajouter sa
+ * catégorie — et la décrire telle qu’elle est.
  */
 const KEY = 'rosera-consentement'
 
@@ -29,8 +29,12 @@ const KEY = 'rosera-consentement'
  *
  * Un choix fait sur une liste de catégories ne vaut pas pour une autre :
  * si une catégorie apparaît, ce numéro change et la question est reposée.
+ *
+ * Version 2 : « audience » envoie désormais vers Google Analytics. Un « oui »
+ * donné en version 1 portait sur une mesure interne sans tiers ; il ne vaut
+ * pas accord pour transmettre à Google, alors la question est reposée.
  */
-const VERSION = 1
+const VERSION = 2
 
 export interface Consent {
   /** Toujours vrai : panier, favoris, sécurité. Présent pour être lisible. */

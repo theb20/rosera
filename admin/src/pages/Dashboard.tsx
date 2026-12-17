@@ -26,6 +26,7 @@ export default function Dashboard() {
   const orders = useMemo(() => readOrders(), [])
 
   const ca = chiffre(orders)
+  const encaissementNonConfigure = orders.some((order) => order.paymentStatus === 'not_configured')
   const moyen = panierMoyen(orders)
   const statuts = parStatut(orders)
   const ventes = meilleuresVentes(orders, 5)
@@ -37,15 +38,21 @@ export default function Dashboard() {
     <>
       <PageHeader
         title="Tableau de bord"
-        subtitle="L’activité de la boutique, d’après les commandes enregistrées sur ce poste."
+        subtitle="L’activité de la boutique, d’après les commandes enregistrées sur le serveur."
       />
-      <SourceNotice source="locale" fichier="rosera-commandes" />
+      <SourceNotice source="serveur" />
+      {encaissementNonConfigure && (
+        <p role="status" className="mb-6 rounded-lg border border-[#e5d7b4] bg-[#fffaf0] px-5 py-4 text-[13px] leading-relaxed text-ardoise">
+          Les demandes enregistrées ne sont pas des encaissements. Aucun prestataire de paiement n’est configuré;
+          le chiffre d’affaires réalisé n’est donc pas disponible.
+        </p>
+      )}
 
       <div className="grid grid-cols-4 gap-4 max-xl:grid-cols-2 max-sm:grid-cols-1">
         <StatTile
           label="Chiffre d’affaires"
-          value={formatPrice(ca)}
-          hint="Hors commandes annulées"
+          value={encaissementNonConfigure ? '—' : formatPrice(ca)}
+          hint={encaissementNonConfigure ? 'Paiement non configuré; aucun encaissement vérifiable' : 'Commandes payées uniquement'}
           icon={<TrendingUp size={18} />}
         />
         <StatTile
@@ -77,6 +84,11 @@ export default function Dashboard() {
           className="col-span-2 max-xl:col-span-1"
           title="Quatorze derniers jours"
           subtitle="Chiffre d’affaires par jour, commandes annulées exclues."
+          action={
+            <Link to="/statistiques" className={BTN_GHOST}>
+              Analyser
+            </Link>
+          }
         >
           {/*
             Histogramme en CSS plutôt qu’une bibliothèque de graphiques :
@@ -148,7 +160,16 @@ export default function Dashboard() {
           </Table>
         </Card>
 
-        <Card flush title="Meilleures ventes" subtitle="D’après les lignes de commande.">
+        <Card
+          flush
+          title="Meilleures ventes"
+          subtitle="D’après les lignes de commande."
+          action={
+            <Link to="/statistiques" className={BTN_GHOST}>
+              Tout voir
+            </Link>
+          }
+        >
           <Table caption="Les cinq produits les plus vendus" columns={['Produit', 'Unités', 'Chiffre']}>
             {ventes.length === 0 ? (
               <EmptyRow colSpan={3}>Rien de vendu pour l’instant.</EmptyRow>

@@ -1,7 +1,7 @@
-import { useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { formatPrice } from '../domain/config'
-import { STATUS_LABEL, readOrders, type Order, type OrderStatus } from '../domain/lib/orders'
+import { STATUS_LABEL, type Order, type OrderStatus } from '../domain/lib/orders'
 import Card from '../ui/Card'
 import PageHeader from '../ui/PageHeader'
 import SourceNotice from '../ui/SourceNotice'
@@ -10,6 +10,7 @@ import { StatusBadge } from '../ui/Badge'
 import { TD } from '../ui/tokens'
 import { dateCourte } from '../lib/stats'
 import { matches, useSearch } from '../lib/search'
+import { fetchOrders } from '../lib/ordersAdmin'
 
 const FILTRES: Array<{ id: 'tout' | OrderStatus; label: string }> = [
   { id: 'tout', label: 'Toutes' },
@@ -52,9 +53,24 @@ function Onglets({
 }
 
 export default function Orders() {
-  const toutes = useMemo<Order[]>(() => readOrders(), [])
+  const [toutes, setToutes] = useState<Order[]>([])
+  const [loading, setLoading] = useState(true)
+  const [error, setError] = useState('')
   const [filtre, setFiltre] = useState<'tout' | OrderStatus>('tout')
   const { query } = useSearch()
+
+  const loadOrders = useCallback(() => {
+    setLoading(true)
+    setError('')
+    fetchOrders()
+      .then(setToutes)
+      .catch((cause: unknown) => setError(cause instanceof Error ? cause.message : 'Impossible de charger les commandes.'))
+      .finally(() => setLoading(false))
+  }, [])
+
+  useEffect(() => {
+    loadOrders()
+  }, [loadOrders])
 
   const compte = useMemo(() => {
     const c: Record<string, number> = { tout: toutes.length }
@@ -74,19 +90,28 @@ export default function Orders() {
         title="Commandes"
         subtitle={`${toutes.length} commande${toutes.length === 1 ? '' : 's'} enregistrée${toutes.length === 1 ? '' : 's'}.`}
       />
-      <SourceNotice source="locale" fichier="rosera-commandes" />
+      <SourceNotice source="serveur" />
+
+      {error && (
+        <div role="alert" className="mb-4 rounded-lg border border-[#f3b4b1] bg-[#fce8e6] px-5 py-4 text-[13px] text-[#8c1d18]">
+          Impossible de charger les commandes : {error}{' '}
+          <button type="button" className="underline" onClick={loadOrders}>Réessayer</button>
+        </div>
+      )}
 
       <Onglets actif={filtre} compte={compte} onChange={setFiltre} />
 
       <Card flush>
         <Table
           caption="Liste des commandes"
-          columns={['Numéro', 'Client', 'Date', 'Articles', 'Livraison', 'Paiement', 'Total', 'Statut']}
+          columns={['Numéro', 'Client', 'Date', 'Articles', 'Livraison', 'Moyen demandé', 'Total provisoire', 'Statut']}
         >
           {liste.length === 0 ? (
             <EmptyRow colSpan={8}>
-              {toutes.length === 0
-                ? 'Aucune commande n’a encore été passée depuis ce navigateur.'
+              {loading
+                ? 'Chargement des commandes…'
+                : toutes.length === 0
+                ? 'Aucune commande n’a encore été enregistrée.'
                 : 'Aucune commande ne correspond à ce filtre.'}
             </EmptyRow>
           ) : (
@@ -105,7 +130,12 @@ export default function Orders() {
                 <td className={TD}>{o.items.reduce((n, l) => n + l.qty, 0)}</td>
                 <td className={TD}>{o.shippingMethod?.label ?? '—'}</td>
                 <td className={TD}>{o.paymentMethod?.label ?? '—'}</td>
-                <td className={TD}>{formatPrice(o.totals.total)}</td>
+                <td className={TD}>
+                  <span>{formatPrice(o.totals.total)}</span>
+                  {o.pricingStatus === 'awaiting_confirmation' && (
+                    <span className="block text-[11px] text-ardoise">Total à confirmer</span>
+                  )}
+                </td>
                 <td className={TD}>
                   <StatusBadge status={o.status} label={STATUS_LABEL[o.status]} />
                 </td>

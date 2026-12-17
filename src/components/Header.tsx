@@ -9,9 +9,13 @@ import {
 } from 'lucide-react'
 import { useCart } from '../context/CartContext'
 import { useFavorites } from '../lib/favorites'
+import { apiRequest } from '../lib/api'
 import Logo from './Logo'
+import { useAccount } from '../context/AccountContext'
 import { ROUTES, signupPath } from '../routes'
 import SearchBar from './SearchBar'
+import { DEFAULT_HEADER_BANNERS, isHeaderBanner } from '../data/headerBanners'
+import { usePublicAdminConfig } from '../lib/publicConfig'
 
 /**
  * Menu principal.
@@ -21,29 +25,41 @@ import SearchBar from './SearchBar'
  * `?cat=coffrets` et `?cat=marques` — et ouvraient un catalogue vide sous
  * un titre générique : le lien répondait, mais ne tenait rien.
  */
-const categories: [label: string, href: string][] = [
+interface CategoryLink {
+  id: string
+  label: string
+  href: string
+}
+
+const DEFAULT_CATEGORIES: CategoryLink[] = [
   // Les coffrets ne sont pas une catégorie mais une étiquette : voir
   // `isGift` dans `data/products`.
-  ['Idées cadeaux', `${ROUTES.catalog}?tag=cadeaux`],
-  ['Collections', ROUTES.collections],
-  ['Parfums', `${ROUTES.catalog}?cat=parfum`],
-  ['Bain & Corps', `${ROUTES.catalog}?cat=corps`],
-  ['Art de vivre', `${ROUTES.catalog}?cat=soin`],
+  { id: 'cadeaux', label: 'Idées cadeaux', href: `${ROUTES.catalog}?tag=cadeaux` },
+  { id: 'collections', label: 'Collections', href: ROUTES.collections },
+  { id: 'parfums', label: 'Parfums', href: `${ROUTES.catalog}?cat=parfum` },
+  { id: 'corps', label: 'Bain & Corps', href: `${ROUTES.catalog}?cat=corps` },
+  { id: 'soin', label: 'Art de vivre', href: `${ROUTES.catalog}?cat=soin` },
   // « La Maison », c’est la maison elle-même, pas un rayon de marques.
-  ['La Maison', ROUTES.about],
-  ['Collections signature', `${ROUTES.catalog}?tag=promos`],
+  { id: 'maison', label: 'La Maison', href: ROUTES.about },
+  { id: 'signature', label: 'Collections signature', href: `${ROUTES.catalog}?tag=promos` },
 ]
 
 function PromoBar() {
   const [visible, setVisible] = useState(true)
+  const { value, error } = usePublicAdminConfig('header-banners', DEFAULT_HEADER_BANNERS)
+  const offer = Array.isArray(value) ? value.filter(isHeaderBanner).find((banner) => banner.slot === 'offer' && banner.active) : undefined
 
-  if (!visible) return null
+  useEffect(() => {
+    if (error) console.error('Impossible de charger les bandeaux du site.', error)
+  }, [error])
+
+  if (!visible || !offer) return null
 
   return (
     <div className="relative flex min-h-[66px] items-center bg-white px-8 text-[#55555d] max-md:min-h-[58px] max-md:px-4">
       <p className="flex flex-col gap-1 text-[13px] max-md:text-[11px]">
-        <strong className="text-xs text-[#4b4b52] underline underline-offset-4">GRAVURE OFFERTE</strong>
-        <span>Personnalisez votre parfum avec une attention précieuse.</span>
+        <strong className="text-xs text-[#4b4b52] underline underline-offset-4">{offer.title}</strong>
+        <span>{offer.text}</span>
       </p>
       <button
         className="absolute right-8 top-1/2 -translate-y-1/2 p-1 text-[#57575d] max-md:right-3"
@@ -57,7 +73,7 @@ function PromoBar() {
   )
 }
 
-function CategoryNav({ open, onNavigate }: { open: boolean; onNavigate: () => void }) {
+function CategoryNav({ open, onNavigate, items }: { open: boolean; onNavigate: () => void; items: CategoryLink[] }) {
   return (
     <nav
       className={`${open ? 'flex' : 'hidden'} absolute left-0 top-full z-20 w-full bg-white px-4 shadow-lg md:static md:flex md:w-auto md:flex-1 md:bg-transparent md:px-0 md:shadow-none`}
@@ -65,8 +81,8 @@ function CategoryNav({ open, onNavigate }: { open: boolean; onNavigate: () => vo
     >
       <div className="flex w-full flex-col md:contents">
       <ul className="flex w-full flex-col gap-0 text-[11px] uppercase tracking-[.1em] text-[#55555d] md:flex-row md:items-center md:justify-start md:gap-[clamp(14px,2.2vw,42px)]">
-        {categories.map(([label, href]) => (
-          <li className="shrink-0" key={href}>
+        {items.map(({ id, label, href }) => (
+          <li className="shrink-0" key={id}>
             <Link
               className="flex h-11 items-center whitespace-nowrap border-b border-[#ecebed] md:border-0"
               to={href}
@@ -93,12 +109,20 @@ function CategoryNav({ open, onNavigate }: { open: boolean; onNavigate: () => vo
  * mêmes destinations, à la fin du panneau de catégories.
  */
 function AccountLinksMobile({ onNavigate }: { onNavigate: () => void }) {
-  const links: [label: string, to: string][] = [
-    ['Mon espace', ROUTES.account],
-    ['Connexion', ROUTES.login],
-    ['Créez votre compte', signupPath],
-    ['Suivre une commande', ROUTES.trackOrder],
-  ]
+  const { etat } = useAccount()
+  // Proposer « Mon espace » à qui n'est pas connectée mène à un mur: le garde
+  // la renvoie aussitôt vers la connexion. Autant l'y conduire directement.
+  const links: [label: string, to: string][] =
+    etat === 'connectee'
+      ? [
+          ['Mon espace', ROUTES.account],
+          ['Suivre une commande', ROUTES.trackOrder],
+        ]
+      : [
+          ['Connexion', ROUTES.login],
+          ['Créez votre compte', signupPath],
+          ['Suivre une commande', ROUTES.trackOrder],
+        ]
 
   return (
     <ul className="flex w-full flex-col bg-[#faf9f7] text-[11px] uppercase tracking-[.1em] text-[#55555d] md:hidden">
@@ -141,12 +165,14 @@ function FavoritesLink() {
 }
 
 function AccountMenu() {
+  const { account, etat, signout } = useAccount()
+  const connectee = etat === 'connectee'
   return (
     <div className="group relative hidden shrink-0 md:block">
       <Link
-        to={ROUTES.account}
+        to={connectee ? ROUTES.account : ROUTES.login}
         className="relative grid h-8 place-items-center text-[#4c4c54]"
-        aria-label="Mon compte"
+        aria-label={connectee ? 'Mon compte' : 'Se connecter'}
       >
         <UserRound size={21} strokeWidth={1.5} />
         {/* Trait sous le pictogramme : relie visuellement la flèche au bouton. */}
@@ -161,36 +187,58 @@ function AccountMenu() {
           <span className="absolute -top-[7px] right-16 h-3 w-3 rotate-45 border-l border-t border-[#e6e5e3] bg-white" />
 
           <p className="zeyada text-center text-[42px] leading-[1.1] text-[#3f3f45]">
-            Les Amis de la Rosera
+            {connectee && account?.firstName ? `Bonjour ${account.firstName}` : 'Les Amis de la Rosera'}
           </p>
           <p className="mt-3 text-center text-sm leading-relaxed text-[#6a6b72]">
-            Découvrez les privilèges exclusifs et les avantages réservés à nos membres
+            {connectee
+              ? 'Retrouvez vos commandes, vos favoris et vos informations.'
+              : 'Découvrez les privilèges exclusifs et les avantages réservés à nos membres'}
           </p>
 
-          <Link
-            to={ROUTES.login}
-            className="mt-7 block bg-[#55555c] py-4 text-center text-xs uppercase tracking-[.12em] text-white transition-colors hover:bg-[#3c3c44]"
-          >
-            Connexion
-          </Link>
-          <Link
-            to={signupPath}
-            className="mt-3 block border border-[#d9d8d6] py-4 text-center text-xs uppercase tracking-[.12em] text-[#4c4c54] transition-colors hover:border-[#55555c]"
-          >
-            Créez votre compte
-          </Link>
-          <Link
-            to={ROUTES.account}
-            className="mx-auto mt-6 block w-fit border-b border-[#8a8a90] pb-1 text-xs uppercase tracking-[.12em] text-[#4c4c54] transition-colors hover:border-[#3f3f45] hover:text-[#3f3f45]"
-          >
-            Mon espace
-          </Link>
-          <Link
-            to={ROUTES.trackOrder}
-            className="mx-auto mt-3 block w-fit text-xs text-[#9a9aa2] transition-colors hover:text-[#55565d]"
-          >
-            Suivre une commande
-          </Link>
+          {connectee ? (
+            <>
+              <Link
+                to={ROUTES.account}
+                className="mt-7 block bg-[#55555c] py-4 text-center text-xs uppercase tracking-[.12em] text-white transition-colors hover:bg-[#3c3c44]"
+              >
+                Mon espace
+              </Link>
+              <Link
+                to={ROUTES.trackOrder}
+                className="mx-auto mt-6 block w-fit text-xs text-[#9a9aa2] transition-colors hover:text-[#55565d]"
+              >
+                Suivre une commande
+              </Link>
+              <button
+                type="button"
+                onClick={() => void signout()}
+                className="mx-auto mt-3 block w-fit border-b border-[#c9c8c6] pb-0.5 text-xs text-[#9a9aa2] transition-colors hover:border-[#55565d] hover:text-[#55565d]"
+              >
+                Se déconnecter
+              </button>
+            </>
+          ) : (
+            <>
+              <Link
+                to={ROUTES.login}
+                className="mt-7 block bg-[#55555c] py-4 text-center text-xs uppercase tracking-[.12em] text-white transition-colors hover:bg-[#3c3c44]"
+              >
+                Connexion
+              </Link>
+              <Link
+                to={signupPath}
+                className="mt-3 block border border-[#d9d8d6] py-4 text-center text-xs uppercase tracking-[.12em] text-[#4c4c54] transition-colors hover:border-[#55555c]"
+              >
+                Créez votre compte
+              </Link>
+              <Link
+                to={ROUTES.trackOrder}
+                className="mx-auto mt-6 block w-fit text-xs text-[#9a9aa2] transition-colors hover:text-[#55565d]"
+              >
+                Suivre une commande
+              </Link>
+            </>
+          )}
         </div>
       </div>
     </div>
@@ -201,6 +249,7 @@ export default function Header() {
   const { count } = useCart()
   const { pathname } = useLocation()
   const [open, setOpen] = useState(false)
+  const [navigation, setNavigation] = useState(DEFAULT_CATEGORIES)
   /**
    * L’accueil garde son en-tête en permanence.
    *
@@ -214,6 +263,18 @@ export default function Header() {
   const headerRef = useRef<HTMLElement>(null)
   // L’en-tête s’efface quand on descend, revient dès qu’on remonte.
   const [hidden, setHidden] = useState(false)
+
+  useEffect(() => {
+    let active = true
+    apiRequest<{ items?: CategoryLink[] }>('/v1/catalog/home-navigation')
+      .then(({ items }) => {
+        if (active && Array.isArray(items) && items.length > 0) setNavigation(items)
+      })
+      .catch((error: unknown) => {
+        console.error('Impossible de charger le menu de la boutique.', error)
+      })
+    return () => { active = false }
+  }, [])
 
   /**
    * Publie la hauteur réelle de l’en-tête dans `--header-h`.
@@ -292,7 +353,7 @@ export default function Header() {
             {open ? <X size={23} /> : <Menu size={23} />}
           </button>
           <Logo size={52} priority className="max-md:[--logo-size:42px]" />
-          <CategoryNav open={open} onNavigate={() => setOpen(false)} />
+          <CategoryNav open={open} onNavigate={() => setOpen(false)} items={navigation} />
           <div className="flex shrink-0 items-center gap-[19px] max-md:ml-auto max-md:gap-3">
             {/* `?country=ci` n’était lu par personne : le lien rouvrait le
                 catalogue entier. Il mène à la seule page qui dit vraiment où

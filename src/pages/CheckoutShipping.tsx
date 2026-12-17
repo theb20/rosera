@@ -6,10 +6,13 @@ import Field from '../components/checkout/Field'
 import OrderRecap from '../components/checkout/OrderRecap'
 import ShippingMethodSelector from '../components/cart/ShippingMethodSelector'
 import { BOX, CARD, FOCUS, H2, LABEL, SOLID } from '../components/cart/tokens'
+import { useAccount } from '../context/AccountContext'
 import { useCart } from '../context/CartContext'
 import { computeTotals, findShippingMethod, shippingMethodsFor } from '../lib/cartService'
+import { blocageCommande } from '../lib/checkoutGuards'
 import { PROMO_CODES } from '../data/cartConfig'
 import {
+  completerContact,
   hasErrors,
   initialCheckout,
   validateShippingStep,
@@ -33,7 +36,8 @@ import { ROUTES } from '../routes'
  */
 export default function CheckoutShipping() {
   const navigate = useNavigate()
-  const { lines, count, subtotal, options, hasOutOfStock } = useCart()
+  const { account, etat } = useAccount()
+  const { lines, count, subtotal, options, hasOutOfStock, eligibleSubtotal, cartRules } = useCart()
   const [data, setData] = useState<CheckoutData>(initialCheckout)
   /** Les erreurs ne s’affichent qu’après une tentative de validation. */
   const [submitted, setSubmitted] = useState(false)
@@ -43,6 +47,28 @@ export default function CheckoutShipping() {
     writeCheckout(data)
   }, [data])
 
+  // Ce que le compte sait déjà remplit les champs encore vides.
+  //
+  // Seulement les champs vides : la cliente peut vouloir se faire livrer au
+  // nom d'une autre personne, ou donner le numéro de celle qui recevra le
+  // colis. Écraser sa saisie parce que le serveur a fini par répondre serait
+  // la contredire à retardement.
+  //
+  // L'effet attend `account` plutôt que de lire au premier rendu : la session
+  // est vérifiée auprès du serveur, et au premier rendu la réponse n'est pas
+  // là. C'est précisément ce décalage qui laissait un formulaire vide devant
+  // une cliente connectée.
+  useEffect(() => {
+    if (!account) return
+    setData((prev) => {
+      const contact = completerContact(prev.contact, account)
+      // `completerContact` rend l'objet reçu tel quel quand rien ne change :
+      // sans cette comparaison, chaque passage relancerait l'écriture dans le
+      // stockage et le rendu.
+      return contact === prev.contact ? prev : { ...prev, contact }
+    })
+  }, [account])
+
   // Un panier vide n’a pas d’étape de livraison : on ne laisse pas la cliente
   // remplir une adresse pour une commande qui n’existe pas.
   useEffect(() => {
@@ -51,7 +77,8 @@ export default function CheckoutShipping() {
 
   const method = findShippingMethod(options.country, options.shipping)
   const promo = options.promo ? PROMO_CODES.find((p) => p.code === options.promo) ?? null : null
-  const totals = computeTotals({ subtotal, promo, method, giftWrap: options.gift.wrap })
+  const totals = computeTotals({ subtotal, eligibleSubtotal, promo, method, giftWrap: options.gift.wrap, giftWrapPrice: cartRules.giftWrapPrice })
+  const blocage = blocageCommande({ lignes: lines.length, articles: count, hasOutOfStock, totals })
 
   const errors = useMemo<FieldErrors>(
     () => validateShippingStep(data, options.country, options.shipping, method?.pickup),
@@ -68,7 +95,7 @@ export default function CheckoutShipping() {
 
   function submit() {
     setSubmitted(true)
-    if (hasErrors(errors) || hasOutOfStock) {
+    if (hasErrors(errors) || blocage) {
       // Au clavier comme au lecteur d’écran, le récapitulatif des manques
       // doit recevoir le focus : sans cela, la validation semble sans effet.
       requestAnimationFrame(() => errorSummary.current?.focus())
@@ -132,13 +159,25 @@ export default function CheckoutShipping() {
             <h1 id="coordonnees" className={H2}>
               Vos coordonnées
             </h1>
-            <p className="mt-2 text-[14px] leading-relaxed text-texte-gris">
-              Déjà cliente ?{' '}
-              <Link to={ROUTES.login} className={`text-black underline underline-offset-4 ${FOCUS}`}>
-                Connectez-vous
-              </Link>{' '}
-              pour retrouver vos informations.
-            </p>
+            {/* Proposer de se connecter à quelqu'un qui l'est déjà donne le
+                sentiment de n'avoir pas été reconnue. Tant que le serveur n'a
+                pas répondu (`inconnu`), on n'affiche ni l'une ni l'autre
+                phrase : elle changerait sous les yeux de la cliente. */}
+            {etat === 'deconnectee' && (
+              <p className="mt-2 text-[14px] leading-relaxed text-texte-gris">
+                Déjà cliente ?{' '}
+                <Link to={ROUTES.login} className={`text-black underline underline-offset-4 ${FOCUS}`}>
+                  Connectez-vous
+                </Link>{' '}
+                pour retrouver vos informations.
+              </p>
+            )}
+            {etat === 'connectee' && account && (
+              <p className="mt-2 text-[14px] leading-relaxed text-texte-gris">
+                Connectée en tant que <span className="text-black">{account.email}</span>. Vous pouvez modifier ces
+                informations pour cette commande.
+              </p>
+            )}
 
             <div className="mt-6 grid gap-5 sm:grid-cols-2">
               <Field
@@ -201,7 +240,7 @@ export default function CheckoutShipping() {
                   error={shown.address}
                 />
                 <Field
-                  label={options.country === 'fr' ? 'Ville' : 'Ville ou commune'}
+                  label="Ville ou commune"
                   required
                   autoComplete="address-level2"
                   value={data.shippingAddress.city}
@@ -246,7 +285,7 @@ export default function CheckoutShipping() {
                       onChange={(e) => setBillingAddress({ address: e.target.value })}
                     />
                     <Field
-                      label={options.country === 'fr' ? 'Ville' : 'Ville ou commune'}
+                      label="Ville ou commune"
                       value={data.billingAddress.city}
                       onChange={(e) => setBillingAddress({ city: e.target.value })}
                     />
@@ -265,9 +304,9 @@ export default function CheckoutShipping() {
             <h2 id="mode-livraison" className={H2}>
               Mode de livraison
             </h2>
-            {/* Le pays commande les modes proposés et le format de l’adresse. */}
             <div className="mt-5">
-              <CountryPicker />
+              <p className={LABEL}>Pays de livraison</p>
+              <p className="mt-3 text-[13px] text-black">Côte d’Ivoire</p>
             </div>
             <div className="mt-2">
               <ShippingMethodSelector payable={subtotal - totals.discount} hideLegend />
@@ -297,16 +336,15 @@ export default function CheckoutShipping() {
           <OrderRecap
             action={
               <>
-                <button type="button" onClick={submit} disabled={hasOutOfStock} className={`${SOLID} ${FOCUS}`}>
+                <button type="button" onClick={submit} disabled={blocage !== null} className={`${SOLID} ${FOCUS}`}>
                   Continuer vers le paiement
                 </button>
-                {hasOutOfStock && (
+                {blocage && (
                   <p role="alert" className="mt-3 text-[13px] leading-snug text-black">
-                    Un article est indisponible.{' '}
+                    {blocage.message}{' '}
                     <Link to={ROUTES.cart} className="underline underline-offset-4">
-                      Retirez-le du panier
-                    </Link>{' '}
-                    pour poursuivre.
+                      Revenir au panier
+                    </Link>
                   </p>
                 )}
               </>
@@ -318,49 +356,3 @@ export default function CheckoutShipping() {
   )
 }
 
-/**
- * Pays d’expédition.
- *
- * Deux destinations seulement : la boutique est à Abidjan et expédie en
- * France. Un sélecteur de deux cents pays promettrait des livraisons qui
- * n’existent pas.
- */
-function CountryPicker() {
-  const { options, setCountry } = useCart()
-  const countries = [
-    { id: 'ci' as const, label: 'Côte d’Ivoire' },
-    { id: 'fr' as const, label: 'France' },
-  ]
-
-  return (
-    <fieldset>
-      <legend className={LABEL}>Pays de livraison</legend>
-      <div className="mt-3 flex flex-wrap gap-2">
-        {countries.map((country) => {
-          const active = options.country === country.id
-          return (
-            <label
-              key={country.id}
-              className={`inline-flex min-h-[44px] cursor-pointer items-center gap-2.5 rounded-[4px] border px-4 text-[13px] transition-colors duration-150 ${
-                active ? 'border-black bg-black text-white' : 'border-[#d6d6d6] bg-white text-black hover:border-black'
-              } ${FOCUS}`}
-            >
-              <input
-                type="radio"
-                name="pays"
-                value={country.id}
-                checked={active}
-                onChange={() => setCountry(country.id)}
-                className="sr-only"
-              />
-              {country.label}
-            </label>
-          )
-        })}
-      </div>
-      <p className="mt-2 text-[12px] text-texte-gris">
-        Changer de pays remet le mode de livraison à choisir.
-      </p>
-    </fieldset>
-  )
-}

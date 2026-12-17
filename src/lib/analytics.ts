@@ -1,13 +1,14 @@
 /**
  * Point de passage unique des événements de mesure.
  *
- * Rien n’est envoyé nulle part : aucune solution d’analyse n’est branchée, et
- * poser un script tiers sans l’avoir choisi serait une décision prise à la
- * place de la maison. Les appels sont donc rassemblés ici, nommés comme le
- * veut la convention e-commerce, et prêts à être réexpédiés le jour venu —
- * en une seule ligne, dans cette fonction.
+ * Les événements portent les noms de la convention e-commerce de Google
+ * Analytics 4, et partent vers lui — mais seulement si la visiteuse a accepté
+ * la mesure d’audience. Le contrôle est placé ici, au point de passage, et non
+ * dans chaque appelant : c’est ce qui garantit qu’aucun événement n’échappe à
+ * son choix.
  */
 import { allows } from './consent'
+import { sendEvent } from './firebaseAnalytics'
 
 export type TrackEvent =
   | 'view_cart'
@@ -37,5 +38,10 @@ export function track(event: TrackEvent, payload: Record<string, unknown> = {}):
     // partirait, et signale tout de suite un événement qui ne part jamais.
     console.debug('[track]', event, payload)
   }
-  // TODO backend : réexpédier ici vers la solution de mesure retenue.
+
+  // Sans `await` : une mesure n’a pas à retarder l’ajout au panier, et une
+  // panne du service de mesure n’a pas à casser l’achat.
+  void sendEvent(event, payload).catch(() => {
+    /* la mesure est accessoire : son échec reste silencieux */
+  })
 }

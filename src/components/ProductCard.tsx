@@ -1,5 +1,5 @@
 import { Link } from 'react-router-dom'
-import type { Product } from '../data/products'
+import { getDefaultShadeProduct, getShadeProducts, type Product } from '../data/products'
 import { formatPrice } from '../config'
 import { useCart } from '../context/CartContext'
 import Card from './Card'
@@ -9,6 +9,11 @@ import StarRating from './StarRating'
 export default function ProductCard({ product }: { product: Product }) {
   const { add } = useCart()
   const href = `/produit/${product.id}`
+  const shadeProducts = getShadeProducts(product)
+  const defaultProduct = getDefaultShadeProduct(product)
+  const startingPrice = shadeProducts.length
+    ? Math.min(...shadeProducts.map((shadeProduct) => shadeProduct.price))
+    : product.price
 
   return (
     <Card
@@ -16,7 +21,14 @@ export default function ProductCard({ product }: { product: Product }) {
       mediaClassName="bg-[#f7f7f6]"
       media={
         <Link to={href} className="block" aria-label={`Voir ${product.name}`}>
-          <ProductVisual product={product} className="aspect-[1.16/1] transition-transform duration-300 group-hover:scale-[1.03]" />
+          {/*
+            Cadre carré, et non paysage : une photo de flacon est presque
+            toujours en portrait. Dans un cadre de ratio 1,16 on n’en voyait
+            qu’un tiers de la hauteur — le bouchon et le pied passaient à la
+            coupe. Le carré garde le produit entier et aligne toutes les
+            cartes, quelles que soient les dimensions fournies.
+          */}
+          <ProductVisual product={product} className="aspect-square transition-transform duration-300 group-hover:scale-[1.03]" />
         </Link>
       }
       mediaOverlay={
@@ -39,14 +51,19 @@ export default function ProductCard({ product }: { product: Product }) {
       <Link to={href} className="line-clamp-2 zeyada min-h-[38px] font-display text-xl leading-snug text-[#777984] hover:underline">{product.name}</Link>
 
       <div className="mt-2 flex items-baseline gap-2 text-sm font-medium text-[#4c4c53]">
-        <span className={product.oldPrice ? 'text-rose-fonce' : ''}>{formatPrice(product.price)}</span>
-        {product.oldPrice && <span className="text-xs font-normal text-neutral-500 line-through">{formatPrice(product.oldPrice)}</span>}
+        {shadeProducts.length > 0 && <span className="text-xs font-normal text-neutral-500">À partir de</span>}
+        <span className={!shadeProducts.length && product.oldPrice ? 'text-rose-fonce' : ''}>
+          {formatPrice(startingPrice)}
+        </span>
+        {!shadeProducts.length && product.oldPrice && (
+          <span className="text-xs font-normal text-neutral-500 line-through">{formatPrice(product.oldPrice)}</span>
+        )}
       </div>
 
       <StarRating rating={product.rating} reviews={product.reviews} />
 
       <button
-        onClick={() => add(product.id, product.shades?.[0])}
+        onClick={() => add(defaultProduct.id, defaultProduct.shades?.[0])}
         className="mt-2.5 h-9 w-full border border-[#d5d4d2] text-[10px] font-medium uppercase tracking-[.08em] text-[#62636b] transition hover:bg-[#42434a] hover:text-white"
         type="button"
       >

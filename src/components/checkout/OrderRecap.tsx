@@ -3,9 +3,8 @@ import { ChevronDown } from 'lucide-react'
 import ProductThumb from '../cart/ProductThumb'
 import PaymentMarks from '../cart/PaymentMarks'
 import { CARD, FOCUS, H2 } from '../cart/tokens'
-import { formatPrice } from '../../config'
+import { SHOP, formatPrice } from '../../config'
 import { useCart } from '../../context/CartContext'
-import { SAMPLES } from '../../data/samples'
 import { PROMO_CODES } from '../../data/cartConfig'
 import {
   computeTotals,
@@ -37,14 +36,14 @@ export default function OrderRecap({
   action?: ReactNode
   openByDefault?: boolean
 }) {
-  const { lines, count, subtotal, options } = useCart()
+  const { lines, count, subtotal, options, eligibleSubtotal, cartRules, samples: availableSamples } = useCart()
   const [open, setOpen] = useState(openByDefault)
 
   const promo = options.promo ? PROMO_CODES.find((p) => p.code === options.promo) ?? null : null
   const method = findShippingMethod(options.country, options.shipping)
-  const totals = computeTotals({ subtotal, promo, method, giftWrap: options.gift.wrap, fee })
+  const totals = computeTotals({ subtotal, eligibleSubtotal, promo, method, giftWrap: options.gift.wrap, giftWrapPrice: cartRules.giftWrapPrice, fee })
   const window = method && !method.pickup ? deliveryWindow(method) : null
-  const samples = SAMPLES.filter((s) => options.samples.includes(s.id))
+  const samples = availableSamples.filter((s) => options.samples.includes(s.id))
 
   return (
     <section aria-labelledby="recap-commande" className={CARD}>
@@ -117,7 +116,9 @@ export default function OrderRecap({
         <p className="text-[17px] font-bold text-black">Total</p>
         <p className="text-right">
           <span className="block text-[24px] font-bold leading-none text-black">{formatPrice(totals.total)}</span>
-          <span className="mt-1 block text-[12px] text-texte-gris">TVA incluse</span>
+          <span className="mt-1 block text-[12px] text-texte-gris">
+            {totals.vat > 0 ? `dont ${formatPrice(totals.vat)} de ${SHOP.vat.label}` : 'TVA incluse'}
+          </span>
         </p>
       </div>
 

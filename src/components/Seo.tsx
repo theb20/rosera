@@ -1,3 +1,4 @@
+import { useEffect } from 'react'
 import { SHOP } from '../config'
 import { SITE, absoluteUrl } from '../lib/seo'
 
@@ -43,6 +44,10 @@ export default function Seo({
   const cover = absoluteUrl(image)
   const blocks = jsonLd ? (Array.isArray(jsonLd) ? jsonLd : [jsonLd]) : []
 
+  useEffect(() => {
+    document.querySelectorAll('[data-seo-fallback]').forEach((element) => element.remove())
+  }, [])
+
   return (
     <>
       <title>{fullTitle}</title>
@@ -62,11 +67,13 @@ export default function Seo({
       <meta property="og:description" content={description} />
       <meta property="og:url" content={canonical} />
       <meta property="og:image" content={cover} />
+      <meta property="og:image:alt" content={fullTitle} />
 
       <meta name="twitter:card" content="summary_large_image" />
       <meta name="twitter:title" content={fullTitle} />
       <meta name="twitter:description" content={description} />
       <meta name="twitter:image" content={cover} />
+      <meta name="twitter:image:alt" content={fullTitle} />
 
       {blocks.map((block, position) => (
         <script

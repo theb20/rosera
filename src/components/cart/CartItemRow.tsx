@@ -26,7 +26,9 @@ export default function CartItemRow({ line, onRemoved }: { line: ResolvedLine; o
   const favorites = useFavorites()
   const [engravingOpen, setEngravingOpen] = useState(Boolean(line.engraving))
 
-  const max = Math.min(CART.maxQtyPerLine, line.stock ?? CART.maxQtyPerLine)
+  // Le plafond vient du panier, qui l’a déjà appliqué à la quantité : deux
+  // calculs du même maximum finiraient par diverger.
+  const max = line.maxQty
   const discount = line.oldUnitPrice ? Math.round((1 - line.unitPrice / line.oldUnitPrice) * 100) : 0
   const favorite = favorites.includes(line.product.id)
   const volume = line.variant?.label ?? line.product.volume
@@ -65,6 +67,14 @@ export default function CartItemRow({ line, onRemoved }: { line: ResolvedLine; o
               )}
 
               <StockStatus stock={line.stock} />
+
+              {/* La quantité a été ramenée au stock : le dire, sinon le
+                  total change tout seul et la cliente croit à une erreur. */}
+              {line.qtyCapped && (
+                <p role="status" className="mt-2 text-[13px] text-black">
+                  Quantité ramenée à {line.qty}, c’est tout ce qu’il reste.
+                </p>
+              )}
             </div>
 
             {/* Cœur : la ligne passe aux favoris sans quitter le panier. */}

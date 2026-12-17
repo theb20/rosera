@@ -7,4 +7,4 @@ Disallow: /panier
 Disallow: /login
 Disallow: /*?q=
 
-Sitemap: https://rosera.example/sitemap.xml
+Sitemap: https://rosera.ci/sitemap.xml

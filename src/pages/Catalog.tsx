@@ -1,7 +1,7 @@
 
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
-import { CATEGORIES, PRODUCTS, isGift, type Category } from '../data/products'
+import { CATEGORIES, getCatalogProducts, isGift, type Category } from '../data/products'
 import ProductCard from '../components/ProductCard'
 import Seo from '../components/Seo'
 import { SHOP } from '../config'
@@ -9,10 +9,23 @@ import { ROUTES } from '../routes'
 import { breadcrumbLd } from '../lib/seo'
 import { CATALOG_HERO, getCatalogHero } from '../data/catalogHero'
 import FlipText from '../components/FlipText'
+import { DEFAULT_HEADER_BANNERS, isHeaderBanner } from '../data/headerBanners'
+import { usePublicAdminConfig } from '../lib/publicConfig'
 
 type Sort = 'pertinence' | 'prix-asc' | 'prix-desc' | 'note'
 
 export default function Catalog() {
+  const { value: headerBanners, error: bannersError } = usePublicAdminConfig('header-banners', DEFAULT_HEADER_BANNERS)
+  const tickerBanners = useMemo(
+    () => Array.isArray(headerBanners)
+      ? headerBanners.filter(isHeaderBanner).filter((banner) => banner.slot === 'ticker' && banner.active)
+      : [],
+    [headerBanners],
+  )
+
+  useEffect(() => {
+    if (bannersError) console.error('Impossible de charger les bandeaux du site.', bannersError)
+  }, [bannersError])
   const [params, setParams] = useSearchParams()
   const cat = params.get('cat') as Category | null
   const tag = params.get('tag')
@@ -21,10 +34,11 @@ export default function Catalog() {
   const [sort, setSort] = useState<Sort>('pertinence')
   const [brand, setBrand] = useState<string | null>(null)
 
-  const brands = [...new Set(PRODUCTS.map(p => p.brand))]
+  const catalogue = getCatalogProducts()
+  const brands = [...new Set(catalogue.map(p => p.brand))]
 
   const list = useMemo(() => {
-    let l = PRODUCTS.filter(p =>
+    let l = getCatalogProducts().filter(p =>
       (!cat || p.category === cat) &&
       (!brand || p.brand === brand) &&
       (!q || `${p.name} ${p.brand} ${p.category}`.toLowerCase().includes(q)) &&
@@ -95,7 +109,7 @@ export default function Catalog() {
       />
 
       {/* BANDEAU PROMOTIONNEL */}
-      <div className="beauty-banner relative flex flex-col items-center justify-center gap-1 overflow-hidden bg-neutral-950 px-4 py-2 text-center text-white sm:flex-row sm:items-baseline sm:gap-3">
+      {tickerBanners.length > 0 && <div className="beauty-banner relative flex flex-col items-center justify-center gap-1 overflow-hidden bg-neutral-950 px-4 py-2 text-center text-white sm:flex-row sm:items-baseline sm:gap-3">
         {/* Lumière animée. Décorative et non cliquable : elle couvre toute la
             barre, sans pointer-events elle intercepterait les clics. */}
         <div className="banner-shine pointer-events-none absolute inset-0" aria-hidden="true" />
@@ -103,17 +117,13 @@ export default function Catalog() {
         <span className="relative z-10">
         <FlipText
           className="zeyada text-[20px] font-semibold text-white"
-          messages={[
-            'L’univers beauté vous attend',
-            'Livraison offerte dès 25 000 FCFA',
-            'Nos coups de cœur de la saison',
-          ]}
+          messages={tickerBanners.map((banner) => banner.title)}
         />
         </span>
         <span className="banner-subtitle relative z-10 text-[10px] tracking-[0.15em] sm:text-xs">
-          Découvrez nos produits et nos coups de cœur.
+          {tickerBanners[0].text}
         </span>
-      </div>
+      </div>}
 
       {/* HERO — un bandeau par rayon : texte, image et appel à l’action
           changent avec la catégorie ou l’étiquette en cours. Masqué sur une

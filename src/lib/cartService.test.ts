@@ -114,6 +114,12 @@ describe('récapitulatif complet', () => {
     expect(t).toMatchObject({ subtotal: 20000, discount: 2000, giftWrap: 0, shipping: 2000, total: 20000 })
     expect(t.remainingForFreeShipping).toBe(7000)
   })
+
+  it('applique le tarif d’emballage configuré', () => {
+    const totals = computeTotals({ subtotal: 20000, giftWrap: true, giftWrapPrice: 1500 })
+    expect(totals.giftWrap).toBe(1500)
+    expect(totals.total).toBe(21500)
+  })
 })
 
 describe('délais de livraison', () => {
@@ -128,5 +134,94 @@ describe('délais de livraison', () => {
     const texte = formatDeliveryWindow([new Date('2026-12-16T10:00:00'), new Date('2026-12-17T10:00:00')])
     expect(texte).toMatch(/–/)
     expect(texte).toMatch(/déc/)
+  })
+})
+
+describe('articles exclus des promotions', () => {
+  it('ne remise que la part éligible du panier', () => {
+    // 40 000 au panier dont 15 000 de coffrets exclus : les 10 % portent
+    // sur 25 000, soit 2 500 — et non 4 000.
+    const totals = computeTotals({ subtotal: 40000, eligibleSubtotal: 25000, promo: bienvenue })
+    expect(totals.discount).toBe(2500)
+    expect(totals.total).toBe(37500)
+  })
+
+  it('n’accorde rien quand aucun article n’est éligible', () => {
+    expect(discountFor(bienvenue, 0)).toBe(0)
+    expect(validatePromo('BIENVENUE10', 0).error).toBe('aucun-article')
+  })
+
+  it('ne laisse jamais l’éligible dépasser le sous-total', () => {
+    const totals = computeTotals({ subtotal: 10000, eligibleSubtotal: 99999, promo: bienvenue })
+    expect(totals.eligibleSubtotal).toBe(10000)
+    expect(totals.discount).toBe(1000)
+  })
+})
+
+describe('plafond de remise', () => {
+  it('borne un pourcentage au montant maximal annoncé', () => {
+    // 10 % de 400 000 feraient 40 000 : le code s’arrête à 15 000.
+    expect(discountFor(bienvenue, 400000)).toBe(15000)
+  })
+
+  it('laisse passer la remise tant qu’elle reste sous le plafond', () => {
+    expect(discountFor(bienvenue, 50000)).toBe(5000)
+  })
+})
+
+describe('éligibilité de la cliente', () => {
+  it('refuse un code de première commande à une habituée', () => {
+    const r = validatePromo('BIENVENUE10', 30000, new Date(), { ordersPlaced: 3 })
+    expect(r.ok).toBe(false)
+    expect(r.error).toBe('premiere')
+  })
+
+  it('l’accepte pour une première commande', () => {
+    expect(validatePromo('BIENVENUE10', 30000, new Date(), { ordersPlaced: 0 }).ok).toBe(true)
+  })
+
+  it('refuse un code déjà consommé', () => {
+    const r = validatePromo('ROSERA5000', 40000, new Date(), { usedCodes: ['ROSERA5000'] })
+    expect(r.error).toBe('deja-utilise')
+  })
+
+  it('juge le code inconnu avant tout le reste', () => {
+    expect(validatePromo('NIMPORTEQUOI', 0, new Date(), { ordersPlaced: 9 }).error).toBe('inconnu')
+  })
+})
+
+describe('TVA', () => {
+  it('extrait la taxe du total au lieu de l’ajouter', () => {
+    // 11 800 TTC à 18 % contiennent 1 800 de taxe.
+    const totals = computeTotals({ subtotal: 11800 })
+    expect(totals.total).toBe(11800)
+    expect(totals.vat).toBe(1800)
+  })
+
+  it('ne compte aucune taxe sur un total nul', () => {
+    expect(computeTotals({ subtotal: 0 }).vat).toBe(0)
+  })
+})
+
+describe('seuils de commande', () => {
+  it('annonce ce qui manque sous le minimum', () => {
+    const totals = computeTotals({ subtotal: 3000 })
+    expect(totals.missingForMinOrder).toBe(2000)
+  })
+
+  it('juge le minimum sur les articles, livraison exclue', () => {
+    // 3 000 d’articles plus 4 000 de transport ne font pas une commande
+    // acceptable : le seuil porte sur ce qui est acheté.
+    const totals = computeTotals({ subtotal: 3000, method: SHIPPING_METHODS.ci[2] })
+    expect(totals.missingForMinOrder).toBe(2000)
+  })
+
+  it('tombe à zéro au-dessus du minimum', () => {
+    expect(computeTotals({ subtotal: 25000 }).missingForMinOrder).toBe(0)
+  })
+
+  it('signale un total au-delà du plafond en ligne', () => {
+    expect(computeTotals({ subtotal: 2500000 }).aboveMaxOrder).toBe(true)
+    expect(computeTotals({ subtotal: 100000 }).aboveMaxOrder).toBe(false)
   })
 })

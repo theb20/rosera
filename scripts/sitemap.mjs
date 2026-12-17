@@ -12,9 +12,11 @@ import { build } from 'esbuild'
 import { writeFile, readFile } from 'node:fs/promises'
 import { fileURLToPath } from 'node:url'
 import { dirname, resolve } from 'node:path'
+import { loadEnv } from 'vite'
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..')
-const site = (process.env.VITE_SITE_URL ?? 'https://rosera.example').replace(/\/+$/, '')
+const env = loadEnv('production', root, 'VITE_')
+const site = (process.env.VITE_SITE_URL ?? env.VITE_SITE_URL ?? 'https://rosera.ci').replace(/\/+$/, '')
 
 // Les données sont en TypeScript : on les compile en mémoire pour les lire.
 const bundle = await build({
@@ -69,8 +71,12 @@ ${pages
 
 await writeFile(resolve(root, 'dist/sitemap.xml'), xml, 'utf8')
 
+const indexPath = resolve(root, 'dist/index.html')
+const index = await readFile(indexPath, 'utf8')
+await writeFile(indexPath, index.replace(/https:\/\/rosera\.ci/g, site), 'utf8')
+
 const robotsPath = resolve(root, 'dist/robots.txt')
 const robots = await readFile(robotsPath, 'utf8')
-await writeFile(robotsPath, robots.replace(/https:\/\/rosera\.example/g, site), 'utf8')
+await writeFile(robotsPath, robots.replace(/https:\/\/rosera\.ci/g, site), 'utf8')
 
 console.log(`sitemap.xml : ${pages.length} URL · ${site}`)

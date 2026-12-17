@@ -1,6 +1,7 @@
 import { useState, type FormEvent } from 'react'
 import { useCart } from '../../context/CartContext'
 import { validatePromo } from '../../lib/cartService'
+import { promoContext } from '../../lib/orders'
 import { PROMO_CODES } from '../../data/cartConfig'
 import { FIELD, FOCUS, LINK } from './tokens'
 
@@ -12,6 +13,10 @@ import { FIELD, FOCUS, LINK } from './tokens'
  * possible entre ce que l’écran annonce et ce qui sera facturé. Les refus
  * sont dits précisément — inconnu, expiré, montant minimum — car un « code
  * invalide » laisse la cliente sans rien à faire.
+ *
+ * `subtotal` est le sous-total des articles **éligibles** : un panier qui
+ * ne contient que des coffrets exclus se voit refuser le code tout de
+ * suite, au lieu de l’accepter et de retirer zéro franc.
  */
 export default function PromoCodeInput({ subtotal }: { subtotal: number }) {
   const { options, setPromo } = useCart()
@@ -22,7 +27,7 @@ export default function PromoCodeInput({ subtotal }: { subtotal: number }) {
 
   const submit = (event: FormEvent) => {
     event.preventDefault()
-    const result = validatePromo(draft, subtotal)
+    const result = validatePromo(draft, subtotal, new Date(), promoContext())
     if (!result.ok || !result.promo) {
       setError(result.message ?? 'Ce code n’est pas reconnu.')
       return

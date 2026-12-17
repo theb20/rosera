@@ -147,8 +147,8 @@ export function isEmail(value: string): boolean {
  * Contrôle d’un numéro de téléphone.
  *
  * Les chiffres seuls sont comptés : espaces, points et indicatif écrit
- * `+225` ou `00225` passent tous. Dix chiffres en Côte d’Ivoire depuis 2021,
- * neuf en France sans le zéro initial — on accepte de 8 à 15 chiffres, la
+ * `+225` ou `00225` passent tous. Dix chiffres en Côte d’Ivoire depuis 2021 —
+ * on accepte de 8 à 15 chiffres, la
  * fourchette des numéros internationaux.
  */
 export function isPhone(value: string): boolean {
@@ -170,17 +170,14 @@ export function validateContact(contact: CheckoutContact): FieldErrors {
 /**
  * Contrôle d’une adresse.
  *
- * `landmark` n’est pas exigé en France, où l’adresse postale suffit, et l’est
- * en Côte d’Ivoire, où un livreur ne trouve pas sans repère. Exiger partout
- * le même formulaire, c’est demander un code postal à Abidjan.
+ * Le repère est indispensable en Côte d’Ivoire, où un livreur ne trouve pas
+ * sans indication de quartier.
  */
-export function validateAddress(addr: CheckoutAddress, country: CountryCode): FieldErrors {
+export function validateAddress(addr: CheckoutAddress, _country: CountryCode): FieldErrors {
   const errors: FieldErrors = {}
   if (!addr.address.trim()) errors.address = 'Indiquez votre adresse.'
-  if (!addr.city.trim()) errors.city = country === 'fr' ? 'Indiquez votre ville.' : 'Indiquez votre ville ou commune.'
-  if (country === 'ci' && !addr.landmark.trim()) {
-    errors.landmark = 'Un repère aide le livreur à vous trouver.'
-  }
+  if (!addr.city.trim()) errors.city = 'Indiquez votre ville ou commune.'
+  if (!addr.landmark.trim()) errors.landmark = 'Un repère aide le livreur à vous trouver.'
   return errors
 }
 
@@ -202,9 +199,17 @@ export function validateShippingStep(
   return errors
 }
 
-export function validatePaymentStep(data: CheckoutData): FieldErrors {
+export function validatePaymentStep(
+  data: CheckoutData,
+  paymentAvailable = true,
+  paymentSelectionValid = Boolean(data.payment),
+): FieldErrors {
   const errors: FieldErrors = {}
-  if (!data.payment) errors.payment = 'Choisissez un moyen de paiement.'
+  if (!paymentAvailable) {
+    errors.payment = 'Les moyens de paiement ne sont actuellement disponibles que pour la Côte d’Ivoire.'
+  } else if (!paymentSelectionValid) {
+    errors.payment = 'Choisissez un moyen de paiement disponible.'
+  }
   if (!data.terms) errors.terms = 'Acceptez les conditions générales de vente pour commander.'
   return errors
 }
@@ -236,4 +241,35 @@ function address(value: Partial<CheckoutAddress> | undefined): CheckoutAddress {
 
 function str(value: unknown): string {
   return typeof value === 'string' ? value : ''
+}
+
+/**
+ * Complète les coordonnées avec ce que le compte connu de la boutique sait
+ * déjà, sans jamais écraser ce qui a été saisi.
+ *
+ * Seuls les champs vides sont remplis : une cliente peut se faire livrer au
+ * nom d'une autre personne, ou donner le numéro de celle qui recevra le
+ * colis. Revenir sur sa saisie parce que le serveur a fini par répondre
+ * serait la contredire à retardement.
+ *
+ * Rend l'objet reçu tel quel quand rien ne change, pour que l'appelant
+ * puisse s'en servir comme test d'égalité et éviter un rendu inutile.
+ */
+export function completerContact(
+  contact: CheckoutContact,
+  compte: { firstName: string; lastName: string; email: string; phone: string } | null,
+): CheckoutContact {
+  if (!compte) return contact
+  const complete: CheckoutContact = {
+    firstName: contact.firstName || compte.firstName,
+    lastName: contact.lastName || compte.lastName,
+    email: contact.email || compte.email,
+    phone: contact.phone || compte.phone,
+  }
+  const inchange =
+    complete.firstName === contact.firstName &&
+    complete.lastName === contact.lastName &&
+    complete.email === contact.email &&
+    complete.phone === contact.phone
+  return inchange ? contact : complete
 }

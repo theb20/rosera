@@ -1,8 +1,7 @@
 import { Link } from 'react-router-dom'
 import { useCart } from '../../context/CartContext'
-import { formatPrice } from '../../config'
+import { SHOP, formatPrice } from '../../config'
 import { CART, PROMO_CODES } from '../../data/cartConfig'
-import { SAMPLES } from '../../data/samples'
 import { computeTotals, findShippingMethod } from '../../lib/cartService'
 import { ROUTES } from '../../routes'
 import Collapsible from './Collapsible'
@@ -19,17 +18,17 @@ import { FOCUS, LABEL } from './tokens'
  * total de la barre et celui du détail ne peuvent pas diverger.
  */
 export default function OrderSummary() {
-  const { subtotal, options } = useCart()
+  const { subtotal, options, eligibleSubtotal, cartRules, samples: availableSamples } = useCart()
   const promo = options.promo ? PROMO_CODES.find((p) => p.code === options.promo) ?? null : null
   const method = findShippingMethod(options.country, options.shipping)
-  const totals = computeTotals({ subtotal, promo, method, giftWrap: options.gift.wrap })
-  const samples = SAMPLES.filter((s) => options.samples.includes(s.id))
+  const totals = computeTotals({ subtotal, eligibleSubtotal, promo, method, giftWrap: options.gift.wrap, giftWrapPrice: cartRules.giftWrapPrice })
+  const samples = availableSamples.filter((s) => options.samples.includes(s.id))
 
   return (
     <div>
       <div className="border-t border-black">
         <Collapsible label="Code promo">
-          <PromoCodeInput subtotal={subtotal} />
+          <PromoCodeInput subtotal={eligibleSubtotal} />
         </Collapsible>
         <Collapsible label="Carte cadeau">
           <GiftCardInput />
@@ -41,7 +40,14 @@ export default function OrderSummary() {
       <dl className="mt-6 flex flex-col gap-2.5" aria-live="polite">
         <Row label="Sous-total" value={formatPrice(totals.subtotal)} />
         {totals.discount > 0 && (
-          <Row label={`Remise${promo ? ` · ${promo.code}` : ''}`} value={`− ${formatPrice(totals.discount)}`} />
+          <Row
+            label={
+              totals.eligibleSubtotal < subtotal
+                ? `Remise${promo ? ` · ${promo.code}` : ''} (articles éligibles)`
+                : `Remise${promo ? ` · ${promo.code}` : ''}`
+            }
+            value={`− ${formatPrice(totals.discount)}`}
+          />
         )}
         {options.gift.wrap && (
           <Row label="Emballage cadeau" value={totals.giftWrap === 0 ? 'Offert' : formatPrice(totals.giftWrap)} />
@@ -57,6 +63,14 @@ export default function OrderSummary() {
           <dt className={LABEL}>Total TTC</dt>
           <dd className="text-[14px] text-black">{formatPrice(totals.total)}</dd>
         </div>
+        {/* Part de taxe donnée pour mémoire : elle est déjà dans le total,
+            elle ne s’y ajoute pas. */}
+        {totals.vat > 0 && (
+          <div className="flex items-baseline justify-between">
+            <dt className="text-[12px] text-texte-gris">dont {SHOP.vat.label}</dt>
+            <dd className="text-[12px] text-texte-gris">{formatPrice(totals.vat)}</dd>
+          </div>
+        )}
       </dl>
 
       {/* Fidélité : le barème est connu, le compte ne l’est pas. */}

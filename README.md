@@ -1,30 +1,70 @@
-# ROSERA — La beauté qui vous ressemble
+# ROSERA
 
-Boutique beauté en ligne (maquillage, soin, parfum, cheveux, corps), dans l'esprit d'une grande parfumerie.
+Boutique beauté en ligne et back-office ROSERA.
 
-## Démarrer
-```bash
+## Démarrer en local
+
+Prérequis : Go, Node.js/npm, `curl` et `nc` (netcat). Installez les dépendances
+une fois depuis la racine et dans `admin/`, puis lancez les trois parties
+ensemble depuis un terminal :
+
+```sh
 npm install
-npm run dev
+(cd admin && npm install)
+./play.sh
 ```
-Puis ouvrir http://localhost:5173
+
+Le script compile et démarre les huit services Go, la boutique et le
+back-office. Les adresses locales sont affichées au démarrage :
+
+- Boutique : `http://localhost:5173`
+- Back-office : `http://localhost:5174`
+- Backend (gateway) : `http://localhost:8080`
+
+Les services utilisent `backend/data` pour la base locale. Pour personnaliser
+les identifiants d’administration, exportez les variables de `backend/.env`
+avant de lancer `./play.sh`. Arrêtez tous les processus démarrés avec `Ctrl+C`.
+
+Le backend est nécessaire pour consulter et gérer le catalogue. La base de
+données est initialement vide : les produits doivent être saisis dans le
+back-office ou importés avec des données réelles. Aucun produit de démonstration
+n'est publié par défaut.
+
+Pour la configuration et les limites actuelles des services, voir
+[backend/README.md](./backend/README.md).
 
 ## Stack
-React 19 · TypeScript · Vite · Tailwind CSS v4 · React Router · lucide-react
 
-## Structure
-```
-src/
-  config.ts              nom, slogan, devise (FCFA / EUR), seuil livraison offerte
-  data/products.ts       catalogue de démo + catégories
-  context/CartContext.tsx panier (sauvegardé dans le navigateur)
-  components/            Header, Footer, ProductCard, ProductVisual
-  pages/                 Home, Catalog, ProductPage, Cart
-```
+- Boutique et back-office : React 19, TypeScript, Vite et Tailwind CSS.
+- Services : Go.
+- Catalogue : SQLite avec migrations au démarrage.
+- Clients et commandes : SQLite partagé entre la boutique et le back-office.
+- Support, retours, campagnes et fournisseurs : SQLite avec accès admin.
+- Notifications internes : SQLite; audit administratif et autres modules
+  restent à intégrer.
 
-## Prochaines étapes
-- [ ] Remplacer les visuels dégradés par de vraies photos produits
-- [ ] Brancher un back-end (Firebase ou Node + Prisma) pour le catalogue et les commandes
-- [ ] Paiement : CinetPay / PayDunya / Wave
-- [ ] Comptes clientes, favoris, programme fidélité « Rosera Club »
-- [ ] Back-office : produits, stocks, commandes
+## Fonctionnalités connectées
+
+- Lecture publique des produits actifs depuis le service catalogue.
+- Création, modification, archivage et import atomique des produits par un
+  administrateur authentifié.
+- Boutique et back-office lisent le même catalogue conservé dans SQLite.
+- La boutique crée des demandes de commande en vérifiant côté serveur les
+  produits, prix et stocks; le back-office les consulte et fait évoluer leur
+  statut. La confirmation réserve le stock suivi, l’annulation le restitue.
+  Les transitions de statut sont historisées et visibles dans le détail de
+  commande du back-office.
+- Les coordonnées client issues des commandes sont enregistrées dans la même
+  base; le back-office charge les clients et leurs commandes depuis les APIs.
+- Les tickets, demandes de retour, brouillons de campagne et fiches fournisseurs
+  sont persistés et modifiables depuis leurs écrans du back-office.
+
+Les demandes n'effectuent aucun paiement. Seul le sous-total des produits est
+calculé et reste à confirmer; livraison, promotions, paiements et notifications
+externes ne sont pas configurés. Les alertes internes liées aux commandes sont
+persistées et visibles dans le back-office. Le client retrouve sa demande grâce à un jeton conservé
+sur l’appareil d’origine, faute de compte persistant et d’historique
+multi-appareil. La liste clients est connectée mais les comptes clients,
+permissions avancées et autres modules administratifs restent à connecter.
+Ne pas utiliser ces fonctionnalités pour traiter de vraies commandes avant
+leur configuration et validation opérationnelle.

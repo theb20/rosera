@@ -1,12 +1,12 @@
 import { useEffect, useMemo, useState } from 'react'
-import { Link, useSearchParams } from 'react-router-dom'
+import { Link, useLocation, useSearchParams } from 'react-router-dom'
 import { Check, Package, Phone } from 'lucide-react'
 import Seo from '../components/Seo'
 import Logo from '../components/Logo'
 import { CARD, FOCUS, GHOST, H2, LABEL, SOLID } from '../components/cart/tokens'
 import { SHOP, formatPrice } from '../config'
 import { formatDeliveryWindow } from '../lib/cartService'
-import { findOrder, STATUS_LABEL, type Order } from '../lib/orders'
+import { fetchOrder, findOrder, getOrderAccessToken, STATUS_LABEL, type Order } from '../lib/orders'
 import { clearCheckout } from '../lib/checkout'
 import { ROUTES } from '../routes'
 
@@ -20,17 +20,33 @@ import { ROUTES } from '../routes'
  */
 export default function OrderConfirmation() {
   const [params] = useSearchParams()
+  const location = useLocation()
   const number = params.get('commande')
   const [order, setOrder] = useState<Order | null>(null)
   const [loaded, setLoaded] = useState(false)
+  const [refreshError, setRefreshError] = useState('')
+  const state = location.state as { order?: Order; accessToken?: string; storageWarning?: boolean } | null
 
   useEffect(() => {
-    setOrder(number ? findOrder(number) : null)
+    let active = true
+    const cached = number ? findOrder(number) : null
+    setOrder(state?.order ?? cached)
     setLoaded(true)
-    // Les informations de commande ont servi : la prochaine repart propre,
-    // en se remplissant depuis la fiche de profil enregistrée.
     clearCheckout()
-  }, [number])
+    const accessToken = state?.accessToken ?? (number ? getOrderAccessToken(number) : null)
+    if (number && accessToken) {
+      fetchOrder(number, accessToken)
+        .then((fresh) => {
+          if (active) setOrder(fresh)
+        })
+        .catch((cause: unknown) => {
+          if (active) setRefreshError(cause instanceof Error ? cause.message : 'Le suivi serveur est indisponible.')
+        })
+    }
+    return () => {
+      active = false
+    }
+  }, [number, state?.order, state?.accessToken])
 
   const window = useMemo(() => {
     if (!order?.deliveryWindow) return ''
@@ -46,7 +62,7 @@ export default function OrderConfirmation() {
         <section className={`${CARD} text-center`}>
           <h1 className={H2}>Cette commande est introuvable</h1>
           <p className="mx-auto mt-3 max-w-[460px] text-[15px] leading-relaxed text-texte-gris">
-            Le lien de confirmation a peut-être expiré. Vos commandes restent consultables depuis votre compte.
+            La commande n’est pas disponible sur cet appareil. Conservez le numéro communiqué après sa création.
           </p>
           <div className="mt-6 flex flex-wrap justify-center gap-3">
             <Link to={`${ROUTES.account}?onglet=commandes`} className={`${GHOST} ${FOCUS}`}>
@@ -82,8 +98,8 @@ export default function OrderConfirmation() {
           Merci {order.contact.firstName.trim() || ''}, votre commande est enregistrée.
         </h1>
         <p className="mt-3 max-w-[560px] text-[15px] leading-relaxed text-texte-gris">
-          Un récapitulatif part à l’adresse <span className="text-black">{order.contact.email}</span>. Conservez le
-          numéro ci-dessous : c’est lui qui nous permet de retrouver votre commande.
+          Aucun e-mail automatique n’est configuré. Conservez le numéro ci-dessous ; le règlement et les détails de
+          livraison ne sont pas encore confirmés.
         </p>
 
         <dl className="mt-6 flex flex-wrap gap-x-10 gap-y-5 border-t border-[#e6e6e6] pt-6">
@@ -96,7 +112,9 @@ export default function OrderConfirmation() {
             <dd className="mt-1.5 text-[15px] text-black">{placed}</dd>
           </div>
           <div>
-            <dt className={LABEL}>Montant</dt>
+            <dt className={LABEL}>
+              {order.pricingStatus === 'awaiting_confirmation' ? 'Sous-total provisoire' : 'Montant'}
+            </dt>
             <dd className="mt-1.5 text-[15px] font-bold text-black">{formatPrice(order.totals.total)}</dd>
           </div>
           <div>
@@ -105,21 +123,31 @@ export default function OrderConfirmation() {
           </div>
         </dl>
       </section>
+      {order.pricingStatus === 'awaiting_confirmation' && (
+        <p className="mt-5 rounded-lg border border-[#e5d7b4] bg-[#fffaf0] px-5 py-4 text-[13px] leading-relaxed text-texte-gris">
+          Seul le prix des produits a été calculé par le serveur. Les frais de livraison, éventuelles promotions et
+          modalités de règlement restent à confirmer. Aucun paiement n’a été encaissé.
+        </p>
+      )}
+      {(state?.storageWarning || refreshError) && (
+        <p role="status" className="mt-5 rounded-lg border border-[#e5d7b4] bg-[#fffaf0] px-5 py-4 text-[13px] leading-relaxed text-texte-gris">
+          {refreshError
+            ? `La commande est enregistrée, mais son actualisation depuis le serveur a échoué : ${refreshError}`
+            : 'La commande est enregistrée sur le serveur, mais ce navigateur n’a pas pu mémoriser les informations nécessaires pour la retrouver plus tard.'}
+        </p>
+      )}
 
-      {/* Ce qui va se passer, dit sans détour : le paiement n’est pas encaissé,
-          c’est la maison qui rappelle. Promettre un suivi automatique qui
-          n’existe pas se paierait au premier appel du service client. */}
       <section aria-labelledby="suite" className={`${CARD} mt-5`}>
         <h2 id="suite" className={H2}>
           Et maintenant ?
         </h2>
         <ol className="mt-6 flex flex-col gap-6">
-          <Step icon={<Phone size={16} strokeWidth={1.8} />} title="Nous vous appelons">
-            {SHOP.name} vous contacte au {order.contact.phone} pour confirmer la commande et le règlement
-            {order.paymentMethod ? ` par ${order.paymentMethod.label}` : ''}.
+          <Step icon={<Phone size={16} strokeWidth={1.8} />} title="Règlement à confirmer">
+            Le moyen demandé{order.paymentMethod ? ` (${order.paymentMethod.label})` : ''} n’est pas connecté à un
+            prestataire. Aucun paiement n’est prélevé et aucun appel automatique n’est déclenché.
           </Step>
-          <Step icon={<Package size={16} strokeWidth={1.8} />} title="Nous préparons votre commande">
-            {order.shippingMethod?.label ?? 'Livraison'}
+          <Step icon={<Package size={16} strokeWidth={1.8} />} title="Livraison à confirmer">
+            La demande ne réserve pas encore le stock. {order.shippingMethod?.label ?? 'Livraison'} · détails et frais à confirmer
             {window ? ` · estimée ${window}` : ''}
             {order.shippingAddress
               ? ` · ${order.shippingAddress.address}, ${order.shippingAddress.city}`
@@ -156,12 +184,18 @@ export default function OrderConfirmation() {
           )}
           <Row
             label="Livraison"
-            value={order.totals.shipping === 0 ? 'Offerte' : formatPrice(order.totals.shipping)}
+            value={
+              order.pricingStatus === 'awaiting_confirmation'
+                ? 'À confirmer'
+                : order.totals.shipping === 0 ? 'Offerte' : formatPrice(order.totals.shipping)
+            }
           />
           {order.totals.fee > 0 && <Row label="Frais de paiement" value={formatPrice(order.totals.fee)} />}
         </dl>
         <div className="mt-5 flex items-baseline justify-between border-t border-[#e6e6e6] pt-5">
-          <p className="text-[17px] font-bold text-black">Total</p>
+          <p className="text-[17px] font-bold text-black">
+            {order.pricingStatus === 'awaiting_confirmation' ? 'Sous-total provisoire' : 'Total'}
+          </p>
           <p className="text-[20px] font-bold text-black">{formatPrice(order.totals.total)}</p>
         </div>
         {order.totals.points > 0 && (

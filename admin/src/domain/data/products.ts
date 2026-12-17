@@ -1,4 +1,4 @@
-export type Category = 'maquillage' | 'soin' | 'parfum' | 'corps' | 'cheveux' | 'homme'
+export type Category = string
 
 export interface Product {
   id: string
@@ -14,6 +14,15 @@ export interface Product {
   rating: number
   reviews: number
   description: string
+  seoTitle?: string
+  seoDescription?: string
+  /** Identifiant de la fiche parent pour une teinte vendue comme produit distinct. */
+  parentProductId?: string
+  /** Libellé de la teinte portée par cette fiche produit. */
+  shadeLabel?: string
+  /** Couleur HEX utilisée pour le nuancier des fiches sœurs. */
+  shadeColor?: string
+  /** Ancien nuancier embarqué, conservé pour la compatibilité des produits existants. */
   shades?: string[]
   /** Contenance affichée sous le nom, ex. '50 ml'. */
   volume?: string
@@ -49,6 +58,8 @@ export interface Product {
   noPromo?: boolean
   isNew?: boolean
   isBestSeller?: boolean
+  collection?: string
+  active?: boolean
   /** Couleurs du visuel placeholder (à remplacer par de vraies photos) */
   tint: [string, string]
 }
@@ -132,6 +143,8 @@ export const CATEGORIES: CategoryDef[] = [
       sub('Yeux & lèvres', ['Contour des yeux', 'Patchs yeux', 'Baume lèvres', 'Gommage lèvres']),
       sub('Masques & exfoliants', ['Masque tissu', 'Masque argile', 'Gommage visage', 'Peeling']),
       sub('Protection solaire', ['SPF visage', 'Autobronzant visage']),
+      sub('Coffrets & minis', ['Coffret soins', "Calendrier de l'Avent", 'Kit découverte']),
+      sub('Outils & accessoires', ['Appareil soin visage', 'Accessoire beauté']),
     ],
   },
   {
@@ -155,9 +168,12 @@ export const CATEGORIES: CategoryDef[] = [
       sub('Bain & douche', ['Gel douche', 'Savon', 'Huile de douche', 'Bombes de bain']),
       sub('Soin du corps', ['Lait corps', 'Beurre corps', 'Huile corps', 'Crème mains', 'Soin pieds']),
       sub('Gommages', ['Gommage sucre', 'Gommage sel', 'Gant exfoliant']),
-      sub('Soins ciblés', ['Raffermissant', 'Anti-vergetures', 'Unifiant']),
+      sub('Soins ciblés', ['Raffermissant', 'Anti-vergetures', 'Unifiant', 'Soin anti-poils incarnés']),
       sub('Hygiène', ['Déodorant', 'Rasage', 'Épilation']),
       sub('Solaire corps', ['Protection solaire corps', 'Après-soleil', 'Autobronzant']),
+      sub('Coffrets & minis', ['Coffret corps', 'Kit découverte']),
+      sub('Outils & accessoires', ['Outil massage corps']),
+      sub('Intimité', ['Soin intime', 'Accessoire intime']),
     ],
   },
   {
@@ -208,7 +224,7 @@ export const getSubcategory = (catId: string, subId: string) =>
 // Remplace par tes vrais produits ou par une API.
 // ⚠️ DONNÉES DE DÉMONSTRATION : les contenances, les prix par contenance et
 // les stocks ci-dessous tiennent la place en attendant le catalogue réel.
-export const PRODUCTS: Product[] = [
+export const LEGACY_DEMO_PRODUCTS: Product[] = [
   // ─── MAQUILLAGE ───
   { id: 'fond-teint-eclat', name: 'Fond de teint Éclat Velours', brand: 'ATELIER MAISON', category: 'maquillage', subcategory: 'teint', type: 'fond-de-teint', price: 14500, rating: 4.7, reviews: 182, description: 'Couvrance modulable, fini satiné, tenue 24 h. Formulé pour toutes les carnations, des plus claires aux plus profondes.', shades: ['#f1d3c2', '#d9a987', '#b07a55', '#8a5a3c', '#5e3b26', '#3d2516'], isBestSeller: true, tint: ['#f3d9cf', '#c98f78'],
     // Galerie : la fiche affiche des vignettes dès la deuxième image.
@@ -294,6 +310,12 @@ export const PRODUCTS: Product[] = [
   { id: 'hydratant-homme-mat', name: 'Hydratant Matifiant Homme', brand: 'ATELIER HOMME', category: 'homme', subcategory: 'soin-visage-homme', type: 'hydratant-homme', price: 9500, rating: 4.4, reviews: 43, description: 'Hydrate sans briller. Absorption immédiate, adapté aux climats chauds.', tint: ['#e3e8ec', '#3c4a57'] },
   { id: 'deo-homme-48h', name: 'Déodorant Homme 48 h', brand: 'ATELIER HOMME', category: 'homme', subcategory: 'corps-homme', type: 'deodorant-homme', price: 4500, rating: 4.3, reviews: 59, description: 'Protection longue durée, sans traces sur les vêtements.', tint: ['#e6e9ee', '#2b3440'] },
 ]
+
+export let PRODUCTS: Product[] = []
+
+export function replaceProducts(products: Product[]) {
+  PRODUCTS = products
+}
 
 export const getProduct = (id: string) => PRODUCTS.find((p) => p.id === id)
 

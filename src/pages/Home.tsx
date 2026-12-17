@@ -1,9 +1,11 @@
+import { useEffect, useState } from 'react'
 import Seo from '../components/Seo'
 import { useScrollFx } from '../motion'
 import { organizationLd, websiteLd } from '../lib/seo'
+import { fetchHomepageSlides } from '../lib/api'
 import { SHOP } from '../config'
-import { HOME_MEDIA } from '../data/home'
-import { PRODUCTS } from '../data/products'
+import { HOME_MEDIA, type BackgroundMedia } from '../data/home'
+import { getCatalogProducts } from '../data/products'
 import {
   CollectionGallery,
   HolidayEdit,
@@ -14,21 +16,35 @@ import {
 } from '../components/HomeSections'
 
 export default function Home() {
-  const fragrances = PRODUCTS.filter((product) => product.category === 'parfum')
-  const limitedEditions = PRODUCTS.filter((product) => product.oldPrice)
+  const [heroMedia, setHeroMedia] = useState<BackgroundMedia[]>(HOME_MEDIA)
+  const catalogue = getCatalogProducts()
+  const fragrances = catalogue.filter((product) => product.category === 'parfum')
+  const limitedEditions = catalogue.filter((product) => product.oldPrice)
   const scope = useScrollFx()
+
+  useEffect(() => {
+    let active = true
+    fetchHomepageSlides()
+      .then((items) => {
+        if (active && items.length > 0) setHeroMedia(items)
+      })
+      .catch((error: unknown) => {
+        console.error('Impossible de charger les bannières de la page d’accueil.', error)
+      })
+    return () => { active = false }
+  }, [])
 
   return (
     <div ref={scope} className="mx-auto w-full overflow-x-clip">
       <Seo
         title={`${SHOP.name} — maquillage, soins et parfums`}
-        description="Maquillage, soins et parfums sélectionnés pour sublimer toutes les femmes. Livraison en 24 à 72 h et paiement mobile ou carte."
+        description="Maquillage, soins et parfums sélectionnés pour sublimer toutes les femmes."
         path="/"
         jsonLd={[organizationLd(), websiteLd()]}
       />
       {/* transition="book" = page qui se tourne, "slide" = glissement latéral */}
       <div data-fx="hero-out">
-        <HeroCarousel media={HOME_MEDIA} transition="book" />
+        <HeroCarousel media={heroMedia} transition="book" />
       </div>
       <div className=" px-10 max-md:px-03">
           <ProductRail
@@ -36,7 +52,7 @@ export default function Home() {
             subtitle=""
             link="/catalogue"
             linkLabel=""
-            products={limitedEditions.length >= 4 ? limitedEditions : PRODUCTS.slice(0, 6)}
+            products={limitedEditions.length >= 4 ? limitedEditions : catalogue.slice(0, 6)}
           />
           {/* <ProductRail}
           <ProductRail
@@ -53,7 +69,7 @@ export default function Home() {
             subtitle="Des créations exclusives imaginées pour la saison."
             link="/catalogue"
             linkLabel="Explorer la sélection"
-            products={limitedEditions.length >= 4 ? limitedEditions : PRODUCTS.slice(0, 6)}
+            products={limitedEditions.length >= 4 ? limitedEditions : catalogue.slice(0, 6)}
           />
           <MaisonStories />
           <CollectionGallery />

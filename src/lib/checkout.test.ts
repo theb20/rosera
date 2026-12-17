@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import {
+  completerContact,
   EMPTY_CHECKOUT,
   isEmail,
   isPhone,
@@ -66,16 +67,14 @@ describe('validateContact', () => {
 })
 
 describe('validateAddress', () => {
-  it('exige un repère en Côte d’Ivoire, pas en France', () => {
+  it('exige un repère à l’adresse de livraison', () => {
     const sansRepere = { ...complet.shippingAddress, landmark: '' }
     expect(validateAddress(sansRepere, 'ci').landmark).toBeTruthy()
-    expect(validateAddress(sansRepere, 'fr').landmark).toBeUndefined()
   })
 
-  it('adapte le libellé de la ville au pays', () => {
+  it('demande une ville ou une commune', () => {
     const vide = { address: '', city: '', landmark: '', notes: '' }
     expect(validateAddress(vide, 'ci').city).toContain('commune')
-    expect(validateAddress(vide, 'fr').city).not.toContain('commune')
   })
 })
 
@@ -105,6 +104,11 @@ describe('validatePaymentStep', () => {
   it('ne reproche plus rien une fois les deux donnés', () => {
     expect(validatePaymentStep({ ...complet, payment: 'wave', terms: true })).toEqual({})
   })
+
+  it('refuse une sélection de paiement indisponible pour le pays', () => {
+    const errors = validatePaymentStep({ ...complet, payment: 'carte', terms: true }, false, false)
+    expect(errors.payment).toContain('que pour la Côte d’Ivoire')
+  })
 })
 
 describe('paymentMethodsFor', () => {
@@ -113,6 +117,7 @@ describe('paymentMethodsFor', () => {
     expect(ids).not.toContain('especes')
     expect(paymentMethodsFor('ci', 'standard-abidjan').map((m) => m.id)).toContain('especes')
   })
+
 })
 
 describe('orderNumber', () => {
@@ -153,5 +158,39 @@ describe('computeTotals avec frais de paiement', () => {
     const totals = computeTotals({ subtotal: 20000, promo, fee: 1000 })
     expect(totals.total).toBe(19000)
     expect(totals.points).toBe(190)
+  })
+})
+
+describe('completerContact', () => {
+  const compte = {
+    firstName: 'Awa',
+    lastName: 'Koné',
+    email: 'awa@exemple.ci',
+    phone: '0700000000',
+  }
+  const vide = { firstName: '', lastName: '', email: '', phone: '' }
+
+  it('remplit les champs vides avec ce que le compte sait', () => {
+    expect(completerContact(vide, compte)).toEqual(compte)
+  })
+
+  it('ne touche pas à ce que la cliente a saisi', () => {
+    // Le cas qui compte : on se fait livrer au nom de quelqu'un d'autre.
+    const saisi = { firstName: 'Mariam', lastName: 'Traoré', email: '', phone: '0501020304' }
+    expect(completerContact(saisi, compte)).toEqual({
+      firstName: 'Mariam',
+      lastName: 'Traoré',
+      email: 'awa@exemple.ci',
+      phone: '0501020304',
+    })
+  })
+
+  it('rend le même objet quand il n’y a rien à compléter', () => {
+    const deja = { ...compte }
+    expect(completerContact(deja, compte)).toBe(deja)
+  })
+
+  it('rend le même objet quand aucun compte n’est connu', () => {
+    expect(completerContact(vide, null)).toBe(vide)
   })
 })

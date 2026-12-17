@@ -1,69 +1,134 @@
-import { formatPrice } from '../domain/config'
-import { PAYMENT_METHODS } from '../domain/data/paymentMethods'
+import { useState, type FormEvent } from 'react'
+import { PAYMENT_METHODS, type PaymentKind, type PaymentMethod } from '../domain/data/paymentMethods'
 import { SHIPPING_METHODS, type CountryCode } from '../domain/data/cartConfig'
+import { formatPrice } from '../domain/config'
 import Card from '../ui/Card'
 import PageHeader from '../ui/PageHeader'
 import SourceNotice from '../ui/SourceNotice'
-import Table, { Row } from '../ui/Table'
+import Table, { EmptyRow, Row } from '../ui/Table'
 import { Chip } from '../ui/Badge'
-import { MUTED, TD } from '../ui/tokens'
+import { BTN, BTN_GHOST, INPUT, MUTED, TD } from '../ui/tokens'
+import { useAdminConfig } from '../lib/useAdminConfig'
 
-const PAYS: Record<CountryCode, string> = { ci: 'Côte d’Ivoire', fr: 'France' }
-
-const NATURE: Record<string, string> = {
-  wallet: 'Portefeuille mobile',
-  card: 'Carte bancaire',
-  cash: 'Espèces',
-}
+const PAYING_COUNTRIES = [{ id: 'ci', label: 'Côte d’Ivoire' }] as const
+const NATURE: Record<PaymentKind, string> = { wallet: 'Portefeuille mobile', card: 'Carte bancaire', cash: 'Espèces' }
+const EMPTY_METHOD: PaymentMethod = { id: '', label: '', detail: '', kind: 'wallet', fee: 0 }
 
 export default function Payments() {
+  const config = useAdminConfig<Record<CountryCode, PaymentMethod[]>>('payment-methods', PAYMENT_METHODS)
+  const country: CountryCode = 'ci'
+  const [draft, setDraft] = useState<PaymentMethod>(EMPTY_METHOD)
+  const [editingId, setEditingId] = useState<string>()
+  const [error, setError] = useState('')
+  const methods = config.value
+
+  const submitMethod = (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault()
+    setError('')
+    const item = { ...draft, id: draft.id.trim(), label: draft.label.trim(), detail: draft.detail.trim() }
+    if (!item.id || !item.label || !item.detail || !Number.isSafeInteger(item.fee) || item.fee < 0) {
+      setError('Renseignez un identifiant, un libellé, une description et des frais valides.')
+      return
+    }
+    if (methods[country].some((method) => method.id === item.id && method.id !== editingId)) {
+      setError('Cet identifiant existe déjà pour ce pays.')
+      return
+    }
+    config.setValue((current) => ({
+      ...current,
+      [country]: editingId
+        ? current[country].map((method) => method.id === editingId ? item : method)
+        : [...current[country], item],
+    }))
+    setEditingId(undefined)
+    setDraft(EMPTY_METHOD)
+  }
+
+  const edit = (method: PaymentMethod) => {
+    setEditingId(method.id)
+    setDraft({ ...method, excludesShipping: [...(method.excludesShipping ?? [])] })
+  }
+
   return (
     <>
-      <PageHeader title="Paiements" subtitle="Moyens proposés à l’encaissement, par pays." />
-      <SourceNotice source="code" fichier="src/data/paymentMethods.ts" />
+      <PageHeader title="Paiements" subtitle="Moyens de paiement proposés uniquement en Côte d’Ivoire." />
+      <SourceNotice source="serveur" fichier="API /v1/catalog/admin-config · SQLite" />
+      <p role="note" className="mb-5 rounded-lg border border-filet bg-white px-5 py-4 text-[13px] leading-relaxed text-ardoise">
+        Ces réglages décrivent les moyens présentés aux clients. Aucun prestataire de paiement n’est connecté : modifier un moyen ne déclenche ni encaissement ni remboursement.
+      </p>
+      {(config.error || error) && <p role="alert" className="mb-4 rounded border border-[#f3b4b1] bg-[#fce8e6] px-4 py-3 text-[13px] text-[#8c1d18]">{config.error || error}</p>}
+      {config.notice && <p role="status" className="mb-4 rounded border border-filet bg-white px-4 py-3 text-[13px]">{config.notice}</p>}
 
-      {/*
-        Le point à ne pas perdre de vue : la boutique n’encaisse rien. Le
-        tunnel ne demande aucun numéro de carte — par construction, pas par
-        oubli — et aucune commande n’est donc payée à ce stade.
-      */}
-      <div className="mb-6 rounded-lg border border-filet bg-white px-5 py-4">
-        <p className={MUTED}>
-          <strong className="font-medium text-encre">Aucun encaissement n’a lieu.</strong> Le tunnel ne demande ni
-          numéro de carte ni code : il enregistre le moyen choisi, rien de plus. Aucun service de paiement n’est
-          branché, donc aucune commande n’est réglée, et le back-office ne peut afficher aucun état de paiement.
-        </p>
-      </div>
+      <Card title={editingId ? 'Modifier le moyen' : 'Ajouter un moyen de paiement'} subtitle={config.configured ? 'Configuration persistée sur le serveur.' : 'Valeurs initiales du projet; enregistrez-les pour les gérer depuis la base.'}>
+        <form onSubmit={submitMethod} className="grid grid-cols-2 gap-3 max-md:grid-cols-1">
+          <div className="flex flex-col gap-1 text-[12px]">
+            <span>Pays</span>
+            <p className={`${INPUT} flex items-center bg-fond`}>Côte d’Ivoire uniquement</p>
+          </div>
+          <label className="flex flex-col gap-1 text-[12px]">Identifiant
+            <input required value={draft.id} disabled={Boolean(editingId)} onChange={(event) => setDraft((value) => ({ ...value, id: event.target.value }))} className={INPUT} />
+          </label>
+          <label className="flex flex-col gap-1 text-[12px]">Libellé
+            <input required maxLength={120} value={draft.label} onChange={(event) => setDraft((value) => ({ ...value, label: event.target.value }))} className={INPUT} />
+          </label>
+          <label className="flex flex-col gap-1 text-[12px]">Description
+            <input required maxLength={250} value={draft.detail} onChange={(event) => setDraft((value) => ({ ...value, detail: event.target.value }))} className={INPUT} />
+          </label>
+          <label className="flex flex-col gap-1 text-[12px]">Type
+            <select value={draft.kind} onChange={(event) => setDraft((value) => ({ ...value, kind: event.target.value as PaymentKind }))} className={INPUT}>
+              <option value="wallet">Portefeuille mobile</option><option value="card">Carte bancaire</option><option value="cash">Espèces</option>
+            </select>
+          </label>
+          <label className="flex flex-col gap-1 text-[12px]">Frais de paiement
+            <input type="number" min="0" step="1" value={draft.fee} onChange={(event) => setDraft((value) => ({ ...value, fee: Number(event.target.value) }))} className={INPUT} />
+          </label>
+          <fieldset className="col-span-2 rounded border border-filet p-3 max-md:col-span-1">
+            <legend className="px-1 text-[12px] text-ardoise">Modes de livraison incompatibles</legend>
+            <div className="flex flex-wrap gap-3">
+              {SHIPPING_METHODS[country].map((shipping) => (
+                <label key={shipping.id} className="flex items-center gap-2 text-[12px]">
+                  <input
+                    type="checkbox"
+                    checked={Boolean(draft.excludesShipping?.includes(shipping.id))}
+                    onChange={(event) => setDraft((value) => ({
+                      ...value,
+                      excludesShipping: event.target.checked
+                        ? [...(value.excludesShipping ?? []), shipping.id]
+                        : (value.excludesShipping ?? []).filter((id) => id !== shipping.id),
+                    }))}
+                  />
+                  {shipping.label}
+                </label>
+              ))}
+            </div>
+          </fieldset>
+          <div className="col-span-2 flex gap-2 max-md:col-span-1">
+            <button type="submit" className={BTN}>{editingId ? 'Modifier' : 'Ajouter'}</button>
+            {editingId && <button type="button" className={BTN_GHOST} onClick={() => { setEditingId(undefined); setDraft(EMPTY_METHOD) }}>Annuler</button>}
+            <button type="button" disabled={config.loading || config.saving} onClick={() => void config.save()} className={`${BTN_GHOST} ml-auto disabled:opacity-50`}>
+              {config.saving ? 'Enregistrement…' : 'Enregistrer la configuration'}
+            </button>
+            {config.configured && <button type="button" disabled={config.saving} onClick={() => void config.reset()} className={`${BTN_GHOST} disabled:opacity-50`}>Réinitialiser</button>}
+          </div>
+        </form>
+      </Card>
 
-      <div className="flex flex-col gap-4">
-        {(Object.keys(PAYMENT_METHODS) as CountryCode[]).map((pays) => (
-          <Card key={pays} flush title={PAYS[pays]} subtitle={`${PAYMENT_METHODS[pays].length} moyens proposés.`}>
-            <Table
-              caption={`Moyens de paiement en ${PAYS[pays]}`}
-              columns={['Moyen', 'Nature', 'Ce qui est annoncé', 'Frais', 'Incompatible avec']}
-            >
-              {PAYMENT_METHODS[pays].map((m) => (
-                <Row key={m.id}>
-                  <td className={TD}>
-                    <span className="font-medium">{m.label}</span>
-                    <span className="block text-[12px] text-ardoise">{m.id}</span>
-                  </td>
-                  <td className={TD}>{NATURE[m.kind] ?? m.kind}</td>
-                  <td className={TD}>{m.detail}</td>
-                  <td className={TD}>{m.fee === 0 ? 'Aucun' : `+ ${formatPrice(m.fee)}`}</td>
-                  <td className={TD}>
-                    {m.excludesShipping?.length ? (
-                      <div className="flex flex-wrap gap-1.5">
-                        {m.excludesShipping.map((id) => (
-                          <Chip key={id} tone="alerte">
-                            {SHIPPING_METHODS[pays].find((s) => s.id === id)?.label ?? id}
-                          </Chip>
-                        ))}
-                      </div>
-                    ) : (
-                      <span className={MUTED}>—</span>
-                    )}
-                  </td>
+      <div className="mt-5 flex flex-col gap-4">
+        {PAYING_COUNTRIES.map(({ id: code, label }) => (
+          <Card key={code} flush title={label} subtitle={`${methods[code].length} moyens configurés.`}>
+            <Table caption={`Moyens de paiement en ${label}`} columns={['Moyen', 'Nature', 'Annonce', 'Frais', 'Incompatible avec', 'Actions']}>
+              {methods[code].length === 0 ? <EmptyRow colSpan={6}>Aucun moyen configuré pour ce pays.</EmptyRow> : methods[code].map((method) => (
+                <Row key={method.id}>
+                  <td className={TD}><span className="font-medium">{method.label}</span><span className="block text-[12px] text-ardoise">{method.id}</span></td>
+                  <td className={TD}>{NATURE[method.kind]}</td>
+                  <td className={TD}>{method.detail}</td>
+                  <td className={TD}>{method.fee === 0 ? 'Aucun' : `+ ${formatPrice(method.fee)}`}</td>
+                  <td className={TD}>{method.excludesShipping?.length ? <div className="flex flex-wrap gap-1.5">{method.excludesShipping.map((id) => <Chip key={id} tone="alerte">{SHIPPING_METHODS[code].find((item) => item.id === id)?.label ?? id}</Chip>)}</div> : <span className={MUTED}>—</span>}</td>
+                  <td className={TD}><div className="flex gap-3">
+                    <button type="button" className="underline" onClick={() => edit(method)}>Modifier</button>
+                    <button type="button" className="underline text-[#8c1d18] disabled:opacity-50" disabled={config.saving}
+                      onClick={() => config.remove((current) => ({ ...current, [code]: current[code].filter((item) => item.id !== method.id) }), 'Mode de paiement supprimé et configuration enregistrée.')}>Supprimer</button>
+                  </div></td>
                 </Row>
               ))}
             </Table>

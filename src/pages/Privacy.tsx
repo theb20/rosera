@@ -28,8 +28,10 @@ export default function Privacy() {
           <Bullets
             items={[
               'Vos coordonnées — nom, e-mail, téléphone, adresse de livraison et repère de quartier.',
-              'Vos commandes — articles, montants, mode de livraison et moyen de paiement choisi.',
+              'Vos commandes — articles, montants, mode de livraison et moyen de paiement choisi. Le suivi invité vérifie le numéro de commande avec l’e-mail ou le téléphone associé, sans afficher l’adresse de livraison.',
               'Vos préférences — favoris, adhésion au programme de fidélité, choix d’être prévenue par e-mail ou par SMS.',
+              'Les demandes envoyées au service client — nom, e-mail, numéro de commande facultatif, sujet et message, conservés dans le back-office pour traitement.',
+              'Les demandes de retour — numéro de commande, motif et précisions transmis au back-office pour examen.',
             ]}
           />
           <p>
@@ -59,6 +61,10 @@ export default function Privacy() {
                 nouveautés et ventes privées si vous l’avez demandé.
               </>,
               <>
+                <span className="text-[#2e2e33]">Traiter vos demandes</span> — le service client consulte le
+                message et l’adresse que vous avez fournis; aucune réponse automatique par e-mail n’est activée.
+              </>,
+              <>
                 <span className="text-[#2e2e33]">Tenir la comptabilité</span> — les éléments d’une commande payée
                 sont conservés le temps imposé par la loi.
               </>,
@@ -76,19 +82,22 @@ export default function Privacy() {
       body: (
         <>
           <p>
-            Ce site n’utilise aucun cookie publicitaire et aucun traceur tiers. Il garde en revanche quelques
-            informations dans votre navigateur, pour fonctionner :
+            Ce site n’utilise aucun cookie publicitaire. Un seul traceur tiers peut être déposé,
+            celui de Google Analytics, et uniquement si vous avez accepté la mesure d’audience :
+            refusée, elle n’est ni collectée ni envoyée, et le script n’est même pas chargé. Vous
+            pouvez revenir sur ce choix à tout moment depuis le bandeau de confidentialité. Le site
+            garde par ailleurs quelques informations dans votre navigateur, pour fonctionner :
           </p>
           <Bullets
             items={[
               'Votre panier et les options choisies, pour les retrouver à votre retour.',
               'Vos favoris et les fiches consultées récemment.',
               'Vos coordonnées, si vous avez demandé à les conserver pour vos prochaines commandes.',
+              'Si votre panier contient des articles, un instantané anonyme de leurs références et quantités est aussi envoyé au serveur pour repérer les paniers inactifs. Il ne contient ni coordonnées ni prix; il est supprimé si le panier non commandé est vidé et dans les 90 jours suivant sa dernière activité.',
             ]}
           />
           <p>
-            Rien de tout cela ne quitte votre navigateur tant que vous ne validez pas une commande. Vous pouvez
-            tout effacer depuis{' '}
+            Les autres éléments de cette liste restent dans votre navigateur. Vous pouvez les effacer depuis{' '}
             <Link to={`${ROUTES.account}?onglet=preferences`} className="text-[#2e2e33] underline underline-offset-4">
               vos préférences
             </Link>

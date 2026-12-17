@@ -1,6 +1,9 @@
-import { Menu, Search } from 'lucide-react'
-import { Link } from 'react-router-dom'
+import { LogOut, Menu, Search } from 'lucide-react'
+import { Link, useNavigate } from 'react-router-dom'
+import { useState } from 'react'
 import { SHOP } from '../domain/config'
+import { adminApi } from '../lib/api'
+import { clearAdminToken } from '../lib/auth'
 import { FOCUS } from '../ui/tokens'
 
 /**
@@ -20,6 +23,23 @@ export default function Topbar({
   query: string
   onQuery: (v: string) => void
 }) {
+  const navigate = useNavigate()
+  const [loggingOut, setLoggingOut] = useState(false)
+
+  const logout = async () => {
+    if (loggingOut) return
+    setLoggingOut(true)
+    let logoutWarning = ''
+    try {
+      await adminApi<{ loggedOut: boolean }>('/v1/auth/logout', { method: 'POST' })
+    } catch {
+      logoutWarning = 'Session locale supprimée, mais le serveur n’a pas confirmé la révocation de la session.'
+    } finally {
+      clearAdminToken()
+      navigate('/login', { replace: true, state: { logoutWarning } })
+    }
+  }
+
   return (
     <header className="flex h-14 shrink-0 items-center gap-3 bg-noir px-4 text-white">
       <button
@@ -53,6 +73,16 @@ export default function Topbar({
           />
         </label>
       </form>
+      <button
+        type="button"
+        disabled={loggingOut}
+        onClick={() => void logout()}
+        className={`${FOCUS} ml-auto inline-flex shrink-0 items-center gap-2 rounded px-2 py-2 text-[12px] text-white/80 transition-colors hover:bg-white/10 hover:text-white disabled:opacity-50 md:ml-0`}
+        aria-label="Se déconnecter"
+      >
+        <LogOut size={16} aria-hidden="true" />
+        <span className="hidden sm:inline">{loggingOut ? 'Déconnexion…' : 'Déconnexion'}</span>
+      </button>
     </header>
   )
 }

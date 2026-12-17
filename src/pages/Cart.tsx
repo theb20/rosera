@@ -22,7 +22,7 @@ import SummaryCard from '../components/cart/SummaryCard'
 import UndoToast from '../components/cart/UndoToast'
 import { CARD, FOCUS, H2 } from '../components/cart/tokens'
 import { useCart } from '../context/CartContext'
-import { PRODUCTS, type Product } from '../data/products'
+import { getCatalogProducts, PRODUCTS, type Product } from '../data/products'
 import { PROMO_CODES } from '../data/cartConfig'
 import { computeTotals, findShippingMethod } from '../lib/cartService'
 import { track } from '../lib/analytics'
@@ -46,7 +46,7 @@ const AIDE_ID = 'aide'
  * même `computeTotals`, testé à part, et ne peuvent donc pas diverger.
  */
 export default function Cart() {
-  const { lines, count, subtotal, options, undoRemove, hasOutOfStock } = useCart()
+  const { lines, count, subtotal, options, undoRemove, hasOutOfStock, eligibleSubtotal, cartRules, configurationError } = useCart()
   const favorites = useFavorites()
   const [params, setParams] = useSearchParams()
   const tab = params.get('vue') === 'favoris' ? 'favoris' : 'panier'
@@ -70,7 +70,7 @@ export default function Cart() {
 
   const promo = options.promo ? PROMO_CODES.find((p) => p.code === options.promo) ?? null : null
   const method = findShippingMethod(options.country, options.shipping)
-  const totals = computeTotals({ subtotal, promo, method, giftWrap: options.gift.wrap })
+  const totals = computeTotals({ subtotal, eligibleSubtotal, promo, method, giftWrap: options.gift.wrap, giftWrapPrice: cartRules.giftWrapPrice })
 
   const inCart = useMemo(() => new Set(lines.map((l) => l.productId)), [lines])
   const movedPrices = lines.filter((l) => l.priceChanged)
@@ -80,13 +80,13 @@ export default function Cart() {
   const complements = useMemo(() => {
     const first = lines[0]?.product
     if (!first) return []
-    return PRODUCTS.filter((p) => p.category === first.category && !inCart.has(p.id) && p.stock !== 0).slice(0, 10)
+    return getCatalogProducts().filter((p) => p.category === first.category && !inCart.has(p.id) && p.stock !== 0).slice(0, 10)
   }, [lines, inCart])
 
   /** Suggestions plus larges : les mieux notées des autres rayons. */
   const alsoLike = useMemo(() => {
     const categories = new Set(lines.map((l) => l.product.category))
-    return [...PRODUCTS]
+    return [...getCatalogProducts()]
       .filter((p) => !inCart.has(p.id) && !categories.has(p.category) && p.stock !== 0)
       .sort((a, b) => b.rating - a.rating)
       .slice(0, 10)
@@ -148,6 +148,11 @@ export default function Cart() {
         noindex
       />
       {header}
+      {configurationError && (
+        <p role="alert" className="mx-auto mt-4 max-w-[1320px] px-5 text-[12px] text-[#8c1d18] md:px-8">
+          Les réglages du panier n’ont pas pu être chargés : {configurationError}
+        </p>
+      )}
 
       {/* pb en mobile : la barre fixe ne doit masquer ni le dernier carrousel
           ni le bloc d’aide. */}
@@ -204,7 +209,7 @@ export default function Cart() {
 
             <div className={CARD}>
               <Collapsible label="Avez-vous un code promo ?" open>
-                <PromoCodeInput subtotal={subtotal} />
+                <PromoCodeInput subtotal={eligibleSubtotal} />
               </Collapsible>
               <div className="mt-6 border-t border-[#e6e6e6] pt-6">
                 <Collapsible label="Carte cadeau">

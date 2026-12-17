@@ -2,9 +2,8 @@ import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { HelpCircle } from 'lucide-react'
 import { useCart } from '../../context/CartContext'
-import { formatPrice } from '../../config'
+import { SHOP, formatPrice } from '../../config'
 import { PROMO_CODES } from '../../data/cartConfig'
-import { SAMPLES } from '../../data/samples'
 import {
   computeTotals,
   deliveryWindow,
@@ -12,6 +11,7 @@ import {
   formatDeliveryWindow,
   freeShippingProgress,
 } from '../../lib/cartService'
+import { blocageCommande } from '../../lib/checkoutGuards'
 import { track } from '../../lib/analytics'
 import PaymentMarks from './PaymentMarks'
 import { CARD, FOCUS, H2, SOLID } from './tokens'
@@ -26,12 +26,13 @@ import { ROUTES } from '../../routes'
  * puisse pas en annoncer un autre.
  */
 export default function SummaryCard() {
-  const { lines, count, subtotal, options, hasOutOfStock } = useCart()
+  const { lines, count, subtotal, options, hasOutOfStock, eligibleSubtotal, cartRules, samples: availableSamples } = useCart()
   const promo = options.promo ? PROMO_CODES.find((p) => p.code === options.promo) ?? null : null
   const method = findShippingMethod(options.country, options.shipping)
-  const totals = computeTotals({ subtotal, promo, method, giftWrap: options.gift.wrap })
+  const totals = computeTotals({ subtotal, eligibleSubtotal, promo, method, giftWrap: options.gift.wrap, giftWrapPrice: cartRules.giftWrapPrice })
+  const blocage = blocageCommande({ lignes: lines.length, articles: count, hasOutOfStock, totals })
   const window = method && !method.pickup ? deliveryWindow(method) : null
-  const samples = SAMPLES.filter((s) => options.samples.includes(s.id))
+  const samples = availableSamples.filter((s) => options.samples.includes(s.id))
 
   // Première image rendue à zéro : sans elle, le navigateur regroupe les deux
   // états et n’a aucune transition à jouer.
@@ -51,7 +52,22 @@ export default function SummaryCard() {
       <dl className="mt-6 flex flex-col gap-3 text-[15px]" aria-live="polite">
         <Row label={`Sous-total (${count} article${count > 1 ? 's' : ''})`} value={formatPrice(totals.subtotal)} />
         {totals.discount > 0 && (
-          <Row label={`Remise · ${promo?.code ?? ''}`} value={`− ${formatPrice(totals.discount)}`} />
+          <Row
+            label={
+              <span>
+                Remise · {promo?.code ?? ''}
+                {/* Dire sur quoi porte la remise évite la soustraction
+                    déçue : « −10 % » sur un panier dont une partie est
+                    exclue ne retire pas 10 % du panier. */}
+                {totals.eligibleSubtotal < subtotal && (
+                  <span className="mt-0.5 block text-[12px] text-texte-gris">
+                    sur {formatPrice(totals.eligibleSubtotal)} d’articles éligibles
+                  </span>
+                )}
+              </span>
+            }
+            value={`− ${formatPrice(totals.discount)}`}
+          />
         )}
         {options.gift.wrap && (
           <Row label="Emballage cadeau" value={totals.giftWrap === 0 ? 'Offert' : formatPrice(totals.giftWrap)} />
@@ -102,7 +118,9 @@ export default function SummaryCard() {
         <p className="text-[17px] font-bold text-black">Total</p>
         <p className="text-right">
           <span className="block text-[24px] font-bold leading-none text-black">{formatPrice(totals.total)}</span>
-          <span className="mt-1 block text-[12px] text-texte-gris">TVA incluse</span>
+          <span className="mt-1 block text-[12px] text-texte-gris">
+            {totals.vat > 0 ? `dont ${formatPrice(totals.vat)} de ${SHOP.vat.label}` : 'TVA incluse'}
+          </span>
         </p>
       </div>
 
@@ -114,7 +132,7 @@ export default function SummaryCard() {
         {/* Un lien, pas un bouton : l’étape suivante est une page. Désactivé,
             il reste un bouton — un lien qu’on ne peut pas suivre n’existe pas
             au clavier. */}
-        {hasOutOfStock || lines.length === 0 ? (
+        {blocage ? (
           <button type="button" disabled className={`${SOLID} ${FOCUS}`}>
             Valider mon panier
           </button>
@@ -127,9 +145,9 @@ export default function SummaryCard() {
             Valider mon panier
           </Link>
         )}
-        {hasOutOfStock && (
+        {blocage && blocage.cle !== 'vide' && (
           <p role="alert" className="mt-3 text-[13px] leading-snug text-black">
-            Un article est indisponible. Retirez-le pour poursuivre.
+            {blocage.message}
           </p>
         )}
       </div>

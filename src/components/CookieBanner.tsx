@@ -48,7 +48,7 @@ const CATEGORIES = [
     id: 'audience',
     titre: 'Mesure d’audience',
     texte:
-      'Le compte des pages vues et des étapes de commande franchies, pour savoir ce qui bloque. Aujourd’hui ces mesures ne quittent pas votre navigateur.',
+      'Le compte des pages vues et des étapes de commande franchies, pour savoir ce qui bloque. Ces mesures sont transmises à Google Analytics, qui dépose un identifiant dans votre navigateur. Refusées, elles ne sont ni collectées ni envoyées.',
   },
 ] as const
 

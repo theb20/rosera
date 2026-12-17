@@ -46,9 +46,10 @@ export function nextTier(points: number): LoyaltyTier | null {
  * commandes venues du serveur sans toucher une ligne.
  */
 export function summarize(orders: Order[]): LoyaltyState {
-  // Une commande annulée ne rapporte rien : les points suivent la vente, pas
-  // l’intention d’achat.
-  const retenues = orders.filter((o) => o.status !== 'annulee')
+  // Les points suivent une commande payée et tarifée, pas une demande.
+  const retenues = orders.filter(
+    (o) => o.status !== 'annulee' && o.pricingStatus === 'confirmed' && o.paymentStatus === 'paid',
+  )
   const points = retenues.reduce((n, o) => n + (o.totals.points ?? 0), 0)
   const spent = retenues.reduce((n, o) => n + (o.totals.total ?? 0), 0)
   const dates = retenues.map((o) => o.placedAt).filter(Boolean).sort()

@@ -26,7 +26,7 @@ export const CART = {
   pointsPerGift: 150,
 } as const
 
-export type CountryCode = 'ci' | 'fr'
+export type CountryCode = 'ci'
 
 export interface ShippingMethod {
   id: string
@@ -53,11 +53,6 @@ export const SHIPPING_METHODS: Record<CountryCode, ShippingMethod[]> = {
     { id: 'express-abidjan', label: 'Express · Abidjan', detail: 'Livrée en 24 h', price: 5000, delay: [1, 1], alwaysPaid: true },
     { id: 'interieur', label: 'Intérieur du pays', detail: 'Sous 3 à 5 jours ouvrés', price: 4000, delay: [3, 5] },
     { id: 'retrait', label: 'Retrait en boutique', detail: 'Cocody, dès le lendemain', price: 0, delay: [1, 1], pickup: true },
-  ],
-  fr: [
-    { id: 'colissimo', label: 'Colissimo à domicile', detail: 'Sous 2 à 4 jours ouvrés', price: 590, delay: [2, 4] },
-    { id: 'express-fr', label: 'Express 24 h', detail: 'Commande avant 14 h', price: 1290, delay: [1, 1], alwaysPaid: true },
-    { id: 'point-relais', label: 'Point relais', detail: 'Sous 3 à 5 jours ouvrés', price: 390, delay: [3, 5] },
   ],
 }
 

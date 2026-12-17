@@ -2,4 +2,8 @@ node_modules
 dist
 .env
 .env.*
+!.env.example
+!backend/.env.mail.example
 .DS_Store
+!backend/.env.mail
+!backend/.env.exemple

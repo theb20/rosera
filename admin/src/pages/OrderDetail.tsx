@@ -1,8 +1,8 @@
-import { useState } from 'react'
+import { useCallback, useEffect, useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
 import { ArrowLeft, Ban, ChevronRight } from 'lucide-react'
 import { formatPrice } from '../domain/config'
-import { STATUS_LABEL, findOrder, type Order, type OrderStatus } from '../domain/lib/orders'
+import { STATUS_LABEL, type Order, type OrderStatus } from '../domain/lib/orders'
 import { SAMPLES } from '../domain/data/samples'
 import Card from '../ui/Card'
 import PageHeader from '../ui/PageHeader'
@@ -11,7 +11,9 @@ import Table, { Row } from '../ui/Table'
 import { Chip, StatusBadge } from '../ui/Badge'
 import { BTN, BTN_GHOST, BTN_TEXT, MUTED, TD } from '../ui/tokens'
 import { dateLongue } from '../lib/stats'
-import { SUITE, setOrderStatus } from '../lib/ordersAdmin'
+import { fetchOrder, SUITE, setOrderStatus } from '../lib/ordersAdmin'
+import OrderPricing from './OrderPricing'
+import OrderPayments from './OrderPayments'
 
 /** Une ligne « intitulé : valeur », pour les blocs de renseignements. */
 function Ligne({ label, children }: { label: string; children: React.ReactNode }) {
@@ -25,18 +27,46 @@ function Ligne({ label, children }: { label: string; children: React.ReactNode }
 
 export default function OrderDetail() {
   const { number = '' } = useParams()
-  const [order, setOrder] = useState<Order | null>(() => findOrder(number))
+  const [order, setOrder] = useState<Order | null>(null)
+  const [loading, setLoading] = useState(true)
+  const [updating, setUpdating] = useState(false)
+  const [error, setError] = useState('')
 
-  const changer = (status: OrderStatus) => {
-    setOrderStatus(number, status)
-    setOrder(findOrder(number))
+  const loadOrder = useCallback(() => {
+    setLoading(true)
+    setError('')
+    fetchOrder(number)
+      .then(setOrder)
+      .catch((cause: unknown) => setError(cause instanceof Error ? cause.message : 'Impossible de charger la commande.'))
+      .finally(() => setLoading(false))
+  }, [number])
+
+  useEffect(() => {
+    loadOrder()
+  }, [loadOrder])
+
+  const changer = async (status: OrderStatus) => {
+    setUpdating(true)
+    setError('')
+    try {
+      setOrder(await setOrderStatus(number, status))
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : 'Impossible de modifier la commande.')
+    } finally {
+      setUpdating(false)
+    }
+  }
+
+  if (loading) {
+    return <PageHeader title="Commande" subtitle="Chargement depuis le serveur…" />
   }
 
   if (!order) {
     return (
       <>
-        <PageHeader title="Commande introuvable" subtitle={`Aucune commande ne porte le numéro ${number}.`} />
+        <PageHeader title={error ? 'Commande indisponible' : 'Commande introuvable'} subtitle={error || `Aucune commande ne porte le numéro ${number}.`} />
         <Card>
+          {error && <button type="button" onClick={loadOrder} className={`${BTN} mb-4`}>Réessayer</button>}
           <Link to="/commandes" className={BTN}>
             Revenir aux commandes
           </Link>
@@ -63,13 +93,13 @@ export default function OrderDetail() {
           <div className="flex flex-wrap items-center gap-2">
             <StatusBadge status={order.status} label={STATUS_LABEL[order.status]} />
             {suivant && (
-              <button type="button" onClick={() => changer(suivant)} className={BTN}>
+              <button type="button" disabled={updating} onClick={() => void changer(suivant)} className={BTN}>
                 Marquer « {STATUS_LABEL[suivant]} »
                 <ChevronRight size={16} aria-hidden="true" />
               </button>
             )}
             {annulable && (
-              <button type="button" onClick={() => changer('annulee')} className={BTN_GHOST}>
+              <button type="button" disabled={updating} onClick={() => void changer('annulee')} className={BTN_GHOST}>
                 <Ban size={15} aria-hidden="true" />
                 Annuler
               </button>
@@ -78,17 +108,48 @@ export default function OrderDetail() {
         }
       />
 
-      <SourceNotice source="locale" fichier="rosera-commandes" />
+      <SourceNotice source="serveur" />
 
-      {/*
-        Dire ce que le changement de statut fait réellement. Sans cette
-        phrase, un gérant cliquerait « Expédiée » en croyant que la cliente
-        reçoit un message — et personne ne serait prévenu.
-      */}
       <div className="mb-6 rounded-lg border border-filet bg-white px-5 py-4 text-[13px] leading-relaxed text-ardoise">
-        <strong className="font-medium text-encre">Le changement de statut reste sur ce poste.</strong> Aucun e-mail
-        ni SMS n’est envoyé à la cliente, et la boutique consultée depuis un autre appareil n’en saura rien, faute de
-        serveur. Prévenez-la par ailleurs.
+        <strong className="font-medium text-encre">Les changements sont enregistrés sur le serveur.</strong> La
+        confirmation réserve le stock suivi et l’annulation le restitue. Chaque étape prévient la cliente par
+        e-mail ; aucun SMS n’est configuré.
+      </div>
+      {error && (
+        <div role="alert" className="mb-6 rounded-lg border border-[#f3b4b1] bg-[#fce8e6] px-5 py-4 text-[13px] text-[#8c1d18]">
+          La modification a échoué : {error}
+        </div>
+      )}
+      {order.pricingStatus === 'awaiting_confirmation' && (
+        <div className="mb-6 rounded-lg border border-[#e5d7b4] bg-[#fffaf0] px-5 py-4 text-[13px] leading-relaxed text-ardoise">
+          Le serveur a vérifié le prix des produits au catalogue. La livraison et les frais restent à arrêter : le
+          total ci-dessous est provisoire, et la cliente n’a reçu aucun montant définitif.
+        </div>
+      )}
+      <OrderPricing order={order} onConfirmed={setOrder} />
+      <Card className="mb-6" title="Historique des statuts">
+        {order.statusHistory.length === 0 ? (
+          <p className={MUTED}>Aucun changement de statut enregistré.</p>
+        ) : (
+          <ol className="flex flex-col divide-y divide-filet-clair">
+            {order.statusHistory.map((event, index) => (
+              <li key={`${event.at}-${index}`} className="flex flex-wrap justify-between gap-2 py-3 first:pt-0 last:pb-0">
+                <span className="text-[13px] text-encre">
+                  {event.from ? `${STATUS_LABEL[event.from]} → ` : ''}
+                  {STATUS_LABEL[event.to]}
+                  <span className="ml-2 text-ardoise">
+                    · {event.actor === 'client' ? 'Demande cliente' : event.actor === 'admin' ? 'Administrateur' : 'Migration'}
+                  </span>
+                </span>
+                <time dateTime={event.at} className="text-[12px] text-ardoise">{dateLongue(event.at)}</time>
+              </li>
+            ))}
+          </ol>
+        )}
+      </Card>
+
+      <div className="mb-6">
+        <OrderPayments order={order} />
       </div>
 
       <div className="grid grid-cols-3 gap-4 max-xl:grid-cols-1">
@@ -130,10 +191,12 @@ export default function OrderDetail() {
               )}
               {order.totals.giftWrap > 0 && <Ligne label="Emballage cadeau">{formatPrice(order.totals.giftWrap)}</Ligne>}
               <Ligne label="Livraison">
-                {order.totals.shipping === 0 ? 'Offerte' : formatPrice(order.totals.shipping)}
+                {order.pricingStatus === 'awaiting_confirmation'
+                  ? 'À confirmer'
+                  : order.totals.shipping === 0 ? 'Offerte' : formatPrice(order.totals.shipping)}
               </Ligne>
               {order.totals.fee > 0 && <Ligne label="Frais de paiement">{formatPrice(order.totals.fee)}</Ligne>}
-              <Ligne label="Total">
+              <Ligne label={order.pricingStatus === 'awaiting_confirmation' ? 'Sous-total provisoire' : 'Total'}>
                 <strong className="text-[15px]">{formatPrice(order.totals.total)}</strong>
               </Ligne>
               <Ligne label="Points gagnés">{order.totals.points}</Ligne>
@@ -191,7 +254,11 @@ export default function OrderDetail() {
                 écran.
               */}
               <Ligne label="Encaissement">
-                <span className={MUTED}>Non connu — aucun service de paiement n’est branché.</span>
+                <span className={MUTED}>
+                  {order.paymentStatus === 'not_configured'
+                    ? 'Non configuré — aucun service de paiement n’est branché.'
+                    : order.paymentStatus}
+                </span>
               </Ligne>
             </dl>
           </Card>

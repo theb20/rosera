@@ -6,9 +6,13 @@ import type { Order, OrderStatus } from './orders'
 /** Une commande réduite à ce dont le programme a besoin. */
 function commande(points: number, total = points * 100, status: OrderStatus = 'confirmee', placedAt = '2026-01-10T10:00:00.000Z'): Order {
   return {
+    id: `id-${points}`,
     number: `RO-${points}`,
     placedAt,
     status,
+    statusHistory: [],
+    pricingStatus: 'confirmed',
+    paymentStatus: 'paid',
     contact: { firstName: 'Awa', lastName: 'Koné', email: 'awa@exemple.ci', phone: '0700112233' },
     shippingAddress: null,
     shippingMethod: null,

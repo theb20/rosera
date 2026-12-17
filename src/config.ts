@@ -7,6 +7,25 @@ export const SHOP = {
   /** Jours pour changer d’avis après réception. */
   returnDays: 30,
   /**
+   * Taxe sur la valeur ajoutée.
+   *
+   * Les prix du catalogue sont annoncés toutes taxes comprises : c’est ce
+   * qu’exige la vente aux particuliers, et c’est ce que la cliente paie.
+   * La part de taxe est donc extraite du total, jamais ajoutée par-dessus —
+   * un montant qui augmente à la dernière étape est la première cause
+   * d’abandon de panier.
+   *
+   * 18 % est le taux normal en Côte d’Ivoire. ⚠️ À CONFIRMER avec le
+   * comptable de la maison, et à décliner par pays le jour où la boutique
+   * expédie ailleurs.
+   */
+  vat: {
+    rate: 18,
+    /** Prix du catalogue déjà taxés. */
+    included: true,
+    label: 'TVA 18 %',
+  },
+  /**
    * Coordonnées de la maison.
    *
    * ⚠️ À RENSEIGNER avant la mise en ligne. Tant qu’une valeur vaut `null`,

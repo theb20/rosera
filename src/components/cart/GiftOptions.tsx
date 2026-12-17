@@ -1,5 +1,4 @@
 import { useCart } from '../../context/CartContext'
-import { CART } from '../../data/cartConfig'
 import { formatPrice } from '../../config'
 import { BOX, FIELD, FOCUS, LABEL, MUTED } from './tokens'
 
@@ -11,9 +10,11 @@ import { BOX, FIELD, FOCUS, LABEL, MUTED } from './tokens'
  * personne à qui il est offert.
  */
 export default function GiftOptions() {
-  const { options, setGift } = useCart()
+  const { options, setGift, cartRules } = useCart()
   const { gift } = options
-  const price = CART.giftWrapPrice
+  const price = cartRules.giftWrapPrice
+
+  if (!cartRules.giftWrapEnabled) return null
 
   return (
     <section aria-labelledby="cadeau">
@@ -33,19 +34,21 @@ export default function GiftOptions() {
 
       {gift.wrap && (
         <div className="mt-3 pl-[27px]">
-          <label className="block">
-            <span className={`mb-2 block ${MUTED}`}>
-              Message · {gift.message.length}/{CART.giftMessageMaxLength}
-            </span>
-            <textarea
-              value={gift.message}
-              maxLength={CART.giftMessageMaxLength}
-              onChange={(event) => setGift({ message: event.target.value })}
-              rows={3}
-              placeholder="Le mot qui accompagnera le colis."
-              className={`${FIELD} ${FOCUS} h-auto resize-none py-3`}
-            />
-          </label>
+          {cartRules.giftMessageEnabled && (
+            <label className="block">
+              <span className={`mb-2 block ${MUTED}`}>
+                Message · {gift.message.length}/{cartRules.giftMessageMaxLength}
+              </span>
+              <textarea
+                value={gift.message}
+                maxLength={cartRules.giftMessageMaxLength}
+                onChange={(event) => setGift({ message: event.target.value })}
+                rows={3}
+                placeholder="Le mot qui accompagnera le colis."
+                className={`${FIELD} ${FOCUS} h-auto resize-none py-3`}
+              />
+            </label>
+          )}
 
           <label className={`mt-3 flex min-h-[44px] cursor-pointer items-center gap-3 text-[12px] uppercase tracking-grotesk text-black ${FOCUS}`}>
             <input
