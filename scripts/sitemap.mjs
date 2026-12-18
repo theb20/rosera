@@ -99,6 +99,44 @@ const escapeHtml = (value) =>
     .replace(/"/g, '&quot;')
     .replace(/'/g, '&#39;')
 
+const safeProductId = (id) => String(id).replace(/[^a-zA-Z0-9_-]/g, '-')
+
+async function prepareSocialImage(product, rawImage) {
+  const fallback = '/imgs/og-image.jpg'
+  const version = today.replace(/-/g, '')
+  const outputDir = resolve(root, 'dist', 'og')
+
+  try {
+    await mkdir(outputDir, { recursive: true })
+    let bytes
+    let contentType = ''
+
+    if (/^https?:\/\//.test(rawImage)) {
+      const response = await fetch(rawImage, { signal: AbortSignal.timeout(12_000) })
+      if (!response.ok) throw new Error(`HTTP ${response.status}`)
+      contentType = response.headers.get('content-type') || ''
+      bytes = Buffer.from(await response.arrayBuffer())
+      if (bytes.length > 10 * 1024 * 1024) throw new Error('image trop volumineuse')
+    } else {
+      bytes = await readFile(resolve(root, 'dist', rawImage.replace(/^\/+/, '')))
+      contentType = rawImage.toLowerCase().endsWith('.png') ? 'image/png' : 'image/jpeg'
+    }
+
+    if (bytes.length < 100) throw new Error('image vide')
+    const ext =
+      contentType.includes('png') || (bytes[0] === 0x89 && bytes[1] === 0x50)
+        ? 'png'
+        : contentType.includes('webp') || (bytes[8] === 0x57 && bytes[9] === 0x45)
+          ? 'webp'
+          : 'jpg'
+    await writeFile(resolve(outputDir, `${safeProductId(product.id)}.${ext}`), bytes)
+    return `/og/${encodeURIComponent(safeProductId(product.id))}.${ext}?v=${version}`
+  } catch (error) {
+    console.warn(`Aperçu local indisponible pour ${product.id}: ${error.message}`)
+    return fallback
+  }
+}
+
 let generatedProducts = 0
 for (const product of products) {
   if (!product?.id) continue
@@ -112,7 +150,14 @@ for (const product of products) {
       ? `${product.description.slice(0, 157).trimEnd()}…`
       : product.description || `${product.name} disponible sur ROSERA.`)
   const rawImage = product.images?.[0] || '/imgs/og-image.jpg'
-  const image = /^https?:\/\//.test(rawImage) ? rawImage : site + (rawImage.startsWith('/') ? rawImage : `/${rawImage}`)
+  const socialImagePath = await prepareSocialImage(product, rawImage)
+  const image = socialImagePath.startsWith('http')
+    ? socialImagePath
+    : site + socialImagePath
+  const imageType =
+    socialImagePath.endsWith('.png') ? 'image/png'
+      : socialImagePath.endsWith('.webp') ? 'image/webp'
+        : 'image/jpeg'
   const productLd = {
     '@context': 'https://schema.org',
     '@type': 'Product',
@@ -143,6 +188,7 @@ for (const product of products) {
     <meta property="og:url" content="${escapeHtml(url)}" />
     <meta property="og:image" content="${escapeHtml(image)}" />
     <meta property="og:image:secure_url" content="${escapeHtml(image)}" />
+    <meta property="og:image:type" content="${imageType}" />
     <meta property="og:image:alt" content="${escapeHtml(title)}" />
     <meta name="twitter:card" content="summary_large_image" />
     <meta name="twitter:title" content="${escapeHtml(title)}" />
