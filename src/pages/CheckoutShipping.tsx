@@ -85,6 +85,7 @@ export default function CheckoutShipping() {
     [data, options.country, options.shipping, method?.pickup],
   )
   const shown: FieldErrors = submitted ? errors : {}
+  const stepHasError = submitted && (hasErrors(errors) || Boolean(blocage))
 
   const setContact = (patch: Partial<CheckoutData['contact']>) =>
     setData((prev) => ({ ...prev, contact: { ...prev.contact, ...patch } }))
@@ -126,7 +127,7 @@ export default function CheckoutShipping() {
   const missing = submitted ? Object.values(errors) : []
 
   return (
-    <CheckoutShell step={2} back={ROUTES.cart} backLabel="Retour au panier">
+    <CheckoutShell step={2} errorStep={stepHasError ? 2 : undefined} back={ROUTES.cart} backLabel="Retour au panier">
       <Seo
         title="Livraison"
         description="Vos coordonnées et votre mode de livraison."

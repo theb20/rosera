@@ -77,6 +77,7 @@ export default function CheckoutPayment() {
 
   const errors = validatePaymentStep(data, paymentAvailable, Boolean(payment))
   const shown = submitted ? errors : {}
+  const stepHasError = Boolean(orderError) || (submitted && (hasErrors(errors) || Boolean(blocage)))
 
   async function submit() {
     setSubmitted(true)
@@ -137,7 +138,7 @@ export default function CheckoutPayment() {
   const billing = billingOf(data)
 
   return (
-    <CheckoutShell step={3} back={ROUTES.checkoutShipping} backLabel="Retour à la livraison">
+    <CheckoutShell step={3} errorStep={stepHasError ? 3 : undefined} back={ROUTES.checkoutShipping} backLabel="Retour à la livraison">
       <Seo
         title="Paiement"
         description="Vérifiez votre commande et choisissez votre moyen de paiement."

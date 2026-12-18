@@ -11,7 +11,7 @@ import {
 } from 'react'
 import { PRODUCTS, catalogVersion, subscribeCatalog, type Product, type ProductVariant } from '../data/products'
 import { CART, SHIPPING_METHODS, type CountryCode } from '../data/cartConfig'
-import { SAMPLES, type Sample } from '../data/samples'
+import type { Sample } from '../data/samples'
 import { track } from '../lib/analytics'
 import { apiRequest } from '../lib/api'
 import { syncCartSnapshot } from '../lib/cartTracking'
@@ -72,11 +72,11 @@ export interface CartRules {
 }
 
 const DEFAULT_CART_RULES: CartRules = {
-  giftWrapEnabled: true,
+  giftWrapEnabled: false,
   giftWrapPrice: CART.giftWrapPrice,
-  giftMessageEnabled: true,
+  giftMessageEnabled: false,
   giftMessageMaxLength: CART.giftMessageMaxLength,
-  samplesMax: CART.samplesMax,
+  samplesMax: 0,
 }
 
 /** Une ligne résolue : l’article du catalogue et son prix effectif. */
@@ -193,13 +193,13 @@ function loadOptions(): CartOptions {
     if (!raw || typeof raw !== 'object') return EMPTY_OPTIONS
     const saved = raw as Partial<CartOptions>
     return {
-      samples: Array.isArray(saved.samples) ? saved.samples.filter((s): s is string => typeof s === 'string').slice(0, CART.samplesMax) : [],
+      samples: Array.isArray(saved.samples) ? saved.samples.filter((s): s is string => typeof s === 'string') : [],
       gift: {
         wrap: saved.gift?.wrap === true,
         message: typeof saved.gift?.message === 'string' ? saved.gift.message.slice(0, CART.giftMessageMaxLength) : '',
         hidePrices: saved.gift?.hidePrices === true,
       },
-      promo: typeof saved.promo === 'string' ? saved.promo : null,
+      promo: null,
       shipping: (raw as { country?: unknown }).country === 'fr'
         ? null
         : typeof saved.shipping === 'string' ? saved.shipping : null,
@@ -232,7 +232,7 @@ export function CartProvider({ children }: { children: ReactNode }) {
   const [raw, setRaw] = useState<CartLine[]>(loadLines)
   const [options, setOptions] = useState<CartOptions>(loadOptions)
   const [cartRules, setCartRules] = useState<CartRules>(DEFAULT_CART_RULES)
-  const [samples, setSamples] = useState<Sample[]>(SAMPLES)
+  const [samples, setSamples] = useState<Sample[]>([])
   const [configurationError, setConfigurationError] = useState('')
   /** Dernière ligne retirée, pour l’annulation. */
   const lastRemoved = useRef<{ line: CartLine; index: number } | null>(null)
@@ -253,31 +253,49 @@ export function CartProvider({ children }: { children: ReactNode }) {
       console.error(`Impossible de charger la configuration ${key}.`, cause)
     }
 
+    const clearSamples = () => {
+      setSamples([])
+      setOptions((current) => ({ ...current, samples: [] }))
+    }
+
     void apiRequest<{ value: unknown }>('/v1/catalog/admin-config/samples')
       .then(({ value }) => {
-        if (!active || value === null) return
+        if (!active) return
+        if (value === null) {
+          clearSamples()
+          return
+        }
         if (!Array.isArray(value) || !value.every(isSample)) {
           throw new Error('La liste des échantillons est invalide.')
         }
         setSamples(value)
         const ids = new Set(value.map((sample) => sample.id))
-        setOptions((current) => ({
-          ...current,
-          samples: current.samples.filter((id) => ids.has(id)).slice(0, cartRules.samplesMax),
-        }))
+        setOptions((current) => ({ ...current, samples: current.samples.filter((id) => ids.has(id)) }))
       })
-      .catch((cause: unknown) => reportError('échantillons', cause))
+      .catch((cause: unknown) => {
+        if (!active) return
+        clearSamples()
+        reportError('échantillons', cause)
+      })
 
     void apiRequest<{ value: unknown }>('/v1/catalog/admin-config/store-settings')
       .then(({ value }) => {
-        if (!active || value === null || typeof value !== 'object' || !('cart' in value)) return
+        if (!active) return
+        if (value === null || typeof value !== 'object' || !('cart' in value)) {
+          setOptions((current) => ({
+            ...current,
+            samples: [],
+            gift: { wrap: false, message: '', hidePrices: false },
+          }))
+          return
+        }
         const stored = value.cart
         if (!stored || typeof stored !== 'object') throw new Error('Les règles du panier sont invalides.')
         const cart = stored as Record<string, unknown>
         const next: CartRules = {
-          giftWrapEnabled: cart.giftWrapEnabled !== false,
+          giftWrapEnabled: cart.giftWrapEnabled === true,
           giftWrapPrice: validRule(cart.giftWrapPrice, DEFAULT_CART_RULES.giftWrapPrice),
-          giftMessageEnabled: cart.giftMessageEnabled !== false,
+          giftMessageEnabled: cart.giftMessageEnabled === true,
           giftMessageMaxLength: validRule(cart.giftMessageMaxLength, DEFAULT_CART_RULES.giftMessageMaxLength),
           samplesMax: validRule(cart.samplesMax, DEFAULT_CART_RULES.samplesMax),
         }
@@ -292,7 +310,15 @@ export function CartProvider({ children }: { children: ReactNode }) {
           },
         }))
       })
-      .catch((cause: unknown) => reportError('réglages du panier', cause))
+      .catch((cause: unknown) => {
+        if (!active) return
+        setOptions((current) => ({
+          ...current,
+          samples: [],
+          gift: { wrap: false, message: '', hidePrices: false },
+        }))
+        reportError('réglages du panier', cause)
+      })
 
     return () => {
       active = false

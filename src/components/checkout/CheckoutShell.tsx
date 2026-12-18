@@ -16,11 +16,13 @@ import Logo from '../Logo'
  */
 export default function CheckoutShell({
   step,
+  errorStep,
   back,
   backLabel,
   children,
 }: {
   step: 2 | 3
+  errorStep?: 1 | 2 | 3
   /** Étape précédente. Absente : aucun retour n’est proposé. */
   back?: string
   backLabel?: string
@@ -31,9 +33,9 @@ export default function CheckoutShell({
       <header className="border-b border-[#f5f5f6] bg-white">
         <div className="mx-auto flex w-full max-w-[1320px] flex-wrap items-center justify-between gap-5 px-5 py-5 md:px-8">
           <Link to={ROUTES.home} aria-label="Retour à l’accueil" className={`inline-flex ${FOCUS}`}>
-            <Logo size={44} asLink={false} />
+            <Logo variant="wordmark" tone="rose" size={56} mobileSize={46} asLink={false} priority />
           </Link>
-          <CheckoutStepper current={step} />
+          <CheckoutStepper current={step} errorStep={errorStep} />
           <p className="flex items-center gap-1.5 text-[12px] text-texte-gris max-lg:hidden">
             <Lock size={13} strokeWidth={1.8} aria-hidden="true" />
             Commande sécurisée

@@ -198,11 +198,6 @@ export default function OrderConfirmation() {
           </p>
           <p className="text-[20px] font-bold text-black">{formatPrice(order.totals.total)}</p>
         </div>
-        {order.totals.points > 0 && (
-          <p className="mt-3 text-[13px] text-texte-gris">
-            Cette commande vous rapporte {order.totals.points} points de fidélité.
-          </p>
-        )}
       </section>
 
       <div className="mt-5 flex flex-wrap gap-3">

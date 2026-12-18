@@ -15,7 +15,7 @@ import { ROUTES } from '../../routes'
  *
  * Le total et le bouton ne quittent jamais le champ de vision : c’est le
  * seul élément de la page qui ne défile pas. Le détail — remise, livraison,
- * points, moyens de paiement — se déplie au-dessus, pour laisser la barre
+ * moyens de paiement — se déplie au-dessus, pour laisser la barre
  * elle-même à deux informations : combien, et après.
  */
 export default function CheckoutBar() {

@@ -5,17 +5,12 @@ import CartItemRow from '../components/cart/CartItemRow'
 import CartTabs from '../components/cart/CartTabs'
 import CheckoutBar from '../components/cart/CheckoutBar'
 import CheckoutStepper from '../components/cart/CheckoutStepper'
-import Collapsible from '../components/cart/Collapsible'
 import CrossSellCarousel from '../components/cart/CrossSellCarousel'
 import EmptyCart from '../components/cart/EmptyCart'
 import FavoritesGrid from '../components/cart/FavoritesGrid'
 import FloatingTools from '../components/cart/FloatingTools'
-import GiftCardInput from '../components/cart/GiftCardInput'
 import GiftOptions from '../components/cart/GiftOptions'
 import InfoNotice from '../components/cart/InfoNotice'
-import LoyaltyCard from '../components/cart/LoyaltyCard'
-import PromoBanner from '../components/cart/PromoBanner'
-import PromoCodeInput from '../components/cart/PromoCodeInput'
 import SamplesPicker from '../components/cart/SamplesPicker'
 import ShippingMethodSelector from '../components/cart/ShippingMethodSelector'
 import SummaryCard from '../components/cart/SummaryCard'
@@ -23,11 +18,9 @@ import UndoToast from '../components/cart/UndoToast'
 import { CARD, FOCUS, H2 } from '../components/cart/tokens'
 import { useCart } from '../context/CartContext'
 import { getCatalogProducts, PRODUCTS, type Product } from '../data/products'
-import { PROMO_CODES } from '../data/cartConfig'
 import { computeTotals, findShippingMethod } from '../lib/cartService'
 import { track } from '../lib/analytics'
 import { useFavorites } from '../lib/favorites'
-import { readProfile } from '../lib/profile'
 import { readRecents } from '../lib/recentlyViewed'
 import { ROUTES } from '../routes'
 
@@ -38,15 +31,14 @@ const AIDE_ID = 'aide'
  * Page panier.
  *
  * Deux colonnes sur grand écran : les articles à gauche, les décisions à
- * droite — fidélité, code promo, récapitulatif — chacune dans sa carte
- * blanche posée sur le fond gris. Sous 1024 px, tout s’empile et une barre
- * fixe rappelle le total.
+ * droite — récapitulatif dans une carte blanche posée sur le fond gris.
+ * Sous 1024 px, tout s’empile et une barre fixe rappelle le total.
  *
  * Rien n’est calculé ici : le récapitulatif et la barre du bas appellent le
  * même `computeTotals`, testé à part, et ne peuvent donc pas diverger.
  */
 export default function Cart() {
-  const { lines, count, subtotal, options, undoRemove, hasOutOfStock, eligibleSubtotal, cartRules, configurationError } = useCart()
+  const { lines, count, subtotal, options, undoRemove, hasOutOfStock, tooManyItems, eligibleSubtotal, cartRules, samples, configurationError } = useCart()
   const favorites = useFavorites()
   const [params, setParams] = useSearchParams()
   const tab = params.get('vue') === 'favoris' ? 'favoris' : 'panier'
@@ -54,11 +46,9 @@ export default function Cart() {
   /** Incrémenté à chaque suppression : c’est ce qui réveille le bandeau d’annulation. */
   const [removals, setRemovals] = useState(0)
   const [recents, setRecents] = useState<string[]>([])
-  const [firstName, setFirstName] = useState('')
 
   useEffect(() => {
     setRecents(readRecents())
-    setFirstName(readProfile().firstName.trim())
   }, [])
 
   useEffect(() => {
@@ -68,9 +58,8 @@ export default function Cart() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
 
-  const promo = options.promo ? PROMO_CODES.find((p) => p.code === options.promo) ?? null : null
   const method = findShippingMethod(options.country, options.shipping)
-  const totals = computeTotals({ subtotal, eligibleSubtotal, promo, method, giftWrap: options.gift.wrap, giftWrapPrice: cartRules.giftWrapPrice })
+  const totals = computeTotals({ subtotal, eligibleSubtotal, promo: null, method, giftWrap: options.gift.wrap, giftWrapPrice: cartRules.giftWrapPrice })
 
   const inCart = useMemo(() => new Set(lines.map((l) => l.productId)), [lines])
   const movedPrices = lines.filter((l) => l.priceChanged)
@@ -109,7 +98,7 @@ export default function Cart() {
           counts={{ panier: count, favoris: favorites.length }}
           onChange={(next) => setParams(next === 'favoris' ? { vue: 'favoris' } : {}, { replace: true })}
         />
-        <CheckoutStepper current={1} />
+        <CheckoutStepper current={1} errorStep={hasOutOfStock || tooManyItems ? 1 : undefined} />
       </div>
     </header>
   )
@@ -190,13 +179,13 @@ export default function Cart() {
               </ul>
             </section>
 
-            <div className={`${CARD} mt-5`}>
+            {samples.length > 0 && cartRules.samplesMax > 0 && <div className={`${CARD} mt-5`}>
               <SamplesPicker />
-            </div>
+            </div>}
 
-            <div className={`${CARD} mt-5`}>
+            {(cartRules.giftWrapEnabled || cartRules.giftMessageEnabled) && <div className={`${CARD} mt-5`}>
               <GiftOptions />
-            </div>
+            </div>}
 
             <div className={`${CARD} mt-5`}>
               <ShippingMethodSelector payable={subtotal - totals.discount} />
@@ -205,19 +194,6 @@ export default function Cart() {
 
           {/* ───────────────────────────────── colonne droite */}
           <aside className="mt-5 flex flex-col gap-5 lg:mt-0">
-            <LoyaltyCard points={totals.points} firstName={firstName || undefined} />
-
-            <div className={CARD}>
-              <Collapsible label="Avez-vous un code promo ?" open>
-                <PromoCodeInput subtotal={eligibleSubtotal} />
-              </Collapsible>
-              <div className="mt-6 border-t border-[#f5f5f6] pt-6">
-                <Collapsible label="Carte cadeau">
-                  <GiftCardInput />
-                </Collapsible>
-              </div>
-            </div>
-
             <SummaryCard />
           </aside>
         </div>
