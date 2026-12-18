@@ -1,24 +1,35 @@
-import { useState, type FormEvent } from 'react'
-import { Link, useNavigate, useSearchParams } from 'react-router-dom'
+import { useEffect, useState, type FormEvent } from 'react'
+import { Link, useNavigate } from 'react-router-dom'
 import Logo from '../components/Logo'
 import Seo from '../components/Seo'
 import { useAccount } from '../context/AccountContext'
 import { ROUTES } from '../routes'
-import { applyPasswordReset, messageReset, PASSWORD_MIN } from '../lib/account'
+import { applyPasswordReset, messageReset, PASSWORD_MAX, PASSWORD_MIN } from '../lib/account'
 
 const CHAMP =
   'h-[var(--auth-field)] w-full border-b border-b-[#f5f5f6] px-4 text-sm text-[#2a2a2e] outline-none transition-colors placeholder:text-[#d9d9de] focus:border-[#6b6b73]'
 const ETIQUETTE = 'mb-2 block text-xs font-medium text-[#2a2a2e]'
 
 export default function PasswordReset() {
-  const [params] = useSearchParams()
   const navigate = useNavigate()
   const compte = useAccount()
-  const jeton = params.get('jeton')?.trim() ?? ''
+  const [jeton] = useState(() => {
+    const fragment = new URLSearchParams(window.location.hash.slice(1)).get('jeton')
+    return (fragment ?? new URLSearchParams(window.location.search).get('jeton'))?.trim() ?? ''
+  })
   const [password, setPassword] = useState('')
   const [confirmation, setConfirmation] = useState('')
   const [erreur, setErreur] = useState('')
   const [envoi, setEnvoi] = useState(false)
+
+  useEffect(() => {
+    if (!jeton) return
+    const url = new URL(window.location.href)
+    if (!url.hash && !url.searchParams.has('jeton')) return
+    url.hash = ''
+    url.searchParams.delete('jeton')
+    window.history.replaceState(window.history.state, '', `${url.pathname}${url.search}`)
+  }, [jeton])
 
   const soumettre = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault()
@@ -28,8 +39,9 @@ export default function PasswordReset() {
       setErreur(messageReset(new Error('a reset token is required')))
       return
     }
-    if (password.length < PASSWORD_MIN) {
-      setErreur(`Le mot de passe doit faire au moins ${PASSWORD_MIN} caractères.`)
+    const longueur = Array.from(password).length
+    if (longueur < PASSWORD_MIN || longueur > PASSWORD_MAX) {
+      setErreur(`Le mot de passe doit faire entre ${PASSWORD_MIN} et ${PASSWORD_MAX} caractères.`)
       return
     }
     if (password !== confirmation) {
@@ -91,6 +103,7 @@ export default function PasswordReset() {
               type="password"
               required
               minLength={PASSWORD_MIN}
+              maxLength={PASSWORD_MAX}
               autoComplete="new-password"
               value={password}
               onChange={(event) => {
@@ -109,6 +122,7 @@ export default function PasswordReset() {
               type="password"
               required
               minLength={PASSWORD_MIN}
+              maxLength={PASSWORD_MAX}
               autoComplete="new-password"
               value={confirmation}
               onChange={(event) => {

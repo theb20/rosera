@@ -72,7 +72,7 @@ func motDePasse(db *database.DB) http.HandlerFunc {
 // réinitialisation, que l'adresse soit connue ou non.
 func reponseNeutre(w http.ResponseWriter) {
 	httpx.JSON(w, http.StatusAccepted, map[string]string{
-		"message": "Si un compte existe pour cette adresse, un lien de réinitialisation vient de lui être envoyé.",
+		"message": "Si un compte existe pour cette adresse, un lien de réinitialisation lui sera envoyé.",
 	})
 }
 
@@ -147,7 +147,11 @@ func demanderReset(db *database.DB, w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	mettreEnFileMotDePasseOublie(r.Context(), tx, resetID, email, prenom, jeton)
+	if err := mettreEnFileMotDePasseOublie(r.Context(), tx, resetID, email, prenom, jeton); err != nil {
+		log.Printf("lien de réinitialisation non mis en file: %v", err)
+		reponseNeutre(w)
+		return
+	}
 
 	if err := tx.Commit(); err != nil {
 		httpx.Error(w, http.StatusInternalServerError, "could not create the reset token")
@@ -166,8 +170,16 @@ func appliquerReset(db *database.DB, w http.ResponseWriter, r *http.Request) {
 		httpx.Error(w, http.StatusBadRequest, "a reset token is required")
 		return
 	}
-	if len([]rune(saisie.Password)) < passwordMin {
-		httpx.Error(w, http.StatusBadRequest, "the password is too short")
+	if !validPassword(saisie.Password) {
+		httpx.Error(w, http.StatusBadRequest, "the password must be between 10 and 200 characters")
+		return
+	}
+	if len(jeton) != hex.EncodedLen(32) {
+		httpx.Error(w, http.StatusNotFound, "this reset link is not valid")
+		return
+	}
+	if _, err := hex.DecodeString(jeton); err != nil {
+		httpx.Error(w, http.StatusNotFound, "this reset link is not valid")
 		return
 	}
 
@@ -199,7 +211,7 @@ func appliquerReset(db *database.DB, w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	limite, err := time.Parse(time.RFC3339Nano, expireA)
-	if err != nil || time.Now().UTC().After(limite) {
+	if err != nil || !time.Now().UTC().Before(limite) {
 		httpx.Error(w, http.StatusGone, "this reset link has expired")
 		return
 	}

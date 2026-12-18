@@ -1,15 +1,62 @@
 package main
 
 import (
+	"crypto/aes"
+	"crypto/cipher"
+	"crypto/sha256"
+	"encoding/base64"
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/theb20/rosera/backend/internal/database"
-	"time"
+	"github.com/theb20/rosera/backend/internal/mailer"
 )
+
+const cleCourrierTest = "cle-de-test-pour-chiffrer-les-e-mails-32"
+const prefixeCourrierChiffre = "rosera-encrypted:v1:"
+
+func bancReset(t *testing.T) (*database.DB, http.Handler) {
+	t.Helper()
+	ancien := courrier
+	courrier = mailer.Nouveau(nil, mailer.Boutique{
+		Nom: "ROSERA", SiteURL: "https://rosera.test",
+	}, mailer.Journal{}, []byte(cleCourrierTest))
+	t.Cleanup(func() { courrier = ancien })
+	return bancAdmin(t)
+}
+
+func decrypterCourrierTest(t *testing.T, texte string) string {
+	t.Helper()
+	if !strings.HasPrefix(texte, prefixeCourrierChiffre) {
+		t.Fatal("le contenu de la file n'est pas chiffré")
+	}
+	matiere := append([]byte("rosera-email-encryption-v1:"), []byte(cleCourrierTest)...)
+	cle := sha256.Sum256(matiere)
+	bloc, err := aes.NewCipher(cle[:])
+	if err != nil {
+		t.Fatal(err)
+	}
+	aead, err := cipher.NewGCM(bloc)
+	if err != nil {
+		t.Fatal(err)
+	}
+	contenu, err := base64.RawStdEncoding.DecodeString(strings.TrimPrefix(texte, prefixeCourrierChiffre))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(contenu) < aead.NonceSize() {
+		t.Fatal("le message chiffré est tronqué")
+	}
+	dechiffre, err := aead.Open(nil, contenu[:aead.NonceSize()], contenu[aead.NonceSize():], []byte(prefixeCourrierChiffre))
+	if err != nil {
+		t.Fatal(err)
+	}
+	return string(dechiffre)
+}
 
 func demander(t *testing.T, mux http.Handler, corps string) *httptest.ResponseRecorder {
 	t.Helper()
@@ -41,7 +88,8 @@ func jetonDuMessage(t *testing.T, db *database.DB) string {
 		Scan(&corps); err != nil {
 		t.Fatalf("aucun lien de réinitialisation en file: %v", err)
 	}
-	marque := "?jeton="
+	corps = decrypterCourrierTest(t, corps)
+	marque := "#jeton="
 	i := strings.Index(corps, marque)
 	if i < 0 {
 		t.Fatalf("le message ne porte pas de jeton: %s", corps)
@@ -56,7 +104,7 @@ func jetonDuMessage(t *testing.T, db *database.DB) string {
 // La réponse ne doit jamais dire si l'adresse est connue: sinon le
 // formulaire devient un annuaire de la clientèle.
 func TestTheResetRequestNeverRevealsWhoIsACustomer(t *testing.T) {
-	db, mux := bancAdmin(t)
+	db, mux := bancReset(t)
 	cliente(t, mux, "connue@rosera.test")
 
 	connue := demander(t, mux, `{"email":"connue@rosera.test"}`)
@@ -85,13 +133,48 @@ func TestTheResetRequestNeverRevealsWhoIsACustomer(t *testing.T) {
 	}
 }
 
+func TestResetRequestWithoutEncryptionKeyStaysNeutralAndLeavesNoToken(t *testing.T) {
+	db, mux := bancReset(t)
+	courrier = mailer.Nouveau(nil, mailer.Boutique{
+		Nom: "ROSERA", SiteURL: "https://rosera.test",
+	}, mailer.Journal{}, nil)
+	cliente(t, mux, "awa@rosera.test")
+
+	connue := demander(t, mux, `{"email":"awa@rosera.test"}`)
+	inconnue := demander(t, mux, `{"email":"inconnue@rosera.test"}`)
+	if connue.Code != http.StatusAccepted || connue.Body.String() != inconnue.Body.String() {
+		t.Fatalf("les réponses devraient rester neutres: connue=%d %s inconnue=%d %s",
+			connue.Code, connue.Body.String(), inconnue.Code, inconnue.Body.String())
+	}
+	var jetons, courriels int
+	if err := db.QueryRow(`SELECT count(*) FROM password_resets`).Scan(&jetons); err != nil {
+		t.Fatal(err)
+	}
+	if err := db.QueryRow(`SELECT count(*) FROM email_outbox WHERE template='mot-de-passe-oublie'`).Scan(&courriels); err != nil {
+		t.Fatal(err)
+	}
+	if jetons != 0 || courriels != 0 {
+		t.Fatalf("jetons=%d courriels=%d sans clé de chiffrement", jetons, courriels)
+	}
+}
+
 // Le jeton ne doit jamais être rangé en clair: une fuite de la base ne doit
 // pas livrer de quoi prendre la main sur des comptes.
 func TestTheResetTokenIsNeverStoredInTheClear(t *testing.T) {
-	db, mux := bancAdmin(t)
+	db, mux := bancReset(t)
 	cliente(t, mux, "awa@rosera.test")
 	demander(t, mux, `{"email":"awa@rosera.test"}`)
 	jeton := jetonDuMessage(t, db)
+
+	var html, texte string
+	if err := db.QueryRow(
+		`SELECT html,text FROM email_outbox WHERE template='mot-de-passe-oublie'`).
+		Scan(&html, &texte); err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(html, jeton) || strings.Contains(texte, jeton) {
+		t.Fatal("le jeton est lisible dans le courriel en attente")
+	}
 
 	var compte int
 	if err := db.QueryRow(`SELECT count(*) FROM password_resets WHERE token_hash=?`, jeton).Scan(&compte); err != nil {
@@ -112,7 +195,7 @@ func TestTheResetTokenIsNeverStoredInTheClear(t *testing.T) {
 // Le parcours complet: le lien change le mot de passe, ferme les sessions,
 // et l'ancien mot de passe ne vaut plus rien.
 func TestTheResetLinkChangesThePasswordAndClosesEverySession(t *testing.T) {
-	db, mux := bancAdmin(t)
+	db, mux := bancReset(t)
 	id, _ := cliente(t, mux, "awa@rosera.test")
 
 	var sessionsAvant int
@@ -159,7 +242,7 @@ func TestTheResetLinkChangesThePasswordAndClosesEverySession(t *testing.T) {
 
 // Un lien ne sert qu'une fois, et les autres liens en cours tombent avec.
 func TestAResetLinkWorksOnlyOnceAndKillsTheOthers(t *testing.T) {
-	db, mux := bancAdmin(t)
+	db, mux := bancReset(t)
 	cliente(t, mux, "awa@rosera.test")
 
 	demander(t, mux, `{"email":"awa@rosera.test"}`)
@@ -186,7 +269,7 @@ func TestAResetLinkWorksOnlyOnceAndKillsTheOthers(t *testing.T) {
 // Un lien périmé se distingue d'un lien inconnu: celui dont le lien a vieilli
 // n'a pas le même problème que celui qui en invente un.
 func TestAnExpiredLinkIsNotTheSameAsAnUnknownOne(t *testing.T) {
-	db, mux := bancAdmin(t)
+	db, mux := bancReset(t)
 	cliente(t, mux, "awa@rosera.test")
 	demander(t, mux, `{"email":"awa@rosera.test"}`)
 	jeton := jetonDuMessage(t, db)
@@ -206,7 +289,7 @@ func TestAnExpiredLinkIsNotTheSameAsAnUnknownOne(t *testing.T) {
 // On ne doit pas pouvoir inonder la boîte de quelqu'un, ni apprendre qu'on
 // y est parvenu.
 func TestResetRequestsAreBounded(t *testing.T) {
-	db, mux := bancAdmin(t)
+	db, mux := bancReset(t)
 	cliente(t, mux, "awa@rosera.test")
 	for i := 0; i < demandesResetMax+3; i++ {
 		if r := demander(t, mux, `{"email":"awa@rosera.test"}`); r.Code != http.StatusAccepted {
@@ -224,18 +307,22 @@ func TestResetRequestsAreBounded(t *testing.T) {
 
 // Un mot de passe trop court est refusé ici comme à l'inscription.
 func TestTheResetRefusesAWeakPassword(t *testing.T) {
-	db, mux := bancAdmin(t)
+	db, mux := bancReset(t)
 	cliente(t, mux, "awa@rosera.test")
 	demander(t, mux, `{"email":"awa@rosera.test"}`)
 	jeton := jetonDuMessage(t, db)
 	if r := appliquer(t, mux, `{"token":"`+jeton+`","password":"court"}`); r.Code != http.StatusBadRequest {
 		t.Errorf("mot de passe court = %d, attendu 400 (%s)", r.Code, r.Body.String())
 	}
+	tropLong := strings.Repeat("x", passwordMax+1)
+	if r := appliquer(t, mux, `{"token":"`+jeton+`","password":"`+tropLong+`"}`); r.Code != http.StatusBadRequest {
+		t.Errorf("mot de passe trop long = %d, attendu 400 (%s)", r.Code, r.Body.String())
+	}
 }
 
 // Un compte bloqué ne se réinitialise pas — et la réponse ne le dit pas.
 func TestABlockedAccountCannotBeReset(t *testing.T) {
-	db, mux := bancAdmin(t)
+	db, mux := bancReset(t)
 	id, _ := cliente(t, mux, "awa@rosera.test")
 	if r := appel(t, mux, http.MethodPost, "/v1/customers/"+id+"/statut",
 		`{"statut":"bloque","raison":"essai"}`); r.Code != http.StatusOK {

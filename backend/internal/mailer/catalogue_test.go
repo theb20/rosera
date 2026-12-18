@@ -57,7 +57,7 @@ func donneesDessai(gabarit string) any {
 		Prenom: "Awa", Titre: "Nouveau mot de passe",
 		SousTitre:   "Vous avez demandé à en choisir un nouveau.",
 		Message:     "suivez le lien ci-dessous.",
-		ActionURL:   "https://rosera.test/mot-de-passe/nouveau?jeton=abc",
+		ActionURL:   "https://rosera.test/mot-de-passe/nouveau#jeton=abc",
 		ActionLabel: "Choisir un mot de passe", Validite: "une heure",
 		SiCeNestPasVous: "Si vous n’avez pas demandé ce changement, ignorez ce message.",
 	}
@@ -113,6 +113,7 @@ func TestEveryTemplateSurvivesTheWholeChain(t *testing.T) {
 			Nom:            "Awa Koné",
 			Objet:          "Essai " + nom,
 			Transactionnel: true,
+			Confidentiel:   nom == "mot-de-passe-oublie",
 			Donnees:        donnees,
 		}); err != nil {
 			t.Errorf("mise en file de %q: %v", nom, err)

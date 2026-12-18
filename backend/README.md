@@ -223,11 +223,22 @@ envoyé.
 Les demandes de commande créent ou actualisent également le client associé
 dans la même base. La page Clients du back-office lit cette liste ainsi que les
 commandes du service de commandes. Le suivi invité vérifie le numéro et l’une
-des coordonnées de la commande, sans exposer l’adresse de livraison. Les
-comptes clients authentifiés ne sont pas encore disponibles; l’inscription,
-la connexion et les données de compte multi-appareil restent bloquées tant
-qu’un système de session client et une vérification d’adresse e-mail ne sont
-pas configurés.
+des coordonnées de la commande, sans exposer l’adresse de livraison.
+
+- `POST /v1/customers/accounts` et `POST /v1/customers/sessions` — inscription
+  et connexion par mot de passe.
+- `POST /v1/customers/mot-de-passe` et
+  `POST /v1/customers/mot-de-passe/nouveau` — demande et application d'un lien
+  de réinitialisation. La réponse de demande ne révèle jamais si le compte
+  existe; le jeton est à usage unique, expire après une heure et ferme toutes
+  les sessions après changement du mot de passe. Son empreinte seule est
+  conservée dans `password_resets`; le contenu du courriel en attente est
+  chiffré avec `MAIL_SECRET`.
+
+Pour livrer les e-mails en production, configurez `RESEND_API_KEY`, un
+`MAIL_SECRET` aléatoire d'au moins 32 octets et `SHOP_URL` avec l'origine
+publique réellement utilisée par le site. Sans clé Resend, aucun e-mail n'est
+envoyé et la file le marque comme abandonné plutôt que comme livré.
 
 ## Opérations administratives
 
@@ -276,8 +287,9 @@ comptabilité certifiée.
 - Les commandes sont persistées dans SQLite, mais l’accès du client repose sur
   un jeton conservé dans son navigateur; il n’existe pas encore de compte
   client avec historique multi-appareil.
-- Aucun prestataire de paiement, e-mail ou SMS n'est configuré.
-- Il n'y a pas de gestion complète des rôles ni de réinitialisation de mot de
-  passe. La limitation de connexion est en mémoire dans le processus auth.
+- Aucun prestataire de paiement ou SMS n'est configuré. Le courrier
+  transactionnel requiert Resend et ses variables d'environnement.
+- Il n'y a pas de gestion complète des rôles. La limitation de connexion est
+  en mémoire dans le processus auth.
 - Configurez une origine CORS limitée, des identifiants d'administration forts,
   des sauvegardes et une base adaptée à la charge avant le déploiement.

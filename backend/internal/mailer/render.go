@@ -191,9 +191,9 @@ func (e *Envoyeur) Rendre(message Message) (Rendu, error) {
 func BoutiqueDepuisEnv() Boutique {
 	return Boutique{
 		Nom:            valeur("SHOP_NAME", "ROSERA"),
-		SiteURL:        valeur("SHOP_URL", "http://localhost:5173"),
-		APIURL:         valeur("MAIL_API_URL", valeur("SHOP_URL", "http://localhost:5173")),
-		AssetsURL:      valeur("MAIL_ASSETS_URL", valeur("SHOP_URL", "http://localhost:5173")),
+		SiteURL:        valeur("SHOP_URL", "https://rosera-by-skignas.web.app"),
+		APIURL:         valeur("MAIL_API_URL", valeur("SHOP_URL", "https://rosera-by-skignas.web.app")),
+		AssetsURL:      valeur("MAIL_ASSETS_URL", valeur("SHOP_URL", "https://rosera-by-skignas.web.app")),
 		Logo:           valeur("MAIL_LOGO", "/imgs/mail/logo.png"),
 		Expediteur:     valeur("MAIL_FROM", "ROSERA <onboarding@resend.dev>"),
 		ContactEmail:   os.Getenv("SHOP_CONTACT_EMAIL"),

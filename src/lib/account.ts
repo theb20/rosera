@@ -31,6 +31,7 @@ export interface SignupInput {
 
 /** Longueur minimale du mot de passe, la même que celle appliquée par le serveur. */
 export const PASSWORD_MIN = 10
+export const PASSWORD_MAX = 200
 
 export function readToken(): string | null {
   try {
@@ -159,7 +160,7 @@ export async function requestPasswordReset(email: string): Promise<string> {
   })
   return (
     body.message ??
-    'Si un compte existe pour cette adresse, un lien de réinitialisation vient de lui être envoyé.'
+    'Si un compte existe pour cette adresse, un lien de réinitialisation lui sera envoyé.'
   )
 }
 
@@ -200,6 +201,8 @@ export function messageReset(cause: unknown): string {
     'a reset token is required':
       'Ce lien est incomplet. Ouvrez-le directement depuis l’e-mail reçu, ou demandez-en un nouveau.',
     'the password is too short': `Le mot de passe doit faire au moins ${PASSWORD_MIN} caractères.`,
+    'the password must be between 10 and 200 characters':
+      `Le mot de passe doit faire entre ${PASSWORD_MIN} et ${PASSWORD_MAX} caractères.`,
     'this reset link is not valid':
       'Ce lien n’est pas valide. Il a pu être tronqué par votre messagerie : demandez-en un nouveau.',
     'this reset link has already been used':

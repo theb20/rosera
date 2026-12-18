@@ -155,8 +155,11 @@ type Journal struct{}
 func (Journal) Nom() string { return "journal" }
 
 func (Journal) Envoyer(_ context.Context, envoi Envoi) (string, error) {
-	log.Printf("e-mail non envoyé (aucune clé Resend) → %s | %s", envoi.A, envoi.Objet)
-	return "journal-" + time.Now().UTC().Format("20060102150405"), nil
+	log.Printf("e-mail non envoyé (aucune clé Resend) | %s", envoi.Objet)
+	return "", &ErreurFournisseur{
+		Message:   "aucun fournisseur d’e-mail configuré",
+		Definitif: true,
+	}
 }
 
 // TransporteurDepuisEnv choisit Resend si une clé est là, le journal sinon.

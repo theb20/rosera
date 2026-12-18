@@ -55,7 +55,7 @@ func banc(t *testing.T) (*Envoyeur, *espion, *sql.DB) {
 		SiteURL:    "https://rosera.test",
 		Expediteur: "ROSERA <bonjour@rosera.test>",
 	}
-	return Nouveau(db.DB, boutique, transporteur, []byte("secret-de-test")), transporteur, db.DB
+	return Nouveau(db.DB, boutique, transporteur, []byte("secret-de-test-pour-mailer-32bytes")), transporteur, db.DB
 }
 
 func bienvenue(a string) Message {
@@ -104,6 +104,88 @@ func TestQueuedMessageIsRenderedThenSent(t *testing.T) {
 	}
 	if strings.Contains(envoi.HTML, "{{") {
 		t.Fatalf("une expression de gabarit a survécu au rendu")
+	}
+}
+
+func TestConfidentialResetEmailIsEncryptedAtRestAndDecryptedForDelivery(t *testing.T) {
+	envoyeur, transporteur, db := banc(t)
+	ctx := context.Background()
+	message := Message{
+		Cle:            "mot-de-passe-oublie:reset-id",
+		Gabarit:        "mot-de-passe-oublie",
+		A:              "awa@exemple.test",
+		Objet:          "Réinitialiser votre mot de passe",
+		Transactionnel: true,
+		Confidentiel:   true,
+		Donnees: DonneesSecurite{
+			Prenom:      "Awa",
+			Titre:       "Nouveau mot de passe",
+			ActionURL:   "https://rosera.test/mot-de-passe/nouveau#jeton=secret-token",
+			ActionLabel: "Choisir un mot de passe",
+		},
+	}
+	renduAttendu, err := envoyeur.Rendre(message)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := envoyeur.Enqueue(ctx, envoyeur.db, message); err != nil {
+		t.Fatal(err)
+	}
+
+	var stockeHTML, stockeTexte string
+	if err := db.QueryRow(`SELECT html,text FROM email_outbox WHERE template='mot-de-passe-oublie'`).
+		Scan(&stockeHTML, &stockeTexte); err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(stockeHTML, "secret-token") || strings.Contains(stockeTexte, "secret-token") {
+		t.Fatal("le jeton de réinitialisation est lisible dans la file d'attente")
+	}
+
+	partis, err := envoyeur.Tour(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if partis != 1 || transporteur.compte() != 1 {
+		t.Fatalf("partis=%d envois=%d", partis, transporteur.compte())
+	}
+	if transporteur.envois[0].HTML != renduAttendu.HTML || transporteur.envois[0].Texte != renduAttendu.Texte {
+		t.Fatal("le contenu confidentiel n'a pas été déchiffré avant l'envoi")
+	}
+}
+
+func TestConfidentialEmailRequiresAProductionEncryptionKey(t *testing.T) {
+	envoyeur, _, db := banc(t)
+	envoyeur.secret = nil
+	message := bienvenue("awa@exemple.test")
+	message.Confidentiel = true
+	if _, err := envoyeur.Enqueue(context.Background(), envoyeur.db, message); err == nil {
+		t.Fatal("un e-mail confidentiel a été mis en file sans clé")
+	}
+	var count int
+	if err := db.QueryRow(`SELECT count(*) FROM email_outbox`).Scan(&count); err != nil {
+		t.Fatal(err)
+	}
+	if count != 0 {
+		t.Fatalf("%d e-mails confidentiels ont été conservés sans chiffrement", count)
+	}
+}
+
+func TestJournalTransportDoesNotReportMissingProviderAsSent(t *testing.T) {
+	_, err := (Journal{}).Envoyer(context.Background(), Envoi{
+		A: "awa@exemple.test", Objet: "Réinitialiser votre mot de passe",
+	})
+	var refusal *ErreurFournisseur
+	if !errors.As(err, &refusal) || !refusal.Definitif {
+		t.Fatalf("erreur fournisseur = %v, une absence de fournisseur doit être explicite et définitive", err)
+	}
+}
+
+func TestDefaultShopURLIsPublic(t *testing.T) {
+	t.Setenv("SHOP_URL", "")
+	t.Setenv("MAIL_API_URL", "")
+	t.Setenv("MAIL_ASSETS_URL", "")
+	if got := BoutiqueDepuisEnv().SiteURL; got != "https://rosera-by-skignas.web.app" {
+		t.Fatalf("URL de boutique par défaut = %q", got)
 	}
 }
 

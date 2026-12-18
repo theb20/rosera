@@ -99,6 +99,7 @@ func (e *Envoyeur) estSupprime(ctx context.Context, adresse string) (bool, error
 
 type enFile struct {
 	id             string
+	gabarit        string
 	destinataire   string
 	nom            string
 	objet          string
@@ -127,7 +128,7 @@ func (e *Envoyeur) Tour(ctx context.Context) (int, error) {
 			ORDER BY next_attempt_at
 			LIMIT ?
 		)
-		RETURNING id, recipient, recipient_name, subject, html, text, attempts, transactional`,
+		RETURNING id, template, recipient, recipient_name, subject, html, text, attempts, transactional`,
 		maintenant.Add(delai(1)).Format(time.RFC3339), StatutEnAttente,
 		maintenant.Format(time.RFC3339), e.lot)
 	if err != nil {
@@ -137,7 +138,7 @@ func (e *Envoyeur) Tour(ctx context.Context) (int, error) {
 	var lot []enFile
 	for rows.Next() {
 		var m enFile
-		if err := rows.Scan(&m.id, &m.destinataire, &m.nom, &m.objet, &m.html, &m.texte,
+		if err := rows.Scan(&m.id, &m.gabarit, &m.destinataire, &m.nom, &m.objet, &m.html, &m.texte,
 			&m.tentatives, &m.transactionnel); err != nil {
 			rows.Close()
 			return 0, err
@@ -160,6 +161,23 @@ func (e *Envoyeur) Tour(ctx context.Context) (int, error) {
 }
 
 func (e *Envoyeur) traiter(ctx context.Context, message enFile) bool {
+	if message.gabarit == "mot-de-passe-oublie" {
+		html, err := e.dechiffrer(message.html)
+		if err != nil {
+			e.conclure(ctx, message.id, StatutAbandonne, "", err.Error())
+			log.Printf("mailer: e-mail de réinitialisation %s illisible: %v", message.id, err)
+			return false
+		}
+		texte, err := e.dechiffrer(message.texte)
+		if err != nil {
+			e.conclure(ctx, message.id, StatutAbandonne, "", err.Error())
+			log.Printf("mailer: e-mail de réinitialisation %s illisible: %v", message.id, err)
+			return false
+		}
+		message.html = html
+		message.texte = texte
+	}
+
 	supprime, err := e.estSupprime(ctx, message.destinataire)
 	if err != nil {
 		log.Printf("mailer: liste de suppression illisible: %v", err)

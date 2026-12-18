@@ -68,7 +68,7 @@ func mettreEnFileBienvenue(ctx context.Context, tx *sql.Tx, clientID, email, pre
 // La clé porte l'identifiant de la demande, pas celui du compte: deux
 // demandes successives sont deux messages, chacun avec son lien, sinon la
 // seconde ne partirait jamais.
-func mettreEnFileMotDePasseOublie(ctx context.Context, tx *sql.Tx, resetID, email, prenom, jeton string) {
+func mettreEnFileMotDePasseOublie(ctx context.Context, tx *sql.Tx, resetID, email, prenom, jeton string) error {
 	site := strings.TrimRight(courrier.Boutique().SiteURL, "/")
 	_, err := courrier.Enqueue(ctx, tx, mailer.Message{
 		Cle:            "mot-de-passe-oublie:" + resetID,
@@ -77,6 +77,7 @@ func mettreEnFileMotDePasseOublie(ctx context.Context, tx *sql.Tx, resetID, emai
 		Nom:            prenom,
 		Objet:          "Réinitialiser votre mot de passe " + courrier.Boutique().Nom,
 		Transactionnel: true,
+		Confidentiel:   true,
 		Donnees: mailer.DonneesSecurite{
 			Prenom:    prenom,
 			Titre:     "Nouveau mot de passe",
@@ -84,7 +85,7 @@ func mettreEnFileMotDePasseOublie(ctx context.Context, tx *sql.Tx, resetID, emai
 			Preheader: "Votre lien de réinitialisation, valable une heure.",
 			Message: "suivez le lien ci-dessous pour choisir un nouveau mot de passe. " +
 				"Tant que vous ne l’aurez pas fait, l’ancien reste valable.",
-			ActionURL:   site + "/mot-de-passe/nouveau?jeton=" + jeton,
+			ActionURL:   site + "/mot-de-passe/nouveau#jeton=" + jeton,
 			ActionLabel: "Choisir un mot de passe",
 			Validite:    "une heure",
 			SiCeNestPasVous: "Si vous n’avez pas demandé ce changement, ignorez ce message : " +
@@ -92,9 +93,10 @@ func mettreEnFileMotDePasseOublie(ctx context.Context, tx *sql.Tx, resetID, emai
 				"Si cela se répète, écrivez-nous.",
 		},
 	})
-	if err != nil && !errors.Is(err, mailer.ErrDejaEnFile) {
-		log.Printf("lien de réinitialisation non mis en file: %v", err)
+	if errors.Is(err, mailer.ErrDejaEnFile) {
+		return nil
 	}
+	return err
 }
 
 // mettreEnFileMotDePasseModifie confirme le changement.

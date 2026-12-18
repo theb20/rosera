@@ -14,11 +14,16 @@ package mailer
 
 import (
 	"context"
+	"crypto/aes"
+	"crypto/cipher"
 	"crypto/rand"
+	"crypto/sha256"
 	"database/sql"
+	"encoding/base64"
 	"encoding/hex"
 	"errors"
 	"fmt"
+	"io"
 	"strings"
 	"time"
 )
@@ -48,6 +53,9 @@ type Message struct {
 	// il accompagne un acte de la cliente (inscription, commande). Un message
 	// de marketing, non : il respecte le désabonnement.
 	Transactionnel bool
+	// Confidentiel chiffre le HTML et le texte dans la file d'attente. Le
+	// transporteur les déchiffre juste avant l'envoi.
+	Confidentiel bool
 	// Envoi différé. Zéro signifie « dès que possible ».
 	PasAvant time.Time
 }
@@ -64,6 +72,8 @@ const (
 	StatutEnAttente = "en-attente"
 	StatutEnvoye    = "envoye"
 	StatutAbandonne = "abandonne"
+
+	contenuChiffrePrefixe = "rosera-encrypted:v1:"
 )
 
 // MaxTentatives borne les reprises.
@@ -104,6 +114,16 @@ func (e *Envoyeur) Enqueue(ctx context.Context, db Execer, message Message) (str
 	if err != nil {
 		return "", err
 	}
+	if message.Confidentiel {
+		rendu.HTML, err = e.chiffrer(rendu.HTML)
+		if err != nil {
+			return "", fmt.Errorf("chiffrer le HTML confidentiel: %w", err)
+		}
+		rendu.Texte, err = e.chiffrer(rendu.Texte)
+		if err != nil {
+			return "", fmt.Errorf("chiffrer le texte confidentiel: %w", err)
+		}
+	}
 
 	id, err := identifiant()
 	if err != nil {
@@ -126,6 +146,55 @@ func (e *Envoyeur) Enqueue(ctx context.Context, db Execer, message Message) (str
 		return "", ErrDejaEnFile
 	}
 	return id, nil
+}
+
+func (e *Envoyeur) chiffrer(texte string) (string, error) {
+	aead, err := e.chiffrement()
+	if err != nil {
+		return "", err
+	}
+	nonce := make([]byte, aead.NonceSize())
+	if _, err := io.ReadFull(rand.Reader, nonce); err != nil {
+		return "", err
+	}
+	contenu := aead.Seal(nonce, nonce, []byte(texte), []byte(contenuChiffrePrefixe))
+	return contenuChiffrePrefixe + base64.RawStdEncoding.EncodeToString(contenu), nil
+}
+
+func (e *Envoyeur) dechiffrer(texte string) (string, error) {
+	if !strings.HasPrefix(texte, contenuChiffrePrefixe) {
+		return "", errors.New("contenu confidentiel non chiffré")
+	}
+	aead, err := e.chiffrement()
+	if err != nil {
+		return "", err
+	}
+	contenu, err := base64.RawStdEncoding.DecodeString(strings.TrimPrefix(texte, contenuChiffrePrefixe))
+	if err != nil {
+		return "", errors.New("contenu confidentiel invalide")
+	}
+	if len(contenu) < aead.NonceSize() {
+		return "", errors.New("contenu confidentiel invalide")
+	}
+	nonce, chiffre := contenu[:aead.NonceSize()], contenu[aead.NonceSize():]
+	dechiffre, err := aead.Open(nil, nonce, chiffre, []byte(contenuChiffrePrefixe))
+	if err != nil {
+		return "", errors.New("impossible de déchiffrer le contenu confidentiel")
+	}
+	return string(dechiffre), nil
+}
+
+func (e *Envoyeur) chiffrement() (cipher.AEAD, error) {
+	if len(e.secret) < 32 {
+		return nil, errors.New("MAIL_SECRET doit contenir au moins 32 octets pour chiffrer les e-mails confidentiels")
+	}
+	matiere := append([]byte("rosera-email-encryption-v1:"), e.secret...)
+	cle := sha256.Sum256(matiere)
+	bloc, err := aes.NewCipher(cle[:])
+	if err != nil {
+		return nil, err
+	}
+	return cipher.NewGCM(bloc)
 }
 
 func identifiant() (string, error) {
