@@ -28,7 +28,7 @@ import Accordion from '../components/Accordion'
 import ProductStory from '../components/ProductStory'
 import ProductReviews from '../components/ProductReviews'
 import Seo from '../components/Seo'
-import { breadcrumbLd, productLd, SITE } from '../lib/seo'
+import { breadcrumbLd, productLd, shareableUrl, SITE } from '../lib/seo'
 import { ROUTES, productPath } from '../routes'
 import { pushRecent, readRecents } from '../lib/recentlyViewed'
 import { toggleFavorite, useFavorites } from '../lib/favorites'
@@ -247,12 +247,13 @@ export default function ProductPage() {
   }
 
   const share = async () => {
-    const url = window.location.href
+    const url = shareableUrl(path)
+    const text = `${product.name} — ${product.brand}`
     // `navigator.share` ouvre le partage natif du téléphone ; sur ordinateur
     // il n’existe presque jamais, d’où la copie du lien en repli.
     if (navigator.share) {
       try {
-        await navigator.share({ title: product.name, url })
+        await navigator.share({ title: text, text, url })
         return
       } catch {
         /* partage annulé par la visiteuse : rien à signaler */

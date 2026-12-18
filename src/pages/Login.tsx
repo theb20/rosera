@@ -121,11 +121,19 @@ export default function Login() {
   }, [location.state])
 
   // La page protégée d'où venait la cliente reste prioritaire; sinon, on
-  // l'envoie directement au rayon maquillage après identification.
+  // l'envoie au rayon demandé (y compris avec ses paramètres), puis au
+  // catalogue.
+  const state = location.state as { from?: unknown } | null
+  const fromState =
+    typeof state?.from === 'string' && state.from.startsWith('/') && !state.from.startsWith('//')
+      ? state.from
+      : null
+  const returnToParam = params.get('returnTo')
+  const catParam = params.get('cat')
   const destination =
-    typeof (location.state as { from?: unknown } | null)?.from === 'string'
-      ? (location.state as { from: string }).from
-      : `${ROUTES.home}?cat=maquillage`
+    fromState ||
+    (returnToParam && returnToParam.startsWith('/') && !returnToParam.startsWith('//') ? returnToParam : null) ||
+    (catParam ? `${ROUTES.home}?cat=${encodeURIComponent(catParam)}` : ROUTES.home)
 
   const avecGoogle = async () => {
     setErreur('')
@@ -360,7 +368,8 @@ export default function Login() {
               {signup ? 'Vous avez déjà un compte ? ' : 'Pas encore de compte ? '}
               <Link
                 className="border-b border-[#6b6b73] pb-0.5 text-[#2a2a2e] transition-colors hover:border-[#2a2a2e] hover:text-[#2a2a2e]"
-                to={signup ? '/login' : '/login?mode=inscription'}
+                to={signup ? ROUTES.login : `${ROUTES.login}?mode=inscription`}
+                state={location.state}
               >
                 {signup ? 'Connectez-vous' : 'Créez-en un'}
               </Link>

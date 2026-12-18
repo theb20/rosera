@@ -113,6 +113,8 @@ function DrawerMobile({
   actif: (href: string) => boolean
 }) {
   const { etat } = useAccount()
+  const location = useLocation()
+  const returnTo = location.pathname + location.search
   const rootRef = useRef<HTMLDivElement>(null)
   const [visible, setVisible] = useState(open)
 
@@ -306,6 +308,11 @@ function DrawerMobile({
                 <Link
                   className="relative flex min-h-10 items-center pr-10 text-[17px] font-medium text-[#111113]"
                   to={to}
+                  state={
+                    etat === 'deconnectee' && (to === ROUTES.login || to === signupPath)
+                      ? { from: returnTo }
+                      : undefined
+                  }
                   onClick={onClose}
                   tabIndex={open ? undefined : -1}
                 >
@@ -358,6 +365,8 @@ function FavoritesLink() {
  */
 function AccountMenu() {
   const { account, etat, signout } = useAccount()
+  const location = useLocation()
+  const returnTo = location.pathname + location.search
   const connectee = etat === 'connectee'
   const principal = 'mt-6 block rounded-full bg-[#111113] py-3.5 text-center text-xs font-semibold uppercase tracking-[.12em] text-white transition-colors hover:bg-[#2a2a2e]'
   const secondaire = 'mt-2.5 block rounded-full border border-[#d9d9de] py-3.5 text-center text-xs font-semibold uppercase tracking-[.12em] text-[#111113] transition-colors hover:border-[#111113]'
@@ -366,6 +375,7 @@ function AccountMenu() {
     <div className="group relative hidden shrink-0 md:block">
       <Link
         to={connectee ? ROUTES.account : ROUTES.login}
+        state={connectee ? undefined : { from: returnTo }}
         className={ICONE}
         aria-label={connectee ? 'Mon compte' : 'Se connecter'}
       >
@@ -402,8 +412,8 @@ function AccountMenu() {
             </>
           ) : (
             <>
-              <Link to={ROUTES.login} className={principal}>Connexion</Link>
-              <Link to={signupPath} className={secondaire}>Créez votre compte</Link>
+              <Link to={ROUTES.login} state={{ from: returnTo }} className={principal}>Connexion</Link>
+              <Link to={signupPath} state={{ from: returnTo }} className={secondaire}>Créez votre compte</Link>
               <Link
                 to={ROUTES.trackOrder}
                 className="mx-auto mt-4 block w-fit text-xs text-[#6b6b73] underline underline-offset-4 transition-colors hover:text-[#111113]"

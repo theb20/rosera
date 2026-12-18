@@ -9,7 +9,7 @@
  * L’URL vient de VITE_SITE_URL, la même variable que le reste du référencement.
  */
 import { build } from 'esbuild'
-import { writeFile, readFile } from 'node:fs/promises'
+import { mkdir, writeFile, readFile } from 'node:fs/promises'
 import { fileURLToPath } from 'node:url'
 import { dirname, resolve } from 'node:path'
 import { loadEnv } from 'vite'
@@ -27,9 +27,22 @@ const bundle = await build({
   platform: 'neutral',
 })
 const code = bundle.outputFiles[0].text
-const { PRODUCTS, CATEGORIES } = await import(
+const { LEGACY_DEMO_PRODUCTS, CATEGORIES } = await import(
   `data:text/javascript;base64,${Buffer.from(code).toString('base64')}`
 )
+
+const apiUrl = (process.env.VITE_API_URL ?? env.VITE_API_URL ?? 'https://renewed-imagination-production.up.railway.app').replace(/\/+$/, '')
+let products = []
+try {
+  const response = await fetch(`${apiUrl}/v1/catalog/products`)
+  if (!response.ok) throw new Error(`API catalogue: HTTP ${response.status}`)
+  const body = await response.json()
+  if (!Array.isArray(body.items)) throw new Error('Réponse catalogue invalide')
+  products = body.items
+} catch (error) {
+  console.warn(`Catalogue API indisponible pendant le build, données locales utilisées: ${error.message}`)
+  products = LEGACY_DEMO_PRODUCTS
+}
 
 const today = new Date().toISOString().slice(0, 10)
 
@@ -42,7 +55,7 @@ const pages = [
     priority: '0.8',
     changefreq: 'weekly',
   })),
-  ...PRODUCTS.map((p) => ({
+  ...products.map((p) => ({
     path: `/produit/${encodeURIComponent(p.id)}`,
     priority: '0.7',
     changefreq: 'weekly',
@@ -78,4 +91,76 @@ const robotsPath = resolve(root, 'dist/robots.txt')
 const robots = await readFile(robotsPath, 'utf8')
 await writeFile(robotsPath, robots.replace(/https:\/\/rosera\.ci/g, site), 'utf8')
 
-console.log(`sitemap.xml : ${pages.length} URL · ${site}`)
+const escapeHtml = (value) =>
+  String(value ?? '')
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;')
+
+let generatedProducts = 0
+for (const product of products) {
+  if (!product?.id) continue
+
+  const path = `/produit/${encodeURIComponent(product.id)}`
+  const url = site + path
+  const title = `${product.seoTitle?.trim() || `${product.name} — ${product.brand}`} | ROSERA`
+  const description =
+    product.seoDescription?.trim() ||
+    (product.description?.length > 160
+      ? `${product.description.slice(0, 157).trimEnd()}…`
+      : product.description || `${product.name} disponible sur ROSERA.`)
+  const rawImage = product.images?.[0] || '/imgs/og-image.jpg'
+  const image = /^https?:\/\//.test(rawImage) ? rawImage : site + (rawImage.startsWith('/') ? rawImage : `/${rawImage}`)
+  const productLd = {
+    '@context': 'https://schema.org',
+    '@type': 'Product',
+    name: product.name,
+    description: product.description,
+    sku: product.id,
+    image: [image],
+    brand: { '@type': 'Brand', name: product.brand },
+    category: product.category,
+    offers: {
+      '@type': 'Offer',
+      url,
+      priceCurrency: 'XOF',
+      availability: 'https://schema.org/InStock',
+      itemCondition: 'https://schema.org/NewCondition',
+    },
+  }
+
+  const metadata = `
+    <meta name="description" content="${escapeHtml(description)}" />
+    <link rel="canonical" href="${escapeHtml(url)}" />
+    <meta name="robots" content="index, follow, max-image-preview:large" />
+    <meta property="og:type" content="product" />
+    <meta property="og:site_name" content="ROSERA" />
+    <meta property="og:locale" content="fr_FR" />
+    <meta property="og:title" content="${escapeHtml(title)}" />
+    <meta property="og:description" content="${escapeHtml(description)}" />
+    <meta property="og:url" content="${escapeHtml(url)}" />
+    <meta property="og:image" content="${escapeHtml(image)}" />
+    <meta property="og:image:secure_url" content="${escapeHtml(image)}" />
+    <meta property="og:image:alt" content="${escapeHtml(title)}" />
+    <meta name="twitter:card" content="summary_large_image" />
+    <meta name="twitter:title" content="${escapeHtml(title)}" />
+    <meta name="twitter:description" content="${escapeHtml(description)}" />
+    <meta name="twitter:image" content="${escapeHtml(image)}" />
+    <meta name="twitter:image:alt" content="${escapeHtml(title)}" />
+    <title>${escapeHtml(title)}</title>
+    <script type="application/ld+json">${JSON.stringify(productLd).replace(/</g, '\\u003c')}</script>`
+
+  const baseIndex = index.replace(/<[^>]+\bdata-seo-fallback\b[^>]*>\s*/g, '')
+  const productIndex = baseIndex
+    .replace(/https:\/\/rosera\.ci/g, site)
+    .replace('</head>', `${metadata}\n  </head>`)
+
+  const directory = resolve(root, 'dist', 'produit', product.id)
+  await mkdir(directory, { recursive: true })
+  await writeFile(resolve(directory, 'index.html'), productIndex, 'utf8')
+  generatedProducts++
+}
+
+console.log(`sitemap.xml : ${pages.length} URL · ${generatedProducts} aperçus produit · ${site}`)
