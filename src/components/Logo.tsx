@@ -2,10 +2,10 @@ import { Link } from 'react-router-dom'
 import { SHOP } from '../config'
 import { LOGO_WORDMARK_SRC } from '../data/logoAssets'
 
-/** Fichiers sources : public/imgs/logos/ */
+/** Le symbole de marque livré avec le package favicon. */
 export const LOGO_SRC = {
-  dark: '/imgs/logos/logo-black-rosera.svg',
-  light: '/imgs/logos/logo-white-rosera.svg',
+  dark: '/android-chrome-192x192.png',
+  light: '/android-chrome-192x192.png',
 } as const
 
 type LogoVariant = 'mark' | 'wordmark' | 'full'
@@ -14,7 +14,7 @@ export type LogoTone = keyof typeof LOGO_SRC | 'rose'
 export type LogoProps = {
   /** mark = le symbole seul (défaut), wordmark = le nom seul, full = symbole + nom. */
   variant?: LogoVariant
-  /** dark = noir, light = blanc, rose = bordeaux ROSERA (#66002C). */
+  /** Couleur du mot-symbole : dark = noir, light = blanc, rose = bordeaux ROSERA. */
   tone?: LogoTone
   /** Hauteur du symbole en px. Le mot-symbole suit proportionnellement. */
   size?: number
@@ -45,7 +45,7 @@ function LogoAsset({
   priority: boolean
   wordmark?: boolean
 }) {
-  if (tone === 'rose') {
+  if (tone === 'rose' && wordmark) {
     const ratio = wordmark ? (width / height) * 0.58 : 1
     return (
       <span
@@ -74,7 +74,7 @@ function LogoAsset({
       aria-hidden="true"
       width={width}
       height={height}
-      className={`${className} ${tone === 'light' ? 'brightness-0 invert' : 'brightness-0'}`}
+      className={`${className} ${wordmark ? (tone === 'light' ? 'brightness-0 invert' : tone === 'dark' ? 'brightness-0' : '') : ''}`}
       loading={priority ? 'eager' : 'lazy'}
       decoding={priority ? 'sync' : 'async'}
       fetchPriority={priority ? 'high' : 'auto'}

@@ -17,9 +17,8 @@ import {
  * Récapitulatif des deux dernières étapes.
  *
  * Il ne se modifie plus : à ce stade, changer une quantité se fait en
- * revenant au panier. La liste des articles est donc repliée par défaut —
- * elle a déjà été lue — mais reste consultable, parce qu’une commande qu’on
- * ne peut pas relire avant de payer est une commande qu’on n’ose pas payer.
+ * revenant au panier. La liste des articles est dépliée par défaut pour
+ * garder les visuels des produits visibles, et peut être repliée si besoin.
  *
  * Les montants viennent du même `computeTotals` que le panier : le total
  * affiché ici ne peut pas différer de celui annoncé à l’étape précédente.
@@ -28,7 +27,7 @@ export default function OrderRecap({
   fee = 0,
   feeLabel,
   action,
-  openByDefault = false,
+  openByDefault = true,
 }: {
   fee?: number
   feeLabel?: string

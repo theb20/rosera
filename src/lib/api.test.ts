@@ -1,8 +1,20 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { apiRequest } from './api'
+import { apiRequest, resolveMediaUrl } from './api'
 import { getActiveRequests } from './loading'
 
 afterEach(() => vi.unstubAllGlobals())
+
+describe('resolveMediaUrl', () => {
+  it('pointe les médias téléversés vers le serveur API', () => {
+    expect(resolveMediaUrl('/v1/catalog/media/2026-12/photo.webp', 'https://api.example/'))
+      .toBe('https://api.example/v1/catalog/media/2026-12/photo.webp')
+  })
+
+  it('normalise les entités HTML sans modifier les URL publiques', () => {
+    expect(resolveMediaUrl('https://cdn.example/photo.jpg?a=1&amp;b=2'))
+      .toBe('https://cdn.example/photo.jpg?a=1&b=2')
+  })
+})
 
 describe('apiRequest', () => {
   it('signale une page HTML renvoyée à la place du JSON API', async () => {

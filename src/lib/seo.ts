@@ -56,7 +56,7 @@ export function organizationLd() {
     '@type': 'Organization',
     name: SHOP.name,
     url: SITE.url,
-    logo: absoluteUrl('/imgs/logos/logo-black-rosera.svg'),
+    logo: absoluteUrl('/android-chrome-512x512.png'),
     slogan: SHOP.slogan,
   }
 }

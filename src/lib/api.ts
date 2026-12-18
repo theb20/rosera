@@ -27,6 +27,12 @@ const API_BASE_URL = (
   import.meta.env.VITE_API_URL ?? (import.meta.env.PROD ? API_PRODUCTION : '')
 ).replace(/\/$/, '')
 
+export function resolveMediaUrl(source: string, apiBaseUrl = API_BASE_URL): string {
+  const normalized = source.replace(/&amp;/g, '&')
+  if (!normalized.startsWith('/v1/catalog/media/')) return normalized
+  return `${apiBaseUrl.replace(/\/$/, '')}${normalized}`
+}
+
 export async function apiRequest<T>(path: string, init: RequestInit = {}): Promise<T> {
   const finishLoading = beginLoadingRequest()
   try {
@@ -68,7 +74,11 @@ export async function fetchProducts(): Promise<Product[]> {
   if (!Array.isArray(body.items)) {
     throw new Error('Réponse catalogue invalide')
   }
-  return body.items
+  return body.items.map((product) => ({
+    ...product,
+    images: product.images?.map(resolveMediaUrl),
+    story: product.story?.map((block) => ({ ...block, image: resolveMediaUrl(block.image) })),
+  }))
 }
 
 export async function fetchHomepageSlides(): Promise<BackgroundMedia[]> {
