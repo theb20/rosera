@@ -120,12 +120,12 @@ export default function Login() {
     }
   }, [location.state])
 
-  // La page d'où venait la cliente, posée par RequireAccount. On la renvoie
-  // là-bas une fois identifiée, et non sur l'accueil.
+  // La page protégée d'où venait la cliente reste prioritaire; sinon, on
+  // l'envoie directement au rayon maquillage après identification.
   const destination =
     typeof (location.state as { from?: unknown } | null)?.from === 'string'
       ? (location.state as { from: string }).from
-      : ROUTES.account
+      : `${ROUTES.home}?cat=maquillage`
 
   const avecGoogle = async () => {
     setErreur('')
@@ -173,11 +173,10 @@ export default function Login() {
     return <Navigate to={destination} replace />
   }
 
-  // Sur grand écran, la carte reste centrée dans AuthLayout. Sur mobile, sa
-  // hauteur suit le formulaire pour que le conteneur puisse défiler sans couper
-  // les derniers champs.
+  // Sur mobile, la carte suit la hauteur du formulaire pour que le conteneur
+  // puisse défiler sans couper les derniers champs.
   return (
-    <div className="grid min-h-full items-start justify-items-center px-4 max-lg:place-items-stretch">
+    <div className="grid min-h-full items-start justify-items-center ">
       {/* Page de compte : utile aux visiteurs, sans intérêt en recherche. */}
       <Seo
         title={signup ? 'Créer un compte' : 'Connexion'}
@@ -189,7 +188,7 @@ export default function Login() {
         path={ROUTES.login}
         noindex
       />
-      <div className="grid min-h-full w-full max-w-[var(--auth-card)] overflow-visible bg-white shadow-[0_30px_80px_rgba(0,0,0,.09)] lg:grid-cols-[var(--auth-aside)_1fr]">
+      <div className="grid h-full w-full overflow-hidden bg-white shadow-[0_30px_80px_rgba(0,0,0,.09)] max-lg:h-auto max-lg:min-h-full max-lg:overflow-visible lg:grid-cols-[var(--auth-aside)_1fr]">
         {/* Volet visuel. Masqué sur mobile et tablette pour laisser au
             formulaire toute la largeur disponible. */}
         <aside className="relative hidden h-full min-w-0 flex-col justify-between overflow-hidden bg-[#f7f5f3] p-[var(--auth-side)] lg:flex">
