@@ -143,3 +143,71 @@ export function messageLisible(cause: unknown): string {
   }
   return brut
 }
+
+/**
+ * Demande un lien de réinitialisation.
+ *
+ * La réponse est volontairement la même que l'adresse soit connue ou non
+ * (202 et une phrase neutre) : dire « ce compte n'existe pas » offrirait à
+ * n'importe qui la liste des clientes inscrites. L'appelant n'a donc rien à
+ * distinguer, et affiche la confirmation dans tous les cas.
+ */
+export async function requestPasswordReset(email: string): Promise<string> {
+  const body = await apiRequest<{ message?: string }>('/v1/customers/mot-de-passe', {
+    method: 'POST',
+    body: JSON.stringify({ email: email.trim() }),
+  })
+  return (
+    body.message ??
+    'Si un compte existe pour cette adresse, un lien de réinitialisation vient de lui être envoyé.'
+  )
+}
+
+/**
+ * Pose le nouveau mot de passe à partir du jeton reçu par courrier.
+ *
+ * Le serveur ferme au passage toutes les sessions ouvertes du compte : c'est
+ * tout l'intérêt du geste pour qui se croit compromis. Il rend leur nombre,
+ * que la page annonce plutôt que de le taire.
+ */
+export async function applyPasswordReset(
+  token: string,
+  password: string,
+): Promise<{ message: string; sessionsClosed: number }> {
+  const body = await apiRequest<{ message?: string; sessionsClosed?: number }>(
+    '/v1/customers/mot-de-passe/nouveau',
+    {
+      method: 'POST',
+      body: JSON.stringify({ token: token.trim(), password }),
+    },
+  )
+  return {
+    message: body.message ?? 'Votre mot de passe a été modifié. Vous pouvez vous connecter.',
+    sessionsClosed: body.sessionsClosed ?? 0,
+  }
+}
+
+/**
+ * Traduit les refus propres à la réinitialisation.
+ *
+ * Ils sont distincts de ceux de la connexion: un lien périmé, un lien déjà
+ * consommé et un lien inconnu n'appellent pas la même suite, et « API error
+ * (410) » n'apprend rien à une cliente.
+ */
+export function messageReset(cause: unknown): string {
+  const brut = cause instanceof Error ? cause.message : String(cause)
+  const table: Record<string, string> = {
+    'a reset token is required':
+      'Ce lien est incomplet. Ouvrez-le directement depuis l’e-mail reçu, ou demandez-en un nouveau.',
+    'the password is too short': `Le mot de passe doit faire au moins ${PASSWORD_MIN} caractères.`,
+    'this reset link is not valid':
+      'Ce lien n’est pas valide. Il a pu être tronqué par votre messagerie : demandez-en un nouveau.',
+    'this reset link has already been used':
+      'Ce lien a déjà servi. Si vous avez bien changé votre mot de passe, connectez-vous ; sinon, demandez-en un nouveau.',
+    'this reset link has expired':
+      'Ce lien a expiré — il reste valable une heure. Demandez-en un nouveau.',
+    'this account is suspended': 'Ce compte est suspendu. Écrivez-nous pour le rouvrir.',
+  }
+  if (table[brut]) return table[brut]
+  return messageLisible(cause)
+}

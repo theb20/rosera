@@ -133,7 +133,7 @@
 
   /* Largeur maximale de la carte. `none` = pleine largeur d’écran. */
   --auth-card: 1120px;
-  --auth-aside: 68%;
+  --auth-aside: 48%;
   --auth-form-inner: 360px;
   /* --- Hauteurs : resserrées plus bas selon la hauteur d’écran --- */
   --auth-pad: 3.5rem;    /* respiration haut/bas de la carte */
@@ -173,6 +173,39 @@
     --auth-gap: 0.35rem;
     --auth-field: 2.5rem;
     --auth-side: 1rem;
+  }
+}
+
+@media (min-width: 768px) and (max-width: 1023px) and (min-height: 781px) {
+  .auth-screen {
+    --auth-pad: 1.5rem;
+    --auth-gap: 1.25rem;
+    --auth-field: 2.75rem;
+  }
+}
+
+@media (min-width: 1024px) and (max-height: 1000px) {
+  .auth-screen {
+    --auth-pad: 1.5rem;
+    --auth-gap: 1.25rem;
+    --auth-field: 2.75rem;
+    --auth-side: 1.75rem;
+  }
+}
+
+@media (max-width: 767px) {
+  .auth-screen {
+    --auth-pad: 1rem;
+    --auth-gap: 0.75rem;
+    --auth-field: 2.75rem;
+  }
+}
+
+@media (max-width: 767px) and (max-height: 700px) {
+  .auth-screen {
+    --auth-pad: 0.5rem;
+    --auth-gap: 0.5rem;
+    --auth-field: 2.5rem;
   }
 }
 
@@ -443,24 +476,6 @@
   }
 }
 
-/* Écran de chargement : le logo ROSERA apparaît sur le fond de marque. */
-.ecran-chargement {
-  position: fixed;
-  inset: 0;
-  z-index: 100;
-  display: grid;
-  place-items: center;
-  background: #66002C;
-  transition:
-    opacity 420ms ease,
-    visibility 420ms;
-}
-
-.ecran-chargement--sort {
-  opacity: 0;
-  visibility: hidden;
-}
-
 .logo-composant {
   --logo-size: var(--logo-size-base);
 }
@@ -469,45 +484,6 @@
   .logo-composant {
     --logo-size: var(--logo-size-mobile);
   }
-}
-
-@keyframes logo-lettre-en-place {
-  from {
-    opacity: 0;
-    filter: blur(8px);
-    transform: translateY(35%) scale(0.82);
-  }
-  68% {
-    opacity: 1;
-    filter: blur(0);
-    transform: translateY(-4%) scale(1.04);
-  }
-  to {
-    opacity: 1;
-    filter: blur(0);
-    transform: translateY(0) scale(1);
-  }
-}
-
-.logo-chargement {
-  display: block;
-  width: min(76vw, 520px);
-  height: auto;
-  overflow: visible;
-}
-
-.logo-chargement__lettre {
-  overflow: hidden;
-  transform-box: fill-box;
-  transform-origin: center;
-  animation: logo-lettre-en-place 760ms cubic-bezier(0.32, 0.72, 0, 1) both;
-}
-
-.ecran-chargement--deja-vu .logo-chargement__lettre {
-  animation: none;
-  opacity: 1;
-  filter: none;
-  transform: none;
 }
 
 @keyframes chargement-global {
@@ -557,19 +533,11 @@
   .panneau-lateral,
   .panneau-lateral::backdrop,
   .dialogue-consentement,
-  .dialogue-consentement::backdrop,
-  .ecran-chargement {
+  .dialogue-consentement::backdrop {
     transition-duration: 1ms;
   }
 
   .rubrique-entre {
     animation: none;
-  }
-
-  .logo-chargement__lettre {
-    animation: none;
-    opacity: 1;
-    filter: none;
-    transform: none;
   }
 }

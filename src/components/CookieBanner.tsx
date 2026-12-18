@@ -119,13 +119,13 @@ export default function CookieBanner() {
       <div className="border-[6px] border-[#111113] bg-white">
         <div className="px-10 py-9 max-md:px-5 max-md:py-6">
           <div className="flex items-start justify-between gap-6">
-            <Logo size={44} mobileSize={36} asLink={false} />
+            <Logo variant="wordmark" tone="rose" size={44} mobileSize={36} asLink={false} />
             {/* Refuser est un lien de même lisibilité que les boutons :
                 c’est la condition d’un choix libre. */}
             <button
               type="button"
               onClick={() => repondre(ALL_REFUSED)}
-              className="shrink-0 pt-1 text-[15px] text-[#111113] underline underline-offset-4 transition-opacity hover:opacity-60 max-md:text-[13px]"
+              className="shrink-0 pt-1 text-[15px] text-[#111113] underline underline-offset-4 outline-none transition-opacity hover:opacity-60 focus-visible:outline-solid focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#66002C] max-md:text-[13px]"
             >
               Continuer sans accepter
             </button>

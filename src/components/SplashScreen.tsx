@@ -11,8 +11,8 @@ import { SPLASH_CLE, SPLASH_ID } from '../lib/splashKeys'
  * téléchargé, analysé et exécuté. À la première ouverture sur une connexion
  * lente, cela faisait plusieurs secondes de page blanche, *puis* l’écran de
  * chargement — l’habillage arrivait après l’attente qu’il devait habiller.
- * Écrit dans le HTML, le logo s’affiche dès la feuille de style
- * arrivée, sans une ligne de JavaScript.
+ * Écrit dans le HTML, le logo s’affiche dès que le CSS critique est lu, sans
+ * attendre le chargement d’une feuille liée ou d’une ligne de JavaScript.
  *
  * Ce composant ne garde donc qu’un rôle : décider quand l’écran s’en va.
  * Il attend trois choses, et non plus un simple minuteur :

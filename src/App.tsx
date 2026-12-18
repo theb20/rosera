@@ -26,6 +26,8 @@ const ProductPage = lazy(() => import('./pages/ProductPage'))
 const Cart = lazy(() => import('./pages/Cart'))
 const Profile = lazy(() => import('./pages/Profile'))
 const Login = lazy(() => import('./pages/Login'))
+const PasswordForgot = lazy(() => import('./pages/PasswordForgot'))
+const PasswordReset = lazy(() => import('./pages/PasswordReset'))
 const CheckoutShipping = lazy(() => import('./pages/CheckoutShipping'))
 const CheckoutPayment = lazy(() => import('./pages/CheckoutPayment'))
 const OrderConfirmation = lazy(() => import('./pages/OrderConfirmation'))
@@ -177,6 +179,8 @@ export default function App() {
 
             {/* Compte : habillage dépouillé, sans la boutique autour. */}
             <Route element={<AuthLayout />}>
+              <Route path={ROUTES.passwordForgot} element={<PasswordForgot />} />
+              <Route path={ROUTES.passwordReset} element={<PasswordReset />} />
               <Route path={ROUTES.login} element={<Login />} />
               <Route path="*" element={<NotFound />} />
             </Route>

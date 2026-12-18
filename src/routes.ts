@@ -20,6 +20,8 @@ export const ROUTES = {
   product: '/produit/:id',
   cart: '/panier',
   login: '/login',
+  passwordForgot: '/mot-de-passe',
+  passwordReset: '/mot-de-passe/nouveau',
   account: '/compte',
   /* Tunnel de commande : trois pages, dans cet ordre. */
   checkoutShipping: '/commande/livraison',

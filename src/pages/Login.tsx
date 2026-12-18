@@ -119,6 +119,13 @@ export default function Login() {
   const compte = useAccount()
   const navigate = useNavigate()
   const location = useLocation()
+  useEffect(() => {
+    const state = location.state as { passwordResetNotice?: unknown } | null
+    if (typeof state?.passwordResetNotice === 'string') {
+      setNotice(state.passwordResetNotice)
+    }
+  }, [location.state])
+
   // La page d'où venait la cliente, posée par RequireAccount. On la renvoie
   // là-bas une fois identifiée, et non sur l'accueil.
   const destination =
@@ -172,11 +179,11 @@ export default function Login() {
     return <Navigate to={destination} replace />
   }
 
-  // flex-1 et non min-h-[100vh] : la hauteur vient de AuthLayout, qui occupe
-  // déjà l’écran. Une hauteur fixée ici s’ajouterait à son pied de page, et la
-  // carte ne pourrait plus être centrée.
+  // Sur grand écran, la carte reste centrée dans AuthLayout. Sur mobile, sa
+  // hauteur suit le formulaire pour que le conteneur puisse défiler sans couper
+  // les derniers champs.
   return (
-    <div className="grid h-full place-items-center max-md:px-4">
+    <div className="grid min-h-full items-start justify-items-center px-4 max-lg:place-items-stretch">
       {/* Page de compte : utile aux visiteurs, sans intérêt en recherche. */}
       <Seo
         title={signup ? 'Créer un compte' : 'Connexion'}
@@ -188,13 +195,13 @@ export default function Login() {
         path={ROUTES.login}
         noindex
       />
-      <div className="grid h-full w-full overflow-hidden bg-white shadow-[0_30px_80px_rgba(0,0,0,.09)] md:grid-cols-[var(--auth-aside)_1fr]">
-        {/* Volet visuel. Masqué sur mobile : il est décoratif, et il volerait
-            la hauteur d’écran dont le formulaire a besoin. */}
-        <aside className="relative hidden h-full min-w-0 flex-col justify-between overflow-hidden bg-[#f7f5f3] p-[var(--auth-side)] md:flex">
+      <div className="grid min-h-full w-full max-w-[var(--auth-card)] overflow-visible bg-white shadow-[0_30px_80px_rgba(0,0,0,.09)] lg:grid-cols-[var(--auth-aside)_1fr]">
+        {/* Volet visuel. Masqué sur mobile et tablette pour laisser au
+            formulaire toute la largeur disponible. */}
+        <aside className="relative hidden h-full min-w-0 flex-col justify-between overflow-hidden bg-[#f7f5f3] p-[var(--auth-side)] lg:flex">
           <AsideVisual />
           <a href="/">
-              <Logo size={54} tone={onPhoto ? 'light' : 'dark'} asLink={false} className="relative" />
+              <Logo variant="wordmark" tone={onPhoto ? 'light' : 'dark'} size={54} mobileSize={44} asLink={false} className="relative" />
           </a>
           {/* mt-auto le pousse en bas ; mb-[12vh] le relève du bord. En vh et
               non en %, car un % de marge se calcule sur la largeur, pas la hauteur. */}
@@ -212,13 +219,13 @@ export default function Login() {
         </aside>
 
         {/* Formulaire. */}
-        <section className="flex min-w-0 flex-col justify-center px-12 py-[var(--auth-pad)] max-lg:px-8 max-md:px-6">
+        <section className="flex min-w-0 flex-col justify-center px-12 py-[var(--auth-pad)] max-lg:justify-center max-lg:px-8 max-md:justify-start max-md:px-6">
           <div className="mx-auto w-full max-w-[var(--auth-form-inner)]">
-            <div className="flex justify-center md:hidden">
-              <Logo size={40} tone="dark" asLink={false} />
+            <div className="flex justify-center lg:hidden">
+              <Logo variant="wordmark" tone="rose" size={70} mobileSize={52} asLink={false} />
             </div>
 
-            <h1 className="mt-[var(--auth-gap)] dancing text-center text-[36px] font-normal text-[#2a2a2e] md:mt-0">
+            <h1 className="mt-[var(--auth-gap)] dancing text-center text-[26px] font-normal text-[#2a2a2e] lg:mt-0 lg:text-[36px]">
               {signup ? `Bienvenue chez Rosera` : 'Content de vous revoir'}
             </h1>
             <p className="mt-2 text-center text-sm text-[#6b6b73]">
@@ -251,7 +258,7 @@ export default function Login() {
 
             <form onSubmit={(event) => void soumettre(event)}>
               {signup && (
-                <div className="mb-4 grid grid-cols-2 gap-3 max-sm:grid-cols-1">
+                <div className="mb-4 grid grid-cols-2 gap-3 max-[359px]:grid-cols-1">
                   <div>
                     <label className={ETIQUETTE} htmlFor="login-prenom">Prénom</label>
                     <input
@@ -302,6 +309,13 @@ export default function Login() {
                 placeholder={signup ? `Au moins ${PASSWORD_MIN} caractères` : 'Votre mot de passe'}
                 className={CHAMP}
               />
+              {!signup && (
+                <p className="mt-2 text-right text-xs text-[#6b6b73]">
+                  <Link className="underline underline-offset-4 hover:text-[#111113]" to={ROUTES.passwordForgot}>
+                    Mot de passe oublié ?
+                  </Link>
+                </p>
+              )}
               {signup && (
                 <p className="mt-2 text-xs text-[#6b6b73]">
                   {PASSWORD_MIN} caractères au minimum. Une phrase que vous seule retenez vaut mieux

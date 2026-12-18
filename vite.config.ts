@@ -12,7 +12,7 @@ const __dirname = path.dirname(fileURLToPath(import.meta.url))
  * Pose l’écran de chargement dans `index.html`, juste avant `#root`.
  *
  * Il est écrit là plutôt que dans le composant React pour s’afficher dès
- * l’arrivée du HTML et de la feuille de style, sans attendre le paquet
+ * l’arrivée du HTML, avec son CSS critique inline, sans attendre le paquet
  * JavaScript. Les tracés viennent de `src/data/splashMarkup.ts`, les mêmes
  * que ceux du composant : un seul endroit à corriger si le logo change.
  */

@@ -1,0 +1,149 @@
+import { useState, type FormEvent } from 'react'
+import { Link, useNavigate, useSearchParams } from 'react-router-dom'
+import Logo from '../components/Logo'
+import Seo from '../components/Seo'
+import { useAccount } from '../context/AccountContext'
+import { ROUTES } from '../routes'
+import { applyPasswordReset, messageReset, PASSWORD_MIN } from '../lib/account'
+
+const CHAMP =
+  'h-[var(--auth-field)] w-full border-b border-b-[#f5f5f6] px-4 text-sm text-[#2a2a2e] outline-none transition-colors placeholder:text-[#d9d9de] focus:border-[#6b6b73]'
+const ETIQUETTE = 'mb-2 block text-xs font-medium text-[#2a2a2e]'
+
+export default function PasswordReset() {
+  const [params] = useSearchParams()
+  const navigate = useNavigate()
+  const compte = useAccount()
+  const jeton = params.get('jeton')?.trim() ?? ''
+  const [password, setPassword] = useState('')
+  const [confirmation, setConfirmation] = useState('')
+  const [erreur, setErreur] = useState('')
+  const [envoi, setEnvoi] = useState(false)
+
+  const soumettre = async (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault()
+    setErreur('')
+
+    if (!jeton) {
+      setErreur(messageReset(new Error('a reset token is required')))
+      return
+    }
+    if (password.length < PASSWORD_MIN) {
+      setErreur(`Le mot de passe doit faire au moins ${PASSWORD_MIN} caractères.`)
+      return
+    }
+    if (password !== confirmation) {
+      setErreur('Les deux mots de passe ne correspondent pas.')
+      return
+    }
+
+    setEnvoi(true)
+    try {
+      const resultat = await applyPasswordReset(jeton, password)
+      await compte.refresh()
+      const sessions = resultat.sessionsClosed
+      const detailSessions =
+        sessions === 1
+          ? '1 session ouverte a été fermée.'
+          : sessions > 1
+            ? `${sessions} sessions ouvertes ont été fermées.`
+            : ''
+      const notice = [resultat.message, detailSessions].filter(Boolean).join(' ')
+      navigate(ROUTES.login, {
+        replace: true,
+        state: { passwordResetNotice: notice },
+      })
+    } catch (cause) {
+      setErreur(messageReset(cause))
+    } finally {
+      setEnvoi(false)
+    }
+  }
+
+  return (
+    <div className="grid h-full place-items-center px-4 py-8">
+      <Seo
+        title="Nouveau mot de passe"
+        description="Choisissez un nouveau mot de passe pour votre compte ROSERA."
+        path={ROUTES.passwordReset}
+        noindex
+      />
+      <section className="w-full max-w-[var(--auth-form-inner)] bg-white px-6 py-8 md:px-10">
+        <div className="mb-8 flex justify-center">
+          <Logo variant="wordmark" tone="dark" size={44} mobileSize={36} asLink={false} />
+        </div>
+        <h1 className="dancing text-center text-[36px] font-normal text-[#2a2a2e]">
+          Nouveau mot de passe
+        </h1>
+        <p className="mt-2 text-center text-sm text-[#6b6b73]">
+          Choisissez au moins {PASSWORD_MIN} caractères.
+        </p>
+
+        {!jeton ? (
+          <p role="alert" className="mt-6 rounded-lg bg-[#fbeef2] px-4 py-3 text-center text-xs text-[#b11c47]">
+            {messageReset(new Error('a reset token is required'))}
+          </p>
+        ) : (
+          <form className="mt-8" onSubmit={(event) => void soumettre(event)}>
+            <label className={ETIQUETTE} htmlFor="nouveau-mot-de-passe">Nouveau mot de passe</label>
+            <input
+              id="nouveau-mot-de-passe"
+              type="password"
+              required
+              minLength={PASSWORD_MIN}
+              autoComplete="new-password"
+              value={password}
+              onChange={(event) => {
+                setPassword(event.target.value)
+                setErreur('')
+              }}
+              placeholder={`Au moins ${PASSWORD_MIN} caractères`}
+              className={CHAMP}
+            />
+
+            <label className={`${ETIQUETTE} mt-5`} htmlFor="confirmer-mot-de-passe">
+              Confirmer le mot de passe
+            </label>
+            <input
+              id="confirmer-mot-de-passe"
+              type="password"
+              required
+              minLength={PASSWORD_MIN}
+              autoComplete="new-password"
+              value={confirmation}
+              onChange={(event) => {
+                setConfirmation(event.target.value)
+                setErreur('')
+              }}
+              placeholder="Saisissez-le à nouveau"
+              className={CHAMP}
+            />
+
+            {erreur && (
+              <p role="alert" className="mt-4 rounded-lg bg-[#fbeef2] px-4 py-3 text-center text-xs text-[#b11c47]">
+                {erreur}
+              </p>
+            )}
+
+            <button
+              type="submit"
+              disabled={envoi}
+              className="mt-5 h-[var(--auth-field)] w-full bg-[#111113] text-sm font-medium text-white transition-colors hover:bg-[#2a2a2e] disabled:opacity-60"
+            >
+              {envoi ? 'Modification…' : 'Modifier mon mot de passe'}
+            </button>
+          </form>
+        )}
+
+        <div className="mt-6 flex flex-col items-center gap-3 text-center text-sm text-[#6b6b73]">
+          <Link className="underline underline-offset-4 hover:text-[#111113]" to={ROUTES.passwordForgot}>
+            Demander un nouveau lien
+          </Link>
+          <Link className="underline underline-offset-4 hover:text-[#111113]" to={ROUTES.login}>
+            Retour à la connexion
+          </Link>
+        </div>
+      </section>
+    </div>
+  )
+}
