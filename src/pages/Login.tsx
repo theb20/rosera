@@ -1,6 +1,6 @@
 import { useEffect, useState, type FormEvent } from 'react'
 import { Link, Navigate, useLocation, useNavigate, useSearchParams } from 'react-router-dom'
-import { SiApple, SiGoogle } from 'react-icons/si'
+import { SiGoogle } from 'react-icons/si'
 import Logo from '../components/Logo'
 import Seo from '../components/Seo'
 import { ROUTES } from '../routes'
@@ -9,12 +9,6 @@ import { SHOP } from '../config'
 import { useAccount } from '../context/AccountContext'
 import { PASSWORD_MIN, messageLisible } from '../lib/account'
 import { googleSignInAvailable, messageGoogle } from '../lib/googleSignIn'
-
-/**
- * Apple n’est pas branché. Le bouton l’annonce plutôt que de simuler une
- * connexion : un faux succès ferait croire à un compte créé.
- */
-const NOT_WIRED = 'La connexion par Apple n’est pas encore disponible. Utilisez Google ou votre adresse e-mail.'
 
 const CHAMP =
   'h-[var(--auth-field)] w-full border-b border-b-[#f5f5f6] px-4 text-sm text-[#2a2a2e] outline-none transition-colors placeholder:text-[#d9d9de] focus:border-[#6b6b73]'
@@ -242,11 +236,6 @@ export default function Login() {
                     : setNotice('La connexion Google n’est pas configurée sur ce site.')
                 }
                 disabled={envoi}
-              />
-              <ProviderButton
-                icon={SiApple}
-                label={signup ? 'S’inscrire avec Apple' : 'Continuer avec Apple'}
-                onClick={() => setNotice(NOT_WIRED)}
               />
             </div>
 
