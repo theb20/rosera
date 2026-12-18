@@ -118,7 +118,7 @@ export default function CollectionsChapitres() {
   }
 
   return (
-    <div ref={scope} className="bg-[#faf8f6]">
+    <div ref={scope} className="bg-[#f7f5f3]">
       <Seo
         title="Les collections"
         description={`Toutes les collections ${SHOP.name} : parfums, maquillage, soin, corps, cheveux et homme. Six univers, une même exigence.`}
@@ -140,16 +140,16 @@ export default function CollectionsChapitres() {
       {/* ───────────── OUVERTURE : titre + sommaire en mosaïque ───────────── */}
       <section className="mx-auto grid min-h-[92svh] max-w-[1440px] items-center gap-14 px-10 py-20 max-md:px-4 max-md:py-12 lg:grid-cols-[1fr_1.1fr]">
         <div>
-          <p data-fx="reveal" className="text-[11px] uppercase tracking-[.3em] text-[#a08a6a]">
+          <p data-fx="reveal" className="text-[11px] uppercase tracking-[.3em] text-[#6b6b73]">
             {SHOP.name} · Collections {new Date().getFullYear()}
           </p>
           <h1
             data-fx="split"
-            className="mt-6 font-display text-[clamp(52px,8.5vw,132px)] leading-[.92] tracking-[-.03em] text-[#1b1b1f]"
+            className="mt-6 font-display text-[clamp(52px,8.5vw,132px)] leading-[.92] tracking-[-.03em] text-[#111113]"
           >
             Six chapitres, une même exigence.
           </h1>
-          <p data-fx="reveal" data-fx-delay="0.3" className="zeyada mt-6 text-[clamp(26px,3vw,40px)] leading-none text-[#8a6a4a]">
+          <p data-fx="reveal" data-fx-delay="0.3" className="zeyada mt-6 text-[clamp(26px,3vw,40px)] leading-none text-[#2a2a2e]">
             Choisissez celui qui vous ressemble.
           </p>
           <button
@@ -157,7 +157,7 @@ export default function CollectionsChapitres() {
             data-fx="reveal"
             data-fx-delay="0.45"
             onClick={() => goTo(COLLECTIONS[0].id)}
-            className="mt-12 inline-flex items-center gap-3 border-b border-[#1b1b1f] pb-1 text-[11px] uppercase tracking-[.18em] text-[#1b1b1f]"
+            className="mt-12 inline-flex items-center gap-3 border-b border-[#111113] pb-1 text-[11px] uppercase tracking-[.18em] text-[#111113]"
           >
             Commencer la lecture <ArrowDown size={14} className="motion-safe:animate-bounce" />
           </button>
@@ -172,7 +172,7 @@ export default function CollectionsChapitres() {
               onClick={() => goTo(c.id)}
               className={`group relative overflow-hidden text-left ${i % 3 === 1 ? 'lg:translate-y-10' : ''}`}
             >
-              <div data-fx="mask" data-fx-delay={0.15 + i * 0.08} className="relative aspect-[3/4] overflow-hidden bg-[#ece7e2]">
+              <div data-fx="mask" data-fx-delay={0.15 + i * 0.08} className="relative aspect-[3/4] overflow-hidden bg-[#f7f5f3]">
                 <img
                   src={c.image}
                   alt=""
@@ -235,7 +235,7 @@ export default function CollectionsChapitres() {
               aria-label={`Collection ${c.name}`}
               className="relative h-[100svh] overflow-hidden"
             >
-              <div data-chapter-inner className="relative isolate h-full w-full origin-top overflow-hidden bg-[#1b1b1f]">
+              <div data-chapter-inner className="relative isolate h-full w-full origin-top overflow-hidden bg-[#111113]">
                 <img
                   data-chapter-image
                   src={c.image}
@@ -264,19 +264,19 @@ export default function CollectionsChapitres() {
                       <h2 className="mt-5 font-display text-[clamp(46px,7vw,112px)] leading-[.95] tracking-[-.02em]">
                         {c.name}
                       </h2>
-                      <p className="zeyada mt-3 text-[clamp(28px,3vw,44px)] leading-none text-[#e8c9a0]">{c.tagline}</p>
+                      <p className="zeyada mt-3 text-[clamp(28px,3vw,44px)] leading-none text-[#ebebee]">{c.tagline}</p>
                       <p className="mt-6 max-w-[480px] text-[15px] leading-relaxed text-white/80 max-md:text-sm">{c.text}</p>
                       <ul className="mt-6 flex flex-wrap gap-x-6 gap-y-2">
                         {c.notes.map((note) => (
                           <li key={note} className="flex items-center gap-2 text-[11px] uppercase tracking-[.14em] text-white/70">
-                            <span className="h-1 w-1 rounded-full bg-[#e8c9a0]" />
+                            <span className="h-1 w-1 rounded-full bg-[#ebebee]" />
                             {note}
                           </li>
                         ))}
                       </ul>
                       <Link
                         to={`${ROUTES.catalog}?cat=${c.category}`}
-                        className="mt-9 inline-flex h-12 items-center gap-3 bg-white px-7 text-[11px] uppercase tracking-[.16em] text-[#1b1b1f] transition-colors hover:bg-[#e8c9a0]"
+                        className="mt-9 inline-flex h-12 items-center gap-3 bg-white px-7 text-[11px] uppercase tracking-[.16em] text-[#111113] transition-colors hover:bg-[#ebebee]"
                       >
                         Explorer la collection <ArrowUpRight size={15} />
                       </Link>
@@ -320,15 +320,15 @@ export default function CollectionsChapitres() {
       </div>
 
       {/* ───────────── SORTIE : bandeau défilant + catalogue ───────────── */}
-      <section ref={outro} className="relative z-10 overflow-hidden bg-[#faf8f6] py-24 max-md:py-16">
+      <section ref={outro} className="relative z-10 overflow-hidden bg-[#f7f5f3] py-24 max-md:py-16">
         <style>{'@keyframes rosera-marquee{from{transform:translateX(0)}to{transform:translateX(-50%)}}'}</style>
         <div aria-hidden="true" className="flex w-max motion-safe:animate-[rosera-marquee_45s_linear_infinite]">
           {[0, 1].map((copy) => (
             <p key={copy} className="flex shrink-0 items-center whitespace-nowrap">
               {COLLECTIONS.map((c) => (
-                <span key={c.id} className="flex items-center font-display text-[clamp(44px,7vw,104px)] leading-none text-[#1b1b1f]">
+                <span key={c.id} className="flex items-center font-display text-[clamp(44px,7vw,104px)] leading-none text-[#111113]">
                   <span className="px-8">{c.name}</span>
-                  <span className="zeyada text-[.5em] text-[#c9a35c]">✦</span>
+                  <span className="zeyada text-[.5em] text-[#6b6b73]">✦</span>
                 </span>
               ))}
             </p>
@@ -336,17 +336,17 @@ export default function CollectionsChapitres() {
         </div>
 
         <div className="mx-auto mt-20 max-w-[640px] px-6 text-center">
-          <p data-fx="split" className="zeyada text-[clamp(32px,5vw,56px)] leading-none text-[#1b1b1f]">
+          <p data-fx="split" className="zeyada text-[clamp(32px,5vw,56px)] leading-none text-[#111113]">
             Tout le reste vous attend.
           </p>
-          <p data-fx="reveal" className="mx-auto mt-5 max-w-[420px] text-sm leading-relaxed text-[#8a8a92]">
+          <p data-fx="reveal" className="mx-auto mt-5 max-w-[420px] text-sm leading-relaxed text-[#6b6b73]">
             Les collections racontent ; le catalogue, lui, se parcourt.
           </p>
           <Link
             to={ROUTES.catalog}
             data-fx="reveal"
             data-fx-delay="0.15"
-            className="mt-9 inline-flex h-12 items-center gap-3 border border-[#1b1b1f] px-8 text-[11px] uppercase tracking-[.16em] text-[#1b1b1f] transition-colors hover:bg-[#1b1b1f] hover:text-white"
+            className="mt-9 inline-flex h-12 items-center gap-3 border border-[#111113] px-8 text-[11px] uppercase tracking-[.16em] text-[#111113] transition-colors hover:bg-[#111113] hover:text-white"
           >
             Voir le catalogue
           </Link>

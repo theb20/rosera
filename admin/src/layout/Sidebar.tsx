@@ -2,6 +2,7 @@ import { NavLink } from 'react-router-dom'
 import { ExternalLink } from 'lucide-react'
 import { GROUPES, adminPath } from '../routes'
 import { FOCUS } from '../ui/tokens'
+import { BOUTIQUE_URL } from '../lib/boutique'
 
 /**
  * Navigation de gauche : pastilles arrondies à droite, entrée courante en
@@ -44,7 +45,7 @@ export default function Sidebar({ onNavigate }: { onNavigate?: () => void }) {
 
       {/* La boutique tourne sur un autre port : lien externe, pas une route. */}
       <a
-        href="http://localhost:5173"
+        href={BOUTIQUE_URL}
         className={`${FOCUS} mx-4 mt-auto flex items-center gap-3 rounded px-3 py-2.5 text-[13px] text-ardoise transition-colors hover:bg-fond`}
       >
         <ExternalLink size={16} aria-hidden="true" />

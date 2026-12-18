@@ -4,7 +4,7 @@ import react from '@vitejs/plugin-react'
 import tailwindcss from '@tailwindcss/vite'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { splashHtml } from './src/data/splashMarkup'
+import { splashHtml } from './src/data/splashMarkup.ts'
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url))
 

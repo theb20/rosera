@@ -7,9 +7,29 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
+	"github.com/google/uuid"
 	"github.com/theb20/rosera/backend/internal/database"
+	"github.com/theb20/rosera/backend/internal/password"
 )
+
+// creerAdmin insère un compte de test haché comme en production. Les tests ne
+// court-circuitent pas le hachage: c'est précisément ce qu'on veut vérifier.
+func creerAdmin(t *testing.T, db *database.DB, email, nom, motDePasse string) {
+	t.Helper()
+	hash, sel, err := password.Hash(motDePasse)
+	if err != nil {
+		t.Fatal(err)
+	}
+	maintenant := time.Now().UTC().Format(time.RFC3339)
+	if _, err := db.Exec(`INSERT INTO admin_users
+		(id,email,name,password_hash,password_salt,password_iterations,status,created_at,updated_at)
+		VALUES(?,?,?,?,?,?,'active',?,?)`,
+		uuid.NewString(), email, nom, hash, sel, password.Iterations, maintenant, maintenant); err != nil {
+		t.Fatal(err)
+	}
+}
 
 func TestAdminSessionPersistsHashedAndCanBeRevoked(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "rosera.sqlite")
@@ -17,8 +37,9 @@ func TestAdminSessionPersistsHashedAndCanBeRevoked(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	creerAdmin(t, db, "admin@example.test", "Administratrice", "long-test-password")
 	limiter := &loginAttempts{failures: make(map[string]failureWindow)}
-	login := loginHandler(db, "admin@example.test", "long-test-password", limiter)
+	login := loginHandler(db, limiter)
 	response := httptest.NewRecorder()
 	login.ServeHTTP(response, httptest.NewRequest(http.MethodPost, "/v1/auth/login",
 		strings.NewReader(`{"email":" ADMIN@example.test ","password":"long-test-password"}`)))
@@ -92,7 +113,8 @@ func TestLoginRateLimitAppliesPerRemoteAddress(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer db.Close()
-	login := loginHandler(db, "admin@example.test", "password", &loginAttempts{failures: make(map[string]failureWindow)})
+	creerAdmin(t, db, "admin@example.test", "Administratrice", "long-test-password")
+	login := loginHandler(db, &loginAttempts{failures: make(map[string]failureWindow)})
 	for attempt := 0; attempt < maxLoginFailure; attempt++ {
 		response := httptest.NewRecorder()
 		login.ServeHTTP(response, httptest.NewRequest(http.MethodPost, "/v1/auth/login",
@@ -103,8 +125,103 @@ func TestLoginRateLimitAppliesPerRemoteAddress(t *testing.T) {
 	}
 	response := httptest.NewRecorder()
 	login.ServeHTTP(response, httptest.NewRequest(http.MethodPost, "/v1/auth/login",
-		strings.NewReader(`{"email":"admin@example.test","password":"password"}`)))
+		strings.NewReader(`{"email":"admin@example.test","password":"long-test-password"}`)))
 	if response.Code != http.StatusTooManyRequests {
 		t.Fatalf("attempt after threshold status = %d, want %d", response.Code, http.StatusTooManyRequests)
+	}
+}
+
+// TestAucunCompteParDefaut verrouille la régression qui a motivé ce changement:
+// `admin@rosera.local` / `change-me` étaient les valeurs de repli du service.
+// Une base sans administrateur ne doit ouvrir aucune session.
+func TestAucunCompteParDefaut(t *testing.T) {
+	db, err := database.Open(filepath.Join(t.TempDir(), "rosera.sqlite"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+
+	for _, identifiants := range []string{
+		`{"email":"admin@rosera.local","password":"change-me"}`,
+		`{"email":"admin@rosera.local","password":""}`,
+		`{"email":"","password":""}`,
+	} {
+		login := loginHandler(db, &loginAttempts{failures: make(map[string]failureWindow)})
+		response := httptest.NewRecorder()
+		login.ServeHTTP(response, httptest.NewRequest(http.MethodPost, "/v1/auth/login",
+			strings.NewReader(identifiants)))
+		if response.Code != http.StatusUnauthorized {
+			t.Fatalf("%s: status = %d, want %d (body %s)",
+				identifiants, response.Code, http.StatusUnauthorized, response.Body.String())
+		}
+	}
+	var sessions int
+	if err := db.QueryRow(`SELECT count(*) FROM admin_sessions`).Scan(&sessions); err != nil {
+		t.Fatal(err)
+	}
+	if sessions != 0 {
+		t.Fatalf("aucune session ne devait être créée, %d trouvée(s)", sessions)
+	}
+}
+
+// TestCompteSuspenduNePeutPlusSeConnecter: suspendre un compte doit suffire à
+// couper l'accès, sans avoir à supprimer la ligne ni à changer le mot de passe.
+func TestCompteSuspenduNePeutPlusSeConnecter(t *testing.T) {
+	db, err := database.Open(filepath.Join(t.TempDir(), "rosera.sqlite"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	creerAdmin(t, db, "ancien@example.test", "Ancien", "long-test-password")
+	if _, err := db.Exec(`UPDATE admin_users SET status='suspended' WHERE email='ancien@example.test'`); err != nil {
+		t.Fatal(err)
+	}
+
+	login := loginHandler(db, &loginAttempts{failures: make(map[string]failureWindow)})
+	response := httptest.NewRecorder()
+	login.ServeHTTP(response, httptest.NewRequest(http.MethodPost, "/v1/auth/login",
+		strings.NewReader(`{"email":"ancien@example.test","password":"long-test-password"}`)))
+	if response.Code != http.StatusUnauthorized {
+		t.Fatalf("status = %d, want %d", response.Code, http.StatusUnauthorized)
+	}
+}
+
+// TestMotDePasseJamaisStockeEnClair: l'empreinte en base ne doit ressembler ni
+// au mot de passe, ni à un simple SHA-256 de celui-ci.
+func TestMotDePasseJamaisStockeEnClair(t *testing.T) {
+	db, err := database.Open(filepath.Join(t.TempDir(), "rosera.sqlite"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	const motDePasse = "long-test-password"
+	creerAdmin(t, db, "admin@example.test", "Administratrice", motDePasse)
+
+	var hash, sel string
+	var iterations int
+	if err := db.QueryRow(`SELECT password_hash,password_salt,password_iterations FROM admin_users`).
+		Scan(&hash, &sel, &iterations); err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(hash, motDePasse) || hash == hashToken(motDePasse) {
+		t.Fatal("le mot de passe est stocké en clair ou simplement haché sans sel")
+	}
+	if iterations != password.Iterations {
+		t.Fatalf("iterations = %d, want %d", iterations, password.Iterations)
+	}
+	ok, _, err := password.Verify(motDePasse, sel, iterations, hash)
+	if err != nil || !ok {
+		t.Fatalf("l'empreinte stockée ne valide pas le mot de passe: ok=%v err=%v", ok, err)
+	}
+	// Deux comptes avec le même mot de passe doivent produire deux empreintes
+	// différentes: c'est tout l'intérêt du sel par compte.
+	creerAdmin(t, db, "autre@example.test", "Autre", motDePasse)
+	var second string
+	if err := db.QueryRow(`SELECT password_hash FROM admin_users WHERE email='autre@example.test'`).
+		Scan(&second); err != nil {
+		t.Fatal(err)
+	}
+	if second == hash {
+		t.Fatal("deux comptes au même mot de passe partagent la même empreinte: le sel n'est pas par compte")
 	}
 }

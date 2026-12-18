@@ -9,7 +9,7 @@
  */
 export default function ToFill({ what }: { what: string }) {
   return (
-    <span className="text-[#9a9388]">
+    <span className="text-[#6b6b73]">
       [{what} — à publier]
     </span>
   )

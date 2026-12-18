@@ -1,0 +1,20 @@
+# Ce que le CLI Railway ne doit pas téléverser depuis la racine du dépôt.
+#
+# Le service backend se construit avec `backend/` pour racine : tout le reste
+# n'est que du poids sur la ligne. Les secrets et les données locales ne
+# franchissent pas non plus cette étape — les variables du service font foi
+# en production, et le catalogue vit sur le volume rosera-data.
+.git
+node_modules
+dist
+.firebase
+admin/node_modules
+admin/dist
+backend/bin
+backend/data
+.env
+.env.*
+**/.env
+**/.env.*
+*.sqlite
+*.sqlite-*

@@ -243,7 +243,7 @@ export default function Collections() {
         data-anim="manifeste"
         className="mx-auto max-w-[1000px] px-6 py-13 max-md:px-4 max-md:py-38"
       >
-        <p className="font-display text-[clamp(20px,3vw,38px)] leading-[1.4] text-[#1b1b1f]">
+        <p className="font-display text-[clamp(20px,3vw,38px)] leading-[1.4] text-[#111113]">
           {manifeste.split(' ').map((mot, position) => (
             <span key={`${mot}-${position}`} data-anim="mot" className="inline-block">
               {mot}
@@ -261,11 +261,11 @@ export default function Collections() {
       >
         <div ref={railTrack} className="flex w-max items-stretch gap-6 px-6 py-20 max-md:px-4">
           <div className="flex w-[280px] shrink-0 flex-col justify-center pr-6">
-            <p className="text-[11px] tracking-[0.24em] text-[#9a9aa2]">Un aperçu</p>
-            <p className="mt-4 font-display text-[28px] leading-tight text-[#1b1b1f]">
+            <p className="text-[11px] tracking-[0.24em] text-[#6b6b73]">Un aperçu</p>
+            <p className="mt-4 font-display text-[28px] leading-tight text-[#111113]">
               Les six, d’un seul regard.
             </p>
-            <p className="mt-3 text-xs leading-relaxed text-[#8a8a92]">
+            <p className="mt-3 text-xs leading-relaxed text-[#6b6b73]">
               Continuez à défiler : la bande avance avec vous.
             </p>
           </div>
@@ -276,7 +276,7 @@ export default function Collections() {
               href={`#${collection.id}`}
               className="group relative block w-[330px] shrink-0 overflow-hidden max-md:w-[250px]"
             >
-              <div className="aspect-[3/4] overflow-hidden bg-[#f1efed]">
+              <div className="aspect-[3/4] overflow-hidden bg-[#f7f5f3]">
                 <img
                   src={collection.image}
                   alt=""
@@ -337,7 +337,7 @@ export default function Collections() {
               {/* top-0 et h-screen : le volet fait exactement un écran et se
                   cale tout en haut. L’en-tête s’escamote au défilement, il ne
                   reste donc rien au-dessus pendant la lecture. */}
-              <div className="relative isolate h-full border overflow-hidden bg-[#f1efed] max-md:aspect-[4/3]">
+              <div className="relative isolate h-full border overflow-hidden bg-[#f7f5f3] max-md:aspect-[4/3]">
                 <img
                   data-anim="bloc-image"
                   src={collection.image}
@@ -378,7 +378,7 @@ export default function Collections() {
 
                   <Link
                     to={`${ROUTES.catalog}?cat=${collection.category}`}
-                    className="mt-6 inline-flex h-12 items-center gap-3 bg-white px-7 text-[11px] uppercase tracking-[0.14em] text-[#1b1b1f] transition-colors hover:bg-white/85 max-md:mt-4 max-md:h-11"
+                    className="mt-6 inline-flex h-12 items-center gap-3 bg-white px-7 text-[11px] uppercase tracking-[0.14em] text-[#111113] transition-colors hover:bg-white/85 max-md:mt-4 max-md:h-11"
                   >
                     Tout le rayon
                   </Link>
@@ -405,15 +405,15 @@ export default function Collections() {
 
       {/* ───────────────── SORTIE ───────────────── */}
       <section className="mx-auto max-w-[760px] px-6 py-24 text-center max-md:px-4">
-        <p className="zeyada text-[clamp(30px,5vw,52px)] leading-none text-[#1b1b1f]">
+        <p className="zeyada text-[clamp(30px,5vw,52px)] leading-none text-[#111113]">
           Tout le reste vous attend.
         </p>
-        <p className="mx-auto mt-5 max-w-[420px] text-sm leading-relaxed text-[#8a8a92]">
+        <p className="mx-auto mt-5 max-w-[420px] text-sm leading-relaxed text-[#6b6b73]">
           Les collections racontent ; le catalogue, lui, se parcourt.
         </p>
         <Link
           to={ROUTES.catalog}
-          className="mt-9 inline-flex h-12 items-center gap-3 border border-[#1b1b1f] px-8 text-[11px] uppercase tracking-[0.14em] text-[#1b1b1f] transition-colors hover:bg-[#1b1b1f] hover:text-white"
+          className="mt-9 inline-flex h-12 items-center gap-3 border border-[#111113] px-8 text-[11px] uppercase tracking-[0.14em] text-[#111113] transition-colors hover:bg-[#111113] hover:text-white"
         >
           Voir le catalogue
         </Link>

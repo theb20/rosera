@@ -41,7 +41,7 @@ function Stars({ rating, size = 14 }: { rating: number; size?: number }) {
           key={index}
           size={size}
           strokeWidth={1.4}
-          className={index < Math.round(rating) ? 'fill-[#1b1b1f] text-[#1b1b1f]' : 'text-[#cfcdca]'}
+          className={index < Math.round(rating) ? 'fill-[#111113] text-[#111113]' : 'text-[#d9d9de]'}
         />
       ))}
     </span>
@@ -51,7 +51,7 @@ function Stars({ rating, size = 14 }: { rating: number; size?: number }) {
 /** Titre de section, identique d’un bloc à l’autre : le rythme fait la lecture. */
 function SectionTitle({ children }: { children: React.ReactNode }) {
   return (
-    <h2 className="dancing text-[clamp(22px,2.6vw,30px)] text-[#1b1b1f]">{children}</h2>
+    <h2 className="dancing text-[clamp(22px,2.6vw,30px)] text-[#111113]">{children}</h2>
   )
 }
 
@@ -321,21 +321,21 @@ export default function ProductPage() {
       <div className="mx-auto max-w-screen">
         {/* Fil d’Ariane : il situe la fiche dans le catalogue et donne un
             chemin de retour qui n’est pas le bouton « précédent ». */}
-        <nav aria-label="Fil d’Ariane" className="py-5 px-2 lg:px-9 text-[11px] text-[#9a9aa2]">
+        <nav aria-label="Fil d’Ariane" className="py-5 px-2 lg:px-9 text-[11px] text-[#6b6b73]">
           <ol className="flex flex-wrap items-center gap-1.5">
             <li>
-              <Link to={ROUTES.home} className="hover:text-[#1b1b1f]">
+              <Link to={ROUTES.home} className="hover:text-[#111113]">
                 Accueil
               </Link>
             </li>
             <ChevronRight aria-hidden="true" size={12} />
             <li>
-              <Link to={`${ROUTES.catalog}?cat=${product.category}`} className="hover:text-[#1b1b1f]">
+              <Link to={`${ROUTES.catalog}?cat=${product.category}`} className="hover:text-[#111113]">
                 {categoryLabel}
               </Link>
             </li>
             <ChevronRight aria-hidden="true" size={12} />
-            <li className="text-[#63646c]" aria-current="page">
+            <li className="text-[#2a2a2e]" aria-current="page">
               {product.name}
             </li>
           </ol>
@@ -356,14 +356,14 @@ export default function ProductPage() {
           </div>
 
           <div className="max-w-[700px] px-3 lg:pe-6">
-            <p className="text-[29px] zeyada capitalize text-[#8a8a92]">{product.brand}</p>
-            <h1 className="mt-3 text-[clamp(28px,3.4vw,40px)] leading-[1.15] text-[#1b1b1f]">
+            <p className="text-[29px] zeyada capitalize text-[#6b6b73]">{product.brand}</p>
+            <h1 className="mt-3 text-[clamp(28px,3.4vw,40px)] leading-[1.15] text-[#111113]">
               {product.name}
             </h1>
-            {contenanceActuelle && <p className="mt-2 text-sm text-[#8a8a92]">{contenanceActuelle}</p>}
+            {contenanceActuelle && <p className="mt-2 text-sm text-[#6b6b73]">{contenanceActuelle}</p>}
 
             <div className="mt-4 flex flex-wrap items-center gap-4">
-              <a href="#avis" className="inline-flex items-center gap-2 text-xs text-[#63646c]">
+              <a href="#avis" className="inline-flex items-center gap-2 text-xs text-[#2a2a2e]">
                 <Stars rating={product.rating} />
                 <span>
                   {product.rating.toFixed(1)} · {product.reviews} avis
@@ -372,7 +372,7 @@ export default function ProductPage() {
               <button
                 type="button"
                 onClick={share}
-                className="inline-flex items-center gap-1.5 text-xs text-[#8a8a92] transition-colors hover:text-[#1b1b1f]"
+                className="inline-flex items-center gap-1.5 text-xs text-[#6b6b73] transition-colors hover:text-[#111113]"
               >
                 {copied ? <Check size={13} /> : <Link2 size={13} />}
                 {copied ? 'Lien copié' : 'Partager'}
@@ -380,12 +380,12 @@ export default function ProductPage() {
             </div>
 
             <div className="mt-6 flex items-baseline gap-3">
-              <span className={`text-[26px] ${prixBarreActuel ? 'text-rose-fonce' : 'text-[#1b1b1f]'}`}>
+              <span className={`text-[26px] ${prixBarreActuel ? 'text-rose-fonce' : 'text-[#111113]'}`}>
                 {formatPrice(prixActuel)}
               </span>
               {prixBarreActuel && (
                 <>
-                  <span className="text-sm text-[#9a9aa2] line-through">
+                  <span className="text-sm text-[#6b6b73] line-through">
                     {formatPrice(prixBarreActuel)}
                   </span>
                   <span className="bg-rose-poudre px-2 py-0.5 text-[11px] text-rose-fonce">
@@ -397,10 +397,10 @@ export default function ProductPage() {
 
             {product.variants && product.variants.length > 1 && (
               <fieldset className="mt-6">
-                <legend className="text-[11px] uppercase tracking-[.14em] text-[#2a2a30]">
+                <legend className="text-[11px] uppercase tracking-[.14em] text-[#111113]">
                   Contenance
                   {selectedVariant && (
-                    <span className="ml-1 normal-case tracking-normal text-[#9a9aa2]">
+                    <span className="ml-1 normal-case tracking-normal text-[#6b6b73]">
                       {selectedVariant.label}
                     </span>
                   )}
@@ -416,12 +416,12 @@ export default function ProductPage() {
                         aria-pressed={selected}
                         className={`flex min-h-16 flex-col justify-center border px-3 py-2 text-left transition-colors ${
                           selected
-                            ? 'border-[#1b1b1f] bg-[#f7f6f4]'
-                            : 'border-[#d9d7d4] hover:border-[#1b1b1f]'
+                            ? 'border-[#111113] bg-[#f7f5f3]'
+                            : 'border-[#d9d9de] hover:border-[#111113]'
                         }`}
                       >
-                        <span className="text-sm text-[#1b1b1f]">{variant.label}</span>
-                        <span className="mt-1 text-xs tabular-nums text-[#63646c]">
+                        <span className="text-sm text-[#111113]">{variant.label}</span>
+                        <span className="mt-1 text-xs tabular-nums text-[#2a2a2e]">
                           {formatPrice(variant.price)}
                         </span>
                       </button>
@@ -431,14 +431,14 @@ export default function ProductPage() {
               </fieldset>
             )}
 
-            <p className="mt-6 text-[15px] leading-relaxed text-[#53545b]">{product.description}</p>
+            <p className="mt-6 text-[15px] leading-relaxed text-[#2a2a2e]">{product.description}</p>
 
             {product.highlights && product.highlights.length > 0 && (
               <ul className="mt-6 flex flex-wrap gap-2">
                 {product.highlights.map((highlight) => (
                   <li
                     key={highlight}
-                    className="border border-[#e6e4e2] px-3 py-1.5 text-[11px] uppercase tracking-[.1em] text-[#63646c]"
+                    className="border border-[#f5f5f6] px-3 py-1.5 text-[11px] uppercase tracking-[.1em] text-[#2a2a2e]"
                   >
                     {highlight}
                   </li>
@@ -448,9 +448,9 @@ export default function ProductPage() {
 
             {shadeProducts.length > 0 ? (
               <fieldset className="mt-9">
-                <legend className="text-[11px] uppercase tracking-[.14em] text-[#2a2a30]">
+                <legend className="text-[11px] uppercase tracking-[.14em] text-[#111113]">
                   Teinte{' '}
-                  <span className="ml-1 normal-case tracking-normal text-[#9a9aa2]">
+                  <span className="ml-1 normal-case tracking-normal text-[#6b6b73]">
                     {shadeName(product)}
                   </span>
                 </legend>
@@ -468,9 +468,9 @@ export default function ProductPage() {
                         className={`${
                           shadeProduct.shadeColor
                             ? 'h-9 w-9 rounded-full'
-                            : 'min-h-9 rounded-full border border-black/10 bg-white px-3 text-xs text-[#53545b]'
+                            : 'min-h-9 rounded-full border border-black/10 bg-white px-3 text-xs text-[#2a2a2e]'
                         } ring-offset-2 transition-shadow ${
-                          shadeProduct.id === product.id ? 'ring-2 ring-[#1b1b1f]' : 'ring-1 ring-black/10'
+                          shadeProduct.id === product.id ? 'ring-2 ring-[#111113]' : 'ring-1 ring-black/10'
                         }`}
                         style={shadeProduct.shadeColor ? { background: shadeProduct.shadeColor } : undefined}
                       >
@@ -482,9 +482,9 @@ export default function ProductPage() {
               </fieldset>
             ) : product.shades && product.shades.length > 0 ? (
               <fieldset className="mt-9">
-                <legend className="text-[11px] uppercase tracking-[.14em] text-[#2a2a30]">
+                <legend className="text-[11px] uppercase tracking-[.14em] text-[#111113]">
                   Teinte{' '}
-                  <span className="ml-1 normal-case tracking-normal text-[#9a9aa2]">
+                  <span className="ml-1 normal-case tracking-normal text-[#6b6b73]">
                     {product.shades.indexOf(shade ?? '') + 1} sur {product.shades.length}
                   </span>
                 </legend>
@@ -497,7 +497,7 @@ export default function ProductPage() {
                       aria-label={`Teinte ${position + 1}`}
                       aria-pressed={shade === value}
                       className={`h-9 w-9 rounded-full ring-offset-2 transition-shadow ${
-                        shade === value ? 'ring-2 ring-[#1b1b1f]' : 'ring-1 ring-black/10'
+                        shade === value ? 'ring-2 ring-[#111113]' : 'ring-1 ring-black/10'
                       }`}
                       style={{ background: value }}
                     />
@@ -508,13 +508,13 @@ export default function ProductPage() {
 
             <div ref={ctaRef} className="mt-9 flex gap-3">
               {/* Quantité au clavier aussi : les flèches ne sont qu’un raccourci. */}
-              <div className="flex h-12 items-center border border-[#d9d7d4]">
+              <div className="flex h-12 items-center border border-[#d9d9de]">
                 <button
                   type="button"
                   onClick={() => setQty((value) => Math.max(1, value - 1))}
                   disabled={qty <= 1}
                   aria-label="Retirer une unité"
-                  className="grid h-full w-10 place-items-center text-[#63646c] disabled:opacity-30"
+                  className="grid h-full w-10 place-items-center text-[#2a2a2e] disabled:opacity-30"
                 >
                   <Minus size={14} />
                 </button>
@@ -526,7 +526,7 @@ export default function ProductPage() {
                   onClick={() => setQty((value) => Math.min(10, value + 1))}
                   disabled={qty >= 10}
                   aria-label="Ajouter une unité"
-                  className="grid h-full w-10 place-items-center text-[#63646c] disabled:opacity-30"
+                  className="grid h-full w-10 place-items-center text-[#2a2a2e] disabled:opacity-30"
                 >
                   <Plus size={14} />
                 </button>
@@ -535,7 +535,7 @@ export default function ProductPage() {
               <button
                 type="button"
                 onClick={addToCart}
-                className="h-12 flex-1 bg-[#1b1b1f] px-6 text-[12px] uppercase tracking-[.14em] text-white transition-colors hover:bg-[#3c3c44]"
+                className="h-12 flex-1 bg-[#111113] px-6 text-[12px] uppercase tracking-[.14em] text-white transition-colors hover:bg-[#2a2a2e]"
               >
                 {added ? 'Ajouté au panier ✓' : 'Ajouter au panier'}
               </button>
@@ -551,8 +551,8 @@ export default function ProductPage() {
                 aria-label={favorite ? 'Retirer des favoris' : 'Ajouter aux favoris'}
                 className={`grid h-12 w-12 shrink-0 place-items-center border transition-colors ${
                   favorite
-                    ? 'border-[#1b1b1f] text-[#1b1b1f]'
-                    : 'border-[#d9d7d4] text-[#63646c] hover:border-[#1b1b1f] hover:text-[#1b1b1f]'
+                    ? 'border-[#111113] text-[#111113]'
+                    : 'border-[#d9d9de] text-[#2a2a2e] hover:border-[#111113] hover:text-[#111113]'
                 }`}
               >
                 <Heart size={17} strokeWidth={1.5} fill={favorite ? 'currentColor' : 'none'} />
@@ -560,14 +560,14 @@ export default function ProductPage() {
             </div>
 
             {added && (
-              <p className="mt-3 text-xs text-[#63646c]" role="status">
+              <p className="mt-3 text-xs text-[#2a2a2e]" role="status">
                 <Link to={ROUTES.cart} className="underline underline-offset-4">
                   Voir mon panier
                 </Link>
               </p>
             )}
             {notice && (
-              <p className="mt-3 text-xs text-[#9a6b6b]" role="status">
+              <p className="mt-3 text-xs text-[#c8456a]" role="status">
                 {notice}
               </p>
             )}
@@ -575,11 +575,11 @@ export default function ProductPage() {
             {/* Barre de livraison offerte : le panier en cours est compté avec
                 ce produit, sinon le message annoncerait un seuil déjà franchi. */}
             <div className="mt-7  p-4">
-              <p className="text-xs text-[#53545b]">
+              <p className="text-xs text-[#2a2a2e]">
                 {missingForFreeShipping > 0 ? (
                   <>
                     Plus que{' '}
-                    <strong className="font-medium text-[#1b1b1f]">
+                    <strong className="font-medium text-[#111113]">
                       {formatPrice(missingForFreeShipping)}
                     </strong>{' '}
                     pour la livraison offerte.
@@ -599,13 +599,13 @@ export default function ProductPage() {
                 aria-label="Progression vers la livraison offerte"
               >
                 <div
-                  className="h-full bg-[#1b1b1f] transition-[width] duration-500"
+                  className="h-full bg-[#111113] transition-[width] duration-500"
                   style={{ width: `${shippingProgress}%` }}
                 />
               </div>
             </div>
 
-            <ul className="mt-7 space-y-3 text-[13px] text-[#63646c]">
+            <ul className="mt-7 space-y-3 text-[13px] text-[#2a2a2e]">
               <li className="flex items-center gap-3">
                 <Truck aria-hidden="true" size={16} strokeWidth={1.4} />
                 Livraison en 24 - 72 h
@@ -630,25 +630,25 @@ export default function ProductPage() {
               </Accordion>
               <Accordion title="Détails du produit" defaultOpen>
                 <dl className="grid grid-cols-[auto_1fr] gap-x-6 gap-y-2">
-                  <dt className="text-[#9a9aa2]">Référence</dt>
+                  <dt className="text-[#6b6b73]">Référence</dt>
                   <dd>{product.id}</dd>
-                  <dt className="text-[#9a9aa2]">Marque</dt>
+                  <dt className="text-[#6b6b73]">Marque</dt>
                   <dd>{product.brand}</dd>
-                  <dt className="text-[#9a9aa2]">Catégorie</dt>
+                  <dt className="text-[#6b6b73]">Catégorie</dt>
                   <dd>{categoryLabel}</dd>
-                  <dt className="text-[#9a9aa2]">Rayon</dt>
+                  <dt className="text-[#6b6b73]">Rayon</dt>
                   <dd>{subcategoryLabel}</dd>
-                  <dt className="text-[#9a9aa2]">Type</dt>
+                  <dt className="text-[#6b6b73]">Type</dt>
                   <dd>{typeLabel}</dd>
                   {contenanceActuelle && (
                     <>
-                      <dt className="text-[#9a9aa2]">Contenance</dt>
+                      <dt className="text-[#6b6b73]">Contenance</dt>
                       <dd>{contenanceActuelle}</dd>
                     </>
                   )}
                   {product.shades && (
                     <>
-                      <dt className="text-[#9a9aa2]">Teintes</dt>
+                      <dt className="text-[#6b6b73]">Teintes</dt>
                       <dd>{product.shades.length} disponibles</dd>
                     </>
                   )}
@@ -678,10 +678,10 @@ export default function ProductPage() {
               {[product, ...bundle].map((item, position) => (
                 <div key={item.id} className="flex items-center gap-6">
                   {position > 0 && (
-                    <Plus aria-hidden="true" size={18} className="text-[#b9b7b4]" />
+                    <Plus aria-hidden="true" size={18} className="text-[#d9d9de]" />
                   )}
                   <Link to={productPath(item.id)} className="group w-[150px]">
-                    <div className="aspect-[4/5] overflow-hidden bg-[#f4f2f0]">
+                    <div className="aspect-[4/5] overflow-hidden bg-[#f7f5f3]">
                       {item.images?.[0] ? (
                         <img
                           src={item.images[0]}
@@ -690,15 +690,15 @@ export default function ProductPage() {
                           className="h-full w-full object-cover"
                         />
                       ) : (
-                        <span className="grid h-full place-items-center text-[10px] uppercase tracking-[.14em] text-[#b9b7b4]">
+                        <span className="grid h-full place-items-center text-[10px] uppercase tracking-[.14em] text-[#d9d9de]">
                           {item.brand}
                         </span>
                       )}
                     </div>
-                    <p className="mt-3 line-clamp-2 text-xs text-[#53545b] group-hover:underline">
+                    <p className="mt-3 line-clamp-2 text-xs text-[#2a2a2e] group-hover:underline">
                       {item.name}
                     </p>
-                    <p className="mt-1 text-xs text-[#8a8a92]">
+                    <p className="mt-1 text-xs text-[#6b6b73]">
                       {formatPrice(item.id === product.id ? prixActuel : item.price)}
                     </p>
                   </Link>
@@ -706,12 +706,12 @@ export default function ProductPage() {
               ))}
 
               <div className="ml-auto max-md:ml-0 max-md:w-full">
-                <p className="text-xs text-[#8a8a92]">Les trois ensemble</p>
-                <p className="mt-1 text-[22px] text-[#1b1b1f]">{formatPrice(bundleTotal)}</p>
+                <p className="text-xs text-[#6b6b73]">Les trois ensemble</p>
+                <p className="mt-1 text-[22px] text-[#111113]">{formatPrice(bundleTotal)}</p>
                 <button
                   type="button"
                   onClick={addBundle}
-                  className="mt-3 h-12 w-full border border-[#1b1b1f] text-[11px] px-7 text-start uppercase tracking-[.14em] text-[#1b1b1f] transition-colors hover:bg-[#1b1b1f] hover:text-white"
+                  className="mt-3 h-12 w-full border border-[#111113] text-[11px] px-7 text-start uppercase tracking-[.14em] text-[#111113] transition-colors hover:bg-[#111113] hover:text-white"
                 >
                   Ajouter les trois
                 </button>
@@ -741,7 +741,7 @@ export default function ProductPage() {
 
       {/* Barre d’achat mobile, une fois le bouton principal dépassé. */}
       <div
-        className={`fixed inset-x-0 bottom-0 z-50 flex items-center gap-3 border-t border-[#e6e4e2] bg-white/95 px-4 py-3 backdrop-blur transition-transform duration-300 lg:hidden ${
+        className={`fixed inset-x-0 bottom-0 z-50 flex items-center gap-3 border-t border-[#f5f5f6] bg-white/95 px-4 py-3 backdrop-blur transition-transform duration-300 lg:hidden ${
           ctaHidden ? 'translate-y-0' : 'translate-y-full'
         }`}
         /* Hors écran, la barre ne doit être ni cliquable ni lue à voix haute. */
@@ -749,13 +749,13 @@ export default function ProductPage() {
         inert={!ctaHidden}
       >
         <div className="min-w-0 flex-1">
-          <p className="truncate text-[11px] text-[#8a8a92]">{product.name}</p>
-          <p className="text-sm text-[#1b1b1f]">{formatPrice(prixActuel)}</p>
+          <p className="truncate text-[11px] text-[#6b6b73]">{product.name}</p>
+          <p className="text-sm text-[#111113]">{formatPrice(prixActuel)}</p>
         </div>
         <button
           type="button"
           onClick={addToCart}
-          className="h-11 shrink-0 bg-[#1b1b1f] px-6 text-[11px] uppercase tracking-[.14em] text-white"
+          className="h-11 shrink-0 bg-[#111113] px-6 text-[11px] uppercase tracking-[.14em] text-white"
         >
           {added ? 'Ajouté ✓' : 'Ajouter'}
         </button>

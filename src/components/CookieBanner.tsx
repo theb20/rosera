@@ -116,26 +116,26 @@ export default function CookieBanner() {
       }}
     >
       {/* Le cadre noir épais de la maquette : une bordure, pas une image. */}
-      <div className="border-[6px] border-[#1b1b1f] bg-white">
+      <div className="border-[6px] border-[#111113] bg-white">
         <div className="px-10 py-9 max-md:px-5 max-md:py-6">
           <div className="flex items-start justify-between gap-6">
-            <Logo size={44} asLink={false} className="max-md:[--logo-size:36px]" />
+            <Logo size={44} mobileSize={36} asLink={false} />
             {/* Refuser est un lien de même lisibilité que les boutons :
                 c’est la condition d’un choix libre. */}
             <button
               type="button"
               onClick={() => repondre(ALL_REFUSED)}
-              className="shrink-0 pt-1 text-[15px] text-[#1b1b1f] underline underline-offset-4 transition-opacity hover:opacity-60 max-md:text-[13px]"
+              className="shrink-0 pt-1 text-[15px] text-[#111113] underline underline-offset-4 transition-opacity hover:opacity-60 max-md:text-[13px]"
             >
               Continuer sans accepter
             </button>
           </div>
 
-          <h2 id="consentement-titre" className="mt-7 text-[17px] font-semibold text-[#1b1b1f] max-md:text-[15px]">
+          <h2 id="consentement-titre" className="mt-7 text-[17px] font-semibold text-[#111113] max-md:text-[15px]">
             Vous choisissez ce que ce site garde dans votre navigateur.
           </h2>
 
-          <p className="mt-3 text-[15px] leading-[1.6] text-[#4a4a52] max-md:text-[13px]">
+          <p className="mt-3 text-[15px] leading-[1.6] text-[#2a2a2e] max-md:text-[13px]">
             ROSERA ne charge aucun script publicitaire, n’a aucun partenaire de ciblage et ne revend aucune
             donnée. Trois catégories seulement, dont une que vous ne pouvez pas refuser :
           </p>
@@ -145,11 +145,11 @@ export default function CookieBanner() {
             {CATEGORIES.map((c) => {
               const reglable = c.id !== 'necessaire'
               return (
-                <li key={c.id} className="text-[15px] leading-[1.6] text-[#4a4a52] max-md:text-[13px]">
-                  <span className="font-semibold text-[#1b1b1f]">{c.titre} : </span>
+                <li key={c.id} className="text-[15px] leading-[1.6] text-[#2a2a2e] max-md:text-[13px]">
+                  <span className="font-semibold text-[#111113]">{c.titre} : </span>
                   {c.texte}
                   {detail && reglable && (
-                    <label className=" flex w-fit cursor-pointer items-center gap-3 text-[#1b1b1f]">
+                    <label className=" flex w-fit cursor-pointer items-center gap-3 text-[#111113]">
                       <input
                         type="checkbox"
                         className="peer sr-only"
@@ -169,7 +169,7 @@ export default function CookieBanner() {
                         cassé. D’où la variante posée sur le rail, qui vise son
                         enfant.
                       */}
-                      <span className="relative h-6 w-11 rounded-full bg-[#d8d4cc] transition-colors peer-checked:bg-[#1b1b1f] peer-checked:[&>span]:translate-x-5 peer-focus-visible:outline peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-[#1b1b1f]">
+                      <span className="relative h-6 w-11 rounded-full bg-[#ebebee] transition-colors peer-checked:bg-[#111113] peer-checked:[&>span]:translate-x-5 peer-focus-visible:outline peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-[#111113]">
                         <span className="absolute left-[3px] top-[3px] h-[18px] w-[18px] rounded-full bg-white transition-transform" />
                       </span>
                       <span className="text-[13px] uppercase tracking-[.08em]">
@@ -188,7 +188,7 @@ export default function CookieBanner() {
               // Aller lire n’est pas accepter : on ferme sans rien
               // autoriser, et le bouton de la page rouvrira le choix.
               onClick={() => repondre(ALL_REFUSED)}
-              className="text-[13px] tracking-[.1em] text-[#1b1b1f]  transition-opacity hover:opacity-60"
+              className="text-[13px] tracking-[.1em] text-[#111113]  transition-opacity hover:opacity-60"
             >
               En savoir plus
             </Link>
@@ -197,7 +197,7 @@ export default function CookieBanner() {
               <button
                 type="button"
                 onClick={() => (detail ? repondre(choix) : setDetail(true))}
-                className="h-[52px] border border-[#1b1b1f] px-7 text-[13px] uppercase tracking-[.1em] text-[#1b1b1f] transition-colors hover:bg-[#f3efe8] max-md:h-12 max-md:flex-1 max-md:px-4"
+                className="h-[52px] border border-[#111113] px-7 text-[13px] uppercase tracking-[.1em] text-[#111113] transition-colors hover:bg-[#f7f5f3] max-md:h-12 max-md:flex-1 max-md:px-4"
               >
                 {detail ? 'Enregistrer mes choix' : 'Personnaliser mes choix'}
               </button>

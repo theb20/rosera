@@ -30,7 +30,7 @@ export default function JoinCard({
   const perk = TIERS[0].perks[0].toLowerCase()
 
   return (
-    <div className={`bg-[#1b1b1f] p-6 text-white ${className}`}>
+    <div className={`bg-[#111113] p-6 text-white ${className}`}>
       {name && <p className="text-[17px] font-medium leading-tight">{name}</p>}
       <p className={`text-[15px] leading-[1.6] text-white/80 ${name ? 'mt-2' : ''}`}>
         Rejoignez Les Amis de la Rosera : {perk}, et des avantages qui s’ouvrent à chaque palier.
@@ -38,7 +38,7 @@ export default function JoinCard({
       <button
         type="button"
         onClick={onJoin}
-        className="mt-6 flex min-h-[48px] w-full items-center justify-center rounded-[2px] bg-white px-4 text-center text-[12px] font-medium text-[#1b1b1f] transition-colors hover:bg-white/85 focus-visible:outline focus-visible:outline-1 focus-visible:outline-offset-2 focus-visible:outline-white"
+        className="mt-6 flex min-h-[48px] w-full items-center justify-center rounded-[2px] bg-white px-4 text-center text-[12px] font-medium text-[#111113] transition-colors hover:bg-white/85 focus-visible:outline focus-visible:outline-1 focus-visible:outline-offset-2 focus-visible:outline-white"
       >
         Rejoindre le programme
       </button>

@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { apiRequest } from './api'
+import { getActiveRequests } from './loading'
 
 afterEach(() => vi.unstubAllGlobals())
 
@@ -30,5 +31,23 @@ describe('apiRequest', () => {
     )
 
     await expect(apiRequest('/v1/catalog/home-content')).rejects.toThrow('Réponse API invalide')
+  })
+
+  it('signale une requête en cours puis retire le chargement à sa résolution', async () => {
+    let resolveResponse!: (response: Response) => void
+    const response = new Promise<Response>((resolve) => {
+      resolveResponse = resolve
+    })
+    vi.stubGlobal('fetch', vi.fn(() => response))
+
+    const request = apiRequest('/v1/catalog/home-content')
+    expect(getActiveRequests()).toBe(1)
+
+    resolveResponse(new Response('{"items":[]}', {
+      status: 200,
+      headers: { 'Content-Type': 'application/json' },
+    }))
+    await expect(request).resolves.toEqual({ items: [] })
+    expect(getActiveRequests()).toBe(0)
   })
 })

@@ -73,7 +73,7 @@ export default function OrderRecap({
       </button>
 
       {open && (
-        <ul className="mt-4 flex flex-col gap-4 border-t border-[#e6e6e6] pt-4">
+        <ul className="mt-4 flex flex-col gap-4 border-t border-[#f5f5f6] pt-4">
           {lines.map((line) => (
             <li key={line.key} className="flex items-start gap-3">
               <ProductThumb product={line.product} className="h-[72px] w-[48px] shrink-0" />
@@ -97,7 +97,7 @@ export default function OrderRecap({
         </ul>
       )}
 
-      <dl className="mt-6 flex flex-col gap-3 border-t border-[#e6e6e6] pt-5 text-[15px]" aria-live="polite">
+      <dl className="mt-6 flex flex-col gap-3 border-t border-[#f5f5f6] pt-5 text-[15px]" aria-live="polite">
         <Row label="Sous-total" value={formatPrice(totals.subtotal)} />
         {totals.discount > 0 && (
           <Row label={`Remise · ${promo?.code ?? ''}`} value={`− ${formatPrice(totals.discount)}`} />
@@ -112,7 +112,7 @@ export default function OrderRecap({
         {fee > 0 && <Row label={feeLabel ?? 'Frais de paiement'} value={formatPrice(fee)} />}
       </dl>
 
-      <div className="mt-5 flex items-baseline justify-between border-t border-[#e6e6e6] pt-5">
+      <div className="mt-5 flex items-baseline justify-between border-t border-[#f5f5f6] pt-5">
         <p className="text-[17px] font-bold text-black">Total</p>
         <p className="text-right">
           <span className="block text-[24px] font-bold leading-none text-black">{formatPrice(totals.total)}</span>

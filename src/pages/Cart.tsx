@@ -102,7 +102,7 @@ export default function Cart() {
   )
 
   const header = (
-    <header className="border-b border-[#e0e0e0] bg-white">
+    <header className="border-b border-[#f5f5f6] bg-white">
       <div className="mx-auto flex w-full flex-wrap items-center justify-between gap-5 px-5 py-5 md:px-8">
         <CartTabs
           active={tab}
@@ -149,7 +149,7 @@ export default function Cart() {
       />
       {header}
       {configurationError && (
-        <p role="alert" className="mx-auto mt-4 max-w-[1320px] px-5 text-[12px] text-[#8c1d18] md:px-8">
+        <p role="alert" className="mx-auto mt-4 max-w-[1320px] px-5 text-[12px] text-[#b11c47] md:px-8">
           Les réglages du panier n’ont pas pu être chargés : {configurationError}
         </p>
       )}
@@ -211,7 +211,7 @@ export default function Cart() {
               <Collapsible label="Avez-vous un code promo ?" open>
                 <PromoCodeInput subtotal={eligibleSubtotal} />
               </Collapsible>
-              <div className="mt-6 border-t border-[#e6e6e6] pt-6">
+              <div className="mt-6 border-t border-[#f5f5f6] pt-6">
                 <Collapsible label="Carte cadeau">
                   <GiftCardInput />
                 </Collapsible>

@@ -81,7 +81,7 @@ function HeroCompact({ media }: { media: BackgroundMedia[] }) {
   }
 
   return (
-    <section className="relative h-[52svh] min-h-[300px] w-full overflow-hidden bg-[#1b1b1f]" aria-label="Campagnes à la une">
+    <section className="relative h-[52svh] min-h-[300px] w-full overflow-hidden bg-[#111113]" aria-label="Campagnes à la une">
       <div
         className="absolute inset-0"
         style={{ touchAction: 'pan-y' }}
@@ -113,8 +113,8 @@ function HeroCompact({ media }: { media: BackgroundMedia[] }) {
           {courant.title}
         </h1>
         <Link
-          to="/catalogue"
-          className="pointer-events-auto mt-4 inline-flex h-11 items-center justify-center bg-white px-7 text-[11px] uppercase tracking-[0.14em] text-[#1b1b1f]"
+          to="/"
+          className="pointer-events-auto mt-4 inline-flex h-11 items-center justify-center bg-white px-7 text-[11px] uppercase tracking-[0.14em] text-[#111113]"
         >
           Découvrir
         </Link>
@@ -150,16 +150,16 @@ function BarreCategories() {
       aria-label="Rayons"
     >
       <Link
-        to="/catalogue"
-        className="shrink-0 whitespace-nowrap bg-[#1b1b1f] px-4 py-2.5 text-[11px] uppercase tracking-[0.12em] text-white"
+        to="/"
+        className="shrink-0 whitespace-nowrap bg-[#111113] px-4 py-2.5 text-[11px] uppercase tracking-[0.12em] text-white"
       >
         Tout
       </Link>
       {CATEGORIES.map((categorie) => (
         <Link
           key={categorie.id}
-          to={`/catalogue?cat=${categorie.id}`}
-          className="shrink-0 whitespace-nowrap bg-[#f2f1ef] px-4 py-2.5 text-[11px] uppercase tracking-[0.12em] text-[#5c5c64]"
+          to={`/?cat=${categorie.id}`}
+          className="shrink-0 whitespace-nowrap bg-[#f5f5f6] px-4 py-2.5 text-[11px] uppercase tracking-[0.12em] text-[#2a2a2e]"
         >
           {categorie.label}
         </Link>
@@ -197,7 +197,7 @@ function CarteCompacte({ product }: { product: Product }) {
   return (
     <article>
       <div className="relative">
-        <Link to={href} className="block bg-[#f7f7f6]" aria-label={`Voir ${product.name}`}>
+        <Link to={href} className="block bg-[#f5f5f6]" aria-label={`Voir ${product.name}`}>
           <ProductVisual product={product} className="aspect-square" />
         </Link>
 
@@ -211,7 +211,7 @@ function CarteCompacte({ product }: { product: Product }) {
           onClick={ajouter}
           aria-label={ajoute ? `${product.name} ajouté au panier` : `Ajouter ${product.name} au panier`}
           className={`absolute -bottom-5 right-1.5 grid h-10 w-10 place-items-center rounded-full border transition-colors ${
-            ajoute ? 'border-[#1b1b1f] bg-[#1b1b1f] text-white' : 'border-[#e2e1de] bg-white text-[#1b1b1f]'
+            ajoute ? 'border-[#111113] bg-[#111113] text-white' : 'border-[#f5f5f6] bg-white text-[#111113]'
           }`}
         >
           {ajoute ? <Check size={17} strokeWidth={2} /> : <Plus size={18} strokeWidth={1.8} />}
@@ -219,17 +219,17 @@ function CarteCompacte({ product }: { product: Product }) {
       </div>
 
       <div className="px-0.5 pt-7">
-        <p className="truncate text-[10px] uppercase tracking-[0.1em] text-[#8d8f98]">{product.brand}</p>
+        <p className="truncate text-[10px] uppercase tracking-[0.1em] text-[#6b6b73]">{product.brand}</p>
         {/* Deux lignes réservées : sans cela, un nom court et un nom long
             placent leurs prix à deux hauteurs différentes sur la même rangée. */}
-        <Link to={href} className="mt-1 line-clamp-2 block min-h-[34px] text-[13px] leading-snug text-[#44444a]">
+        <Link to={href} className="mt-1 line-clamp-2 block min-h-[34px] text-[13px] leading-snug text-[#2a2a2e]">
           {product.name}
         </Link>
-        <p className="mt-1.5 text-[13px] font-medium text-[#1b1b1f]">
-          {teintes.length > 0 && <span className="mr-1 text-[11px] font-normal text-[#8d8f98]">dès</span>}
+        <p className="mt-1.5 text-[13px] font-medium text-[#111113]">
+          {teintes.length > 0 && <span className="mr-1 text-[11px] font-normal text-[#6b6b73]">dès</span>}
           <span className={!teintes.length && product.oldPrice ? 'text-rose-fonce' : ''}>{formatPrice(prix)}</span>
           {!teintes.length && product.oldPrice && (
-            <span className="ml-1.5 text-[11px] font-normal text-[#8d8f98] line-through">
+            <span className="ml-1.5 text-[11px] font-normal text-[#6b6b73] line-through">
               {formatPrice(product.oldPrice)}
             </span>
           )}
@@ -243,7 +243,7 @@ function CarteCompacte({ product }: { product: Product }) {
 function Grille({
   title,
   products,
-  link = '/catalogue',
+  link = '/',
   linkLabel = 'Tout voir',
 }: {
   title: string
@@ -256,8 +256,8 @@ function Grille({
   return (
     <section className="mt-9">
       <div className="mb-4 flex items-baseline justify-between px-4">
-        <h2 className="font-display text-[19px] font-normal text-[#1b1b1f]">{title}</h2>
-        <Link to={link} className="shrink-0 border-b border-[#b9b8b4] pb-0.5 text-[11px] text-[#6c6d75]">
+        <h2 className="font-display text-[19px] font-normal text-[#111113]">{title}</h2>
+        <Link to={link} className="shrink-0 border-b border-[#d9d9de] pb-0.5 text-[11px] text-[#6b6b73]">
           {linkLabel}
         </Link>
       </div>
@@ -277,7 +277,7 @@ function Grille({
 function Bandeau({ image, surtitre, titre, lien }: { image: string; surtitre: string; titre: string; lien: string }) {
   return (
     <section className="mt-10">
-      <Link to={lien} className="relative block h-[260px] overflow-hidden bg-[#ece9e4]">
+      <Link to={lien} className="relative block h-[260px] overflow-hidden bg-[#f7f5f3]">
         <img src={image} alt="" className="h-full w-full object-cover" loading="lazy" decoding="async" />
         <div className="absolute inset-0 bg-gradient-to-t from-black/65 via-black/15 to-transparent" />
         <div className="absolute inset-x-0 bottom-0 p-5 text-white">
@@ -341,7 +341,7 @@ export default function HomeMobile({
         image="/imgs/flyers/card2.png"
         surtitre="Prêt à offrir"
         titre="Coffrets et parfums signature"
-        lien="/catalogue?cat=parfum"
+        lien="/?cat=parfum"
       />
 
       <Grille title="Édition limitée" products={grilleEditions} linkLabel="Explorer" />
@@ -350,7 +350,7 @@ export default function HomeMobile({
         image="/imgs/flyers/card1.png"
         surtitre="Petits prix"
         titre="Moins de 10 000 FCFA"
-        lien="/catalogue"
+        lien="/"
       />
 
       <Grille title="La sélection ROSERA" products={grilleSelection} linkLabel="Tout le catalogue" />

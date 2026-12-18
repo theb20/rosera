@@ -4,7 +4,6 @@ import (
 	"context"
 	"crypto/rand"
 	"crypto/sha256"
-	"crypto/subtle"
 	"database/sql"
 	"encoding/hex"
 	"encoding/json"
@@ -21,6 +20,7 @@ import (
 
 	"github.com/theb20/rosera/backend/internal/database"
 	"github.com/theb20/rosera/backend/internal/httpx"
+	"github.com/theb20/rosera/backend/internal/password"
 )
 
 const (
@@ -55,15 +55,28 @@ func main() {
 	}
 	defer db.Close()
 
-	email := strings.ToLower(env("ADMIN_EMAIL", "admin@rosera.local"))
-	password := os.Getenv("ADMIN_PASSWORD")
-	if password == "" {
-		password = "change-me"
+	// Un démarrage sans compte n'est pas une erreur fatale: sur un déploiement
+	// neuf, le service doit tourner pour que la pile monte, et c'est seulement
+	// ensuite qu'on crée le premier administrateur. Sans compte, /v1/auth/login
+	// répond 401 de toute façon — l'avertissement est là pour qu'on ne cherche
+	// pas longtemps pourquoi la connexion est refusée.
+	var comptes int
+	if err := db.QueryRow(`SELECT count(*) FROM admin_users WHERE status='active'`).Scan(&comptes); err != nil {
+		// Jamais fatal: les sept services ouvrent le même fichier SQLite au
+		// même instant au démarrage, et un verrou passager ici tuerait le
+		// processus — donc, via le lanceur, tout le conteneur. Ce comptage
+		// n'est qu'un avertissement de confort; l'authentification, elle,
+		// relit la table à chaque connexion.
+		log.Printf("impossible de compter les administrateurs: %v", err)
+	} else if comptes == 0 {
+		log.Print("ATTENTION: aucun administrateur actif en base, toute connexion sera refusée. " +
+			"Créez un compte avec `adminuser -email <adresse>`.")
 	}
+
 	limiter := &loginAttempts{failures: make(map[string]failureWindow)}
 	mux := http.NewServeMux()
 	mux.HandleFunc("/healthz", httpx.Health("auth"))
-	mux.HandleFunc("/v1/auth/login", loginHandler(db, email, password, limiter))
+	mux.HandleFunc("/v1/auth/login", loginHandler(db, limiter))
 	mux.HandleFunc("/v1/auth/me", sessionHandler(db))
 	mux.HandleFunc("/v1/auth/logout", logoutHandler(db))
 
@@ -71,7 +84,7 @@ func main() {
 	log.Fatal(http.ListenAndServe(":"+port, httpx.CORS(mux)))
 }
 
-func loginHandler(db *database.DB, email, password string, limiter *loginAttempts) http.HandlerFunc {
+func loginHandler(db *database.DB, limiter *loginAttempts) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		if !httpx.Method(w, r, http.MethodPost) {
 			return
@@ -93,14 +106,48 @@ func loginHandler(db *database.DB, email, password string, limiter *loginAttempt
 			httpx.Error(w, http.StatusBadRequest, "invalid JSON")
 			return
 		}
-		emailMatches := subtle.ConstantTimeCompare([]byte(strings.ToLower(strings.TrimSpace(input.Email))), []byte(email))
-		passwordMatches := subtle.ConstantTimeCompare([]byte(input.Password), []byte(password))
-		if emailMatches&passwordMatches != 1 {
+		email := strings.ToLower(strings.TrimSpace(input.Email))
+
+		var (
+			adminID    string
+			adminName  string
+			hash       string
+			salt       string
+			iterations int
+		)
+		err := db.QueryRowContext(r.Context(),
+			`SELECT id,name,password_hash,password_salt,password_iterations FROM admin_users
+				WHERE email=? COLLATE NOCASE AND status='active'`, email).
+			Scan(&adminID, &adminName, &hash, &salt, &iterations)
+		if errors.Is(err, sql.ErrNoRows) {
+			// Même coût de calcul que pour une adresse connue: sans cela, la
+			// durée de la réponse révélerait quelles adresses sont des comptes.
+			password.VerifyDummy(input.Password)
+			limiter.fail(ip, time.Now())
+			httpx.Error(w, http.StatusUnauthorized, "invalid credentials")
+			return
+		}
+		if err != nil {
+			log.Printf("read admin user: %v", err)
+			httpx.Error(w, http.StatusInternalServerError, "could not verify credentials")
+			return
+		}
+
+		matches, _, err := password.Verify(input.Password, salt, iterations, hash)
+		if err != nil {
+			log.Printf("verify admin password: %v", err)
+			httpx.Error(w, http.StatusInternalServerError, "could not verify credentials")
+			return
+		}
+		if !matches {
 			limiter.fail(ip, time.Now())
 			httpx.Error(w, http.StatusUnauthorized, "invalid credentials")
 			return
 		}
 		limiter.clear(ip)
+		if adminName == "" {
+			adminName = email
+		}
 
 		token, err := randomToken()
 		if err != nil {
@@ -122,9 +169,14 @@ func loginHandler(db *database.DB, email, password string, limiter *loginAttempt
 		}
 		if _, err := tx.ExecContext(r.Context(), `INSERT INTO admin_sessions
 			(token_hash,email,name,created_at,expires_at) VALUES(?,?,?,?,?)`,
-			hashToken(token), email, "Administrateur ROSERA",
+			hashToken(token), email, adminName,
 			now.Format(time.RFC3339), expires.Format(time.RFC3339)); err != nil {
 			httpx.Error(w, http.StatusInternalServerError, "could not persist session")
+			return
+		}
+		if _, err := tx.ExecContext(r.Context(), `UPDATE admin_users SET last_login_at=? WHERE id=?`,
+			now.Format(time.RFC3339), adminID); err != nil {
+			httpx.Error(w, http.StatusInternalServerError, "could not record login")
 			return
 		}
 		if err := auditAdminSession(r.Context(), tx, email, "admin-login", hashToken(token), now); err != nil {

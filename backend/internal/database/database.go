@@ -214,7 +214,10 @@ func (db *DB) migrate(ctx context.Context) error {
 	if err := db.migrateVersion17(ctx); err != nil {
 		return err
 	}
-	return db.migrateVersion18(ctx)
+	if err := db.migrateVersion18(ctx); err != nil {
+		return err
+	}
+	return db.migrateVersion19(ctx)
 }
 
 func (db *DB) migrateVersion2(ctx context.Context) error {
@@ -1126,6 +1129,55 @@ func (db *DB) migrateVersion18(ctx context.Context) error {
 	}
 	if err := tx.Commit(); err != nil {
 		return fmt.Errorf("commit schema migration 18: %w", err)
+	}
+	return nil
+}
+
+// migrateVersion19 sort le compte administrateur du fichier de configuration.
+//
+// Il vivait jusqu'ici dans deux variables d'environnement, dont un mot de
+// passe comparé en clair: aucune empreinte, aucun moyen de le changer sans
+// redéployer, et des valeurs par défaut (`admin@rosera.local` / `change-me`)
+// qu'un déploiement distrait exposait tel quel. Les administrateurs sont
+// désormais des lignes, hachées comme les clientes.
+func (db *DB) migrateVersion19(ctx context.Context) error {
+	var version int
+	if err := db.QueryRowContext(ctx, `SELECT COALESCE(MAX(version), 0) FROM schema_migrations`).Scan(&version); err != nil {
+		return fmt.Errorf("read schema version: %w", err)
+	}
+	if version >= 19 {
+		return nil
+	}
+
+	tx, err := db.BeginTx(ctx, nil)
+	if err != nil {
+		return fmt.Errorf("begin schema migration 19: %w", err)
+	}
+	defer tx.Rollback()
+
+	for _, statement := range []string{
+		`CREATE TABLE IF NOT EXISTS admin_users (
+			id TEXT PRIMARY KEY,
+			email TEXT NOT NULL COLLATE NOCASE UNIQUE,
+			name TEXT NOT NULL DEFAULT '',
+			password_hash TEXT NOT NULL,
+			password_salt TEXT NOT NULL,
+			password_iterations INTEGER NOT NULL,
+			status TEXT NOT NULL DEFAULT 'active' CHECK(status IN ('active','suspended')),
+			created_at TEXT NOT NULL,
+			updated_at TEXT NOT NULL,
+			last_login_at TEXT
+		)`,
+		`CREATE INDEX IF NOT EXISTS idx_admin_users_actifs ON admin_users(status, email)`,
+
+		`INSERT OR IGNORE INTO schema_migrations(version) VALUES (19)`,
+	} {
+		if _, err := tx.ExecContext(ctx, statement); err != nil {
+			return fmt.Errorf("apply database schema migration 19: %w", err)
+		}
+	}
+	if err := tx.Commit(); err != nil {
+		return fmt.Errorf("commit schema migration 19: %w", err)
 	}
 	return nil
 }

@@ -38,14 +38,14 @@ export default function CheckoutBar() {
     <div className="fixed inset-x-0 bottom-0 z-40 bg-white lg:hidden">
       {/* Panneau de détail : replié, il ne coûte qu’une ligne de hauteur. */}
       {open && (
-        <div className="max-h-[60vh] overflow-y-auto border-t border-[#d6d6d6] bg-white px-5 py-6 md:px-8">
+        <div className="max-h-[60vh] overflow-y-auto border-t border-[#d9d9de] bg-white px-5 py-6 md:px-8">
           <div className="mx-auto w-full max-w-[1440px] md:max-w-[560px] md:ml-auto md:mr-[max(2rem,calc((100vw-1440px)/2+2rem))]">
             <OrderSummary />
           </div>
         </div>
       )}
 
-      <div className="border-t border-[#d6d6d6]">
+      <div className="border-t border-[#d9d9de]">
         <div className="mx-auto flex w-full max-w-[1440px] flex-col gap-3 px-5 py-4 md:flex-row md:items-center md:justify-between md:px-8">
           <div className="min-w-0">
             <p className="flex items-baseline gap-3 text-[13px] uppercase tracking-grotesk text-black">

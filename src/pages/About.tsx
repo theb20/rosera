@@ -40,19 +40,19 @@ export default function About() {
       body: (
         <>
           <p>
-            <span className="text-[#2e2e33]">Ce que nous affichons est ce que nous pratiquons.</span> Les prix
+            <span className="text-[#111113]">Ce que nous affichons est ce que nous pratiquons.</span> Les prix
             sont toutes taxes comprises, les frais de livraison annoncés avant le paiement, et aucun montant
             n’apparaît au dernier moment.
           </p>
           <p>
-            <span className="text-[#2e2e33]">Les avis ne sont ni achetés ni filtrés.</span> Seuls sont retirés les
+            <span className="text-[#111113]">Les avis ne sont ni achetés ni filtrés.</span> Seuls sont retirés les
             propos injurieux et les contenus sans rapport avec le produit.
           </p>
           <p>
-            <span className="text-[#2e2e33]">Vos informations ne sont pas une marchandise.</span> Elles servent à
+            <span className="text-[#111113]">Vos informations ne sont pas une marchandise.</span> Elles servent à
             livrer vos commandes et à vous écrire si vous l’avez demandé. Elles ne sont ni vendues ni cédées à des
             fins publicitaires — c’est détaillé dans{' '}
-            <Link to={ROUTES.privacy} className="text-[#2e2e33] underline underline-offset-4">
+            <Link to={ROUTES.privacy} className="text-[#111113] underline underline-offset-4">
               notre politique de confidentialité
             </Link>
             .

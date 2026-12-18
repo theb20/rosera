@@ -17,9 +17,9 @@ export { StarRating }
 /** Palettes du bandeau de section : sur fond clair, ou posé sur un visuel. */
 const headerTones = {
   dark: {
-    title: 'text-[#44444a]',
-    subtitle: 'text-[#747681]',
-    link: 'border-[#67676d] text-[#4d4d55]',
+    title: 'text-[#2a2a2e]',
+    subtitle: 'text-[#6b6b73]',
+    link: 'border-[#2a2a2e] text-[#2a2a2e]',
   },
   light: {
     title: 'text-white',
@@ -107,7 +107,7 @@ export function CarouselArrow({
   const Icon = direction === 'left' ? ArrowLeft : ArrowRight
   return (
     <button
-      className={`absolute top-[40%] z-10 grid h-[38px] w-[38px] -translate-y-1/2 place-items-center rounded-full border border-[#deddda] bg-white/95 text-[#55555b] ${direction === 'left' ? 'left-2' : 'right-2'}`}
+      className={`absolute top-[40%] z-10 grid h-[38px] w-[38px] -translate-y-1/2 place-items-center rounded-full border border-[#f5f5f6] bg-white/95 text-[#2a2a2e] ${direction === 'left' ? 'left-2' : 'right-2'}`}
       onClick={onClick}
       aria-label={label}
       type="button"
@@ -121,7 +121,8 @@ export function CarouselArrow({
  * Le h1 suit le slide affiché : les autres sont masqués aux lecteurs d’écran,
  * donc le poser sur le premier laisserait la page sans titre de niveau 1.
  */
-const heroTitleClass = 'mb-2 mt-3 w-full break-words font-display text-[clamp(30px,4vw,58px)] font-normal leading-[1.1]'
+const heroTitleClass =
+  'w-full break-words font-display text-[clamp(32px,4.4vw,62px)] font-semibold leading-[1.05] tracking-[-0.03em] [text-shadow:0_2px_24px_rgba(0,0,0,.45)]'
 
 /** Temps d’affichage d’un slide avant de passer au suivant. */
 const SLIDE_INTERVAL = 6000
@@ -289,21 +290,27 @@ export function HeroCarousel({
             <div className="pointer-events-none absolute inset-0 bg-gradient-to-t from-black/50 via-black/0 via-45% to-transparent" />
             <div className="pointer-events-none absolute inset-0 bg-gradient-to-l from-black/35 via-transparent to-black/15" />
 
-              <div className="absolute top-[8%] left-[6%] z-10 flex  w-[min(460px,98vw)] flex-col items-end text-start text-white [text-shadow:0_1px_2px_rgba(0,0,0,.45),0_2px_20px_rgba(0,0,0,.5)] max-md:bottom-[52px] max-md:left-5 max-md:right-5 max-md:w-auto  ">
+              {/*
+                Un seul bloc de titre, en bas à gauche.
 
+                Il y en avait deux : le même titre en haut à gauche et en bas
+                à droite, chacun dans sa taille. Deux fois le même mot sur la
+                même image ne fait pas une composition, cela fait un doublon —
+                et les lecteurs d'écran l'annonçaient deux fois.
+
+                En bas à gauche parce que c'est là que le dégradé assombrit
+                l'image, donc là où du texte blanc reste lisible quelle que
+                soit la photographie.
+              */}
+              <div className="absolute bottom-[10%] left-[6%] z-10 flex w-[min(560px,88vw)] flex-col items-start gap-6 text-start text-white max-md:bottom-[52px] max-md:left-5 max-md:right-5 max-md:w-auto">
                 {index === activeIndex
                   ? <h1 className={heroTitleClass}>{item.title}</h1>
                   : <h2 className={heroTitleClass}>{item.title}</h2>}
 
-              </div>
-
-              <div className="absolute bottom-[8%] right-[6%] z-10 flex w-[min(460px,88vw)] flex-col items-end text-end text-white [text-shadow:0_1px_2px_rgba(0,0,0,.45),0_2px_20px_rgba(0,0,0,.5)] max-md:bottom-[52px] max-md:left-5 max-md:right-5 max-md:w-auto gap-7 font-display 
-             font-normal ">
-                
-
-                {<h2 className="text-5xl ">{item.title}</h2>}
-
-                <Link className="border-b border-white pb-1 text-xs uppercase font-normal transition-colors hover:text-white/80" to="/catalogue">
+                <Link
+                  className="inline-flex h-12 items-center justify-center bg-white px-8 text-[11px] font-medium uppercase tracking-[0.14em] text-[#111113] transition-colors hover:bg-white/90"
+                  to="/"
+                >
                   Découvrir la collection
                 </Link>
               </div>
@@ -346,7 +353,7 @@ function CategoryChip({ label, active, onClick }: { label: string; active: boole
       className={` p-4 text-[11px] mb-4 uppercase tracking-[0.12em] font-normal transition-colors ${
         active
           ? ' bg-black text-white'
-          : ' bg-gray-100 text-[#5c5c64] hover:border-[#b39a75] hover:text-[#44444a]'
+          : ' bg-gray-100 text-[#2a2a2e] hover:border-[#6b6b73] hover:text-[#2a2a2e]'
       }`}
     >
       {label}
@@ -506,19 +513,19 @@ export function HolidayEdit() {
       <SectionHeader
         title="Une sélection festive"
         subtitle="Célébrez les beaux moments avec des créations parfumées et des présents choisis avec soin."
-        link="/catalogue"
+        link="/"
         linkLabel="Découvrir les idées cadeaux"
       />
       </div>
       <div className="grid grid-cols-4 gap-1 max-md:grid-cols-2 max-sm:gap-y-6">
         {holidayCards.map(({ title, copy, href }, i) => (
-          <Link className="min-w-0" to="/catalogue" key={title}>
+          <Link className="min-w-0" to="/" key={title}>
             <div data-fx="mask" data-fx-delay={i * 0.08} className="relative grid aspect-[1.08/1] place-items-center overflow-hidden">
               <img src={href} alt="" className="absolute inset-0 h-full w-full object-cover" />
             </div>
             <div data-fx="reveal" data-fx-delay={0.3 + i * 0.08}>
-              <h3 className="mx-3 mt-4 text-[31px] zeyada font-normal text-[#57575e] max-sm:text-lg">{title}</h3>
-              <p className="mx-3 mt-1 text-[13px] leading-relaxed text-[#777984]">{copy}</p>
+              <h3 className="mx-3 mt-4 text-[31px] zeyada font-normal text-[#2a2a2e] max-sm:text-lg">{title}</h3>
+              <p className="mx-3 mt-1 text-[13px] leading-relaxed text-[#6b6b73]">{copy}</p>
             </div>
           </Link>
         ))}
@@ -541,9 +548,9 @@ export function MaisonStories() {
           <div data-fx="parallax" data-fx-speed="0.12" className="relative grid aspect-[1.55/1] place-items-center overflow-hidden">
             <img src={src} alt="" className="absolute inset-0 h-full w-full object-cover" />
           </div>
-          <h3 className="mx-2 mt-5 font-display text-[25px] font-normal text-[#57575e]">{title}</h3>
-          <p className="mx-2 mt-2 min-h-[62px] text-sm leading-relaxed text-[#777984] max-md:min-h-0">{copy}</p>
-          <Link className="mx-2 mt-4 inline-block border-b border-[#64646a] pb-1 text-[11px] uppercase tracking-[.08em] text-[#58585e]" to="/catalogue">{action}</Link>
+          <h3 className="mx-2 mt-5 font-display text-[25px] font-normal text-[#2a2a2e]">{title}</h3>
+          <p className="mx-2 mt-2 min-h-[62px] text-sm leading-relaxed text-[#6b6b73] max-md:min-h-0">{copy}</p>
+          <Link className="mx-2 mt-4 inline-block border-b border-[#2a2a2e] pb-1 text-[11px] uppercase tracking-[.08em] text-[#2a2a2e]" to="/">{action}</Link>
         </article>
       ))}
     </section>
@@ -563,18 +570,18 @@ export function CollectionGallery() {
       <SectionHeader
         title="Les collections"
         subtitle="Des créations singulières pour exprimer chaque facette de votre personnalité."
-        link="/catalogue"
+        link="/"
         linkLabel="Découvrir toutes les collections"
       />
       <div className="grid grid-cols-4 gap-1 max-md:grid-cols-2">
         {collections.map(({ title, copy, src }, i) => (
-          <Link className="min-w-0" to="/catalogue" key={title}>
+          <Link className="min-w-0" to="/" key={title}>
             <div data-fx="mask" data-fx-delay={i * 0.1} className="relative grid aspect-[.94/1] place-items-center overflow-hidden">
               <img src={src} alt="" className="absolute inset-0 h-full w-full object-cover" />
             </div>
-            <h3 className="mt-4 zeyada text-[30px] font-normal text-[#57575e]">{title}</h3>
-            <p className="mt-1 min-h-10 text-xs leading-relaxed text-[#777984]">{copy}</p>
-            <span className="mt-3 inline-block border-b border-[#64646a] pb-1 text-[10px] uppercase tracking-[.1em] text-[#58585e]">Découvrir</span>
+            <h3 className="mt-4 zeyada text-[30px] font-normal text-[#2a2a2e]">{title}</h3>
+            <p className="mt-1 min-h-10 text-xs leading-relaxed text-[#6b6b73]">{copy}</p>
+            <span className="mt-3 inline-block border-b border-[#2a2a2e] pb-1 text-[10px] uppercase tracking-[.1em] text-[#2a2a2e]">Découvrir</span>
           </Link>
         ))}
       </div>
@@ -636,7 +643,7 @@ export function MaisonFilm({ media = SHOWCASE_MEDIA }: { media?: ShowcaseItem[] 
                 Images et films de nos collections, à parcourir comme une vitrine.
               </Handwriting>
             }
-            link="/catalogue"
+            link="/"
             linkLabel="Découvrir"
             tone="light"
             align="center"

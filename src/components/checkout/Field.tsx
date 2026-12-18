@@ -44,7 +44,7 @@ export default function Field({ label, error, hint, wide = false, required, ...i
         aria-invalid={error ? true : undefined}
         aria-describedby={[hint ? hintId : null, error ? errorId : null].filter(Boolean).join(' ') || undefined}
         className={`mt-2 h-12 w-full shrink-0 rounded-[4px] border bg-white px-4 text-[15px] text-black outline-none placeholder:text-texte-gris ${
-          error ? 'border-black' : 'border-[#d6d6d6] focus:border-black'
+          error ? 'border-black' : 'border-[#d9d9de] focus:border-black'
         } ${FOCUS}`}
       />
       {error && (

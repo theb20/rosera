@@ -39,7 +39,7 @@ export default function Privacy() {
             la donnez vous-même en rejoignant le programme de fidélité.
           </p>
           <p>
-            <span className="text-[#2e2e33]">Nous ne conservons aucune coordonnée bancaire.</span> Les règlements
+            <span className="text-[#111113]">Nous ne conservons aucune coordonnée bancaire.</span> Les règlements
             par carte se font sur la page sécurisée de l’établissement financier.
           </p>
         </>
@@ -53,19 +53,19 @@ export default function Privacy() {
           <Bullets
             items={[
               <>
-                <span className="text-[#2e2e33]">Préparer et livrer</span> — nom, téléphone et adresse sont
+                <span className="text-[#111113]">Préparer et livrer</span> — nom, téléphone et adresse sont
                 communiqués au livreur chargé de votre commande.
               </>,
               <>
-                <span className="text-[#2e2e33]">Vous écrire</span> — confirmation de commande et suivi, puis
+                <span className="text-[#111113]">Vous écrire</span> — confirmation de commande et suivi, puis
                 nouveautés et ventes privées si vous l’avez demandé.
               </>,
               <>
-                <span className="text-[#2e2e33]">Traiter vos demandes</span> — le service client consulte le
+                <span className="text-[#111113]">Traiter vos demandes</span> — le service client consulte le
                 message et l’adresse que vous avez fournis; aucune réponse automatique par e-mail n’est activée.
               </>,
               <>
-                <span className="text-[#2e2e33]">Tenir la comptabilité</span> — les éléments d’une commande payée
+                <span className="text-[#111113]">Tenir la comptabilité</span> — les éléments d’une commande payée
                 sont conservés le temps imposé par la loi.
               </>,
             ]}
@@ -98,7 +98,7 @@ export default function Privacy() {
           />
           <p>
             Les autres éléments de cette liste restent dans votre navigateur. Vous pouvez les effacer depuis{' '}
-            <Link to={`${ROUTES.account}?onglet=preferences`} className="text-[#2e2e33] underline underline-offset-4">
+            <Link to={`${ROUTES.account}?onglet=preferences`} className="text-[#111113] underline underline-offset-4">
               vos préférences
             </Link>
             , ou en vidant les données de site dans votre navigateur.
@@ -148,7 +148,7 @@ export default function Privacy() {
         <>
           <p>
             Vous pouvez consulter, corriger ou faire supprimer vos informations à tout moment. La page{' '}
-            <Link to={`${ROUTES.account}?onglet=preferences`} className="text-[#2e2e33] underline underline-offset-4">
+            <Link to={`${ROUTES.account}?onglet=preferences`} className="text-[#111113] underline underline-offset-4">
               Mes préférences
             </Link>{' '}
             permet de le faire vous-même, immédiatement.

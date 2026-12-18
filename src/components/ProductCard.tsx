@@ -18,7 +18,7 @@ export default function ProductCard({ product }: { product: Product }) {
   return (
     <Card
       className="group shrink-0 basis-[calc((100%-36px)/4)] snap-start bg-white max-md:basis-[68%] min-w-[205px]"
-      mediaClassName="bg-[#f7f7f6]"
+      mediaClassName="bg-[#f5f5f6]"
       media={
         <Link to={href} className="block" aria-label={`Voir ${product.name}`}>
           {/*
@@ -46,11 +46,11 @@ export default function ProductCard({ product }: { product: Product }) {
       }
       bodyClassName="px-2.5 pb-3 pt-3"
     >
-      <p className="mb-1.5  text-[17px] font-normal text-[#5e5e65]">{product.brand}</p>
+      <p className="mb-1.5  text-[17px] font-normal text-[#2a2a2e]">{product.brand}</p>
 
-      <Link to={href} className="line-clamp-2 zeyada min-h-[38px] font-display text-xl leading-snug text-[#777984] hover:underline">{product.name}</Link>
+      <Link to={href} className="line-clamp-2 zeyada min-h-[38px] font-display text-xl leading-snug text-[#6b6b73] hover:underline">{product.name}</Link>
 
-      <div className="mt-2 flex items-baseline gap-2 text-sm font-medium text-[#4c4c53]">
+      <div className="mt-2 flex items-baseline gap-2 text-sm font-medium text-[#2a2a2e]">
         {shadeProducts.length > 0 && <span className="text-xs font-normal text-neutral-500">À partir de</span>}
         <span className={!shadeProducts.length && product.oldPrice ? 'text-rose-fonce' : ''}>
           {formatPrice(startingPrice)}
@@ -64,7 +64,7 @@ export default function ProductCard({ product }: { product: Product }) {
 
       <button
         onClick={() => add(defaultProduct.id, defaultProduct.shades?.[0])}
-        className="mt-2.5 h-9 w-full border border-[#d5d4d2] text-[10px] font-medium uppercase tracking-[.08em] text-[#62636b] transition hover:bg-[#42434a] hover:text-white"
+        className="mt-2.5 h-9 w-full border border-[#d9d9de] text-[10px] font-medium uppercase tracking-[.08em] text-[#2a2a2e] transition hover:bg-[#2a2a2e] hover:text-white"
         type="button"
       >
         Ajouter au panier

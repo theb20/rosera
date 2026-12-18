@@ -70,8 +70,10 @@ gateway est exposée sur le port Railway `PORT`.
 Attachez un volume persistant sur `/data` et définissez `DATA_DIR=/data`.
 N’utilisez qu’une réplique et désactivez Serverless : les services partagent
 un fichier SQLite. Réglez le health check sur `/healthz` et définissez
-`CORS_ALLOWED_ORIGINS`, `ADMIN_EMAIL` et `ADMIN_PASSWORD` comme variables
-Railway; ne placez aucun secret ni fichier de données dans le dépôt. Le fichier
+`CORS_ALLOWED_ORIGINS` comme variable Railway; ne placez aucun secret ni
+fichier de données dans le dépôt. Le compte administrateur ne se configure
+plus par variable d’environnement : voir « Comptes administrateur » plus bas.
+Le fichier
 `.dockerignore` exclut les données locales et les fichiers d’environnement du
 contexte de build.
 
@@ -120,13 +122,48 @@ contexte de build.
   administrateur requise.
 
 Les écritures administratives valident le token en interrogeant le service
-auth. Les identifiants par défaut et le mot de passe de développement peuvent
-être remplacés par `ADMIN_EMAIL` et `ADMIN_PASSWORD`; définissez des valeurs
-fortes avant tout environnement partagé. Les sessions administrateur expirent
+auth. Les sessions administrateur expirent
 après huit heures, sont conservées dans SQLite sous forme de hash de jeton, et
 peuvent être révoquées à la déconnexion. Les connexions et déconnexions
 réussies sont ajoutées au journal d’activité. Les tentatives de connexion sont
 limitées par adresse IP dans le processus auth.
+
+### Comptes administrateur
+
+Les administrateurs sont des lignes de la table `admin_users` (migration 19),
+avec un mot de passe haché en PBKDF2-HMAC-SHA256 — 600 000 itérations, sel de
+16 octets par compte, le même schéma que les comptes clientes. Il n’y a plus
+de `ADMIN_EMAIL` ni de `ADMIN_PASSWORD` : le mot de passe n’était pas haché,
+il ne pouvait pas changer sans redéploiement, et les valeurs de repli
+(`admin@rosera.local` / `change-me`) rendaient publique toute installation
+démarrée sans ces variables. Au démarrage, le service
+auth journalise un avertissement tant qu’aucun compte actif n’existe, et toute
+tentative de connexion est refusée.
+
+La commande `adminuser` gère ces comptes. Le mot de passe n’est jamais passé
+en argument — il serait lisible dans `ps` et dans l’historique du shell — mais
+demandé sur l’entrée standard, sans écho :
+
+```sh
+go run ./cmd/adminuser -email vous@example.com -name "Votre Nom"  # créer
+go run ./cmd/adminuser -email vous@example.com                    # changer le mot de passe
+go run ./cmd/adminuser -list                                      # lister
+go run ./cmd/adminuser -email ancien@example.com -suspend         # couper l'accès
+go run ./cmd/adminuser -email ancien@example.com -activate        # rétablir
+```
+
+En conteneur, l’image embarque le binaire mais son point d’entrée est le
+lanceur, il faut donc le court-circuiter :
+
+```sh
+docker compose run --rm -it --entrypoint /app/adminuser auth -email <adresse>
+```
+
+Pour
+un script non interactif, le mot de passe peut être lu depuis un tube
+(`printf %s "$MDP" | go run ./cmd/adminuser -email …`) ; dans ce cas il n’est
+pas redemandé en confirmation. Changer un mot de passe ferme toutes les
+sessions ouvertes de ce compte.
 
 Les migrations SQLite 8, 9 et 10 ajoutent respectivement `site_content` pour
 les bannières et le menu, `carts` pour le suivi des paniers et le coût unitaire

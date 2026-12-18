@@ -1,23 +1,42 @@
-@import url('https://fonts.googleapis.com/css2?family=Edu+VIC+WA+NT+Hand:wght@400..700&family=Zeyada&display=swap');
-@import url('https://fonts.googleapis.com/css2?family=Dancing+Script:wght@400..700&family=Edu+VIC+WA+NT+Hand:wght@400..700&family=Zeyada&display=swap');
-@import url('https://fonts.googleapis.com/css2?family=Cormorant+Garamond:wght@300;400;500;600&family=Dancing+Script:wght@400..700&family=Edu+VIC+WA+NT+Hand:wght@400..700&family=Kaushan+Script&family=Pinyon+Script&family=Zeyada&display=swap');
+/*
+ * Une famille pour la boutique, deux pour la carte de fidélité.
+ *
+ * Il y en avait six, appelées par trois imports qui se recouvraient : une
+ * anglaise, une script, une main d'écolier, une Garamond, plus Georgia et
+ * Helvetica. Six voix pour un seul discours — et des titres de section
+ * manuscrits qu'il fallait déchiffrer plutôt que lire.
+ *
+ * Inter porte désormais toute l'interface. C'est un caractère de lecture à
+ * l'écran : ses chiffres s'alignent, ses capitales restent lisibles en
+ * petit, et il tient aussi bien un prix qu'un titre de 56 pixels. La
+ * hiérarchie se fait par la graisse et l'interlettrage, non par un
+ * changement d'alphabet.
+ *
+ * Cormorant et Pinyon ne subsistent que pour la carte de fidélité, qui
+ * imite un bon cadeau imprimé : c'est un objet, pas une page.
+ */
+@import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Manrope:wght@400;500;600;700;800&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&family=Cormorant+Garamond:wght@300;400;500;600&family=Pinyon+Script&display=swap');
 @import "tailwindcss";
 
 
 @theme {
-  --color-rose-poudre: #fce1e4;
-  --color-rose-clair: #fce1e4;
-  --color-rose-fonce: #8b0a1a;
+  --color-rose-poudre: #fbeef2;
+  --color-rose-clair: #fbeef2;
+  --color-rose-fonce: #b11c47;
   /* Bordeaux de la carte de fidélité : plus sourd et plus profond que le
      rose foncé de la boutique, pour que la carte se tienne comme un objet
      imprimé et non comme un bloc de l’interface. */
-  --color-bordeaux: #6b1230;
-  --color-bordeaux-clair: #8a2345;
+  --color-bordeaux: #b11c47;
+  --color-bordeaux-clair: #c8456a;
   --color-noir: #000000;
-  --color-creme: #faf7f5;
-  --color-or: #c9a35c;
-  --font-display: Georgia, "Times New Roman", serif;
-  --font-sans: "Helvetica Neue", Helvetica, Arial, sans-serif;
+  --color-creme: #f7f5f3;
+  --color-or: #6b6b73;
+  /* Une seule famille pour la boutique : la hiérarchie vient de la
+     graisse et de l'interlettrage, pas d'un changement d'alphabet. */
+  --font-display: "Inter", "Helvetica Neue", Helvetica, Arial, sans-serif;
+  --font-sans: "Inter", "Helvetica Neue", Helvetica, Arial, sans-serif;
+  --font-home-display: "Plus Jakarta Sans", sans-serif;
+  --font-home-copy: "Manrope", sans-serif;
 
   /* ── Carte de fidélité ─────────────────────────────────────────────────
      Deux polices, et deux seulement : une anglaise calligraphique pour la
@@ -31,41 +50,76 @@
      Gamme volontairement pauvre : du noir, du blanc, un gris pour tout ce
      qui est secondaire, et un fond d’image neutre. Aucune autre couleur ne
      doit apparaître sur cette page. */
-  --font-grotesk: "Helvetica Neue", Helvetica, Inter, Arial, sans-serif;
-  --color-gris-neutre: #757575;
-  --color-fond-image: #f4f4f4;
+  --font-grotesk: "Inter", "Helvetica Neue", Helvetica, Arial, sans-serif;
+  --color-gris-neutre: #6b6b73;
+  --color-fond-image: #f5f5f6;
   --color-filet: #000000;
   --tracking-grotesk: 0.04em;
 
   /* Fond de page et surfaces : le contenu est posé sur des cartes blanches,
      le gris ne sert qu’à les détacher. */
-  --color-page-gris: #f2f2f2;
-  --color-carte-gris: #efefef;
-  --color-texte-gris: #6b6b6b;
+  --color-page-gris: #f5f5f6;
+  --color-carte-gris: #ebebee;
+  --color-texte-gris: #6b6b73;
   /* Accent : réservé à l’étape active du parcours et à quelques repères.
      Jamais à une alerte — les messages restent informatifs. */
-  --color-accent: #e4002b;
+  --color-accent: #b11c47;
   --color-fidelite: #7b5ea7;
   --color-fidelite-pale: #f3eefb;
-  --color-promo-pale: #fce8f0;
-  --color-gain: #eaf4ea;
+  --color-promo-pale: #fbeef2;
+  --color-gain: #eaf4ee;
 }
 
+/*
+ * Les trois classes manuscrites, réécrites plutôt que retirées.
+ *
+ * Elles sont posées dans une quinzaine de fichiers, sur des titres de
+ * section et des noms de produits. Les supprimer une à une aurait demandé
+ * autant d'éditions risquées ; les redéfinir change tout d'un geste, et
+ * garde un point unique si le style doit évoluer encore.
+ *
+ * Chacune garde son rôle d'origine — titre, nom de produit, accroche —
+ * mais s'exprime désormais dans la famille de la boutique.
+ */
+
+/* Noms de produits : lecture avant tout, aucune fioriture. */
 .zeyada {
-  font-family: "Zeyada", cursive;
+  font-family: "Inter", sans-serif;
   font-weight: 400;
   font-style: normal;
+  letter-spacing: -0.005em;
 }
 
+/* Accroches : la même famille, posée un cran plus affirmé. */
 .kaushan {
-  font-family: "Kaushan Script", cursive;
+  font-family: "Inter", sans-serif;
+  font-weight: 500;
   font-style: normal;
+  letter-spacing: -0.012em;
 }
 
+/* Titres de section : serrés et appuyés, c'est là que se lit la hiérarchie. */
 .dancing {
-  font-family: "Dancing Script", cursive;
-  font-optical-sizing: auto;
+  font-family: "Inter", sans-serif;
+  font-weight: 600;
   font-style: normal;
+  letter-spacing: -0.025em;
+}
+
+.home-marquee-track {
+  animation: home-marquee 32s linear infinite;
+}
+
+@keyframes home-marquee {
+  to {
+    transform: translateX(-50%);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .home-marquee-track {
+    animation: none;
+  }
 }
 /*
  * Pages de compte : l’écran doit suffire, sans défilement, du petit téléphone
@@ -389,24 +443,17 @@
   }
 }
 
-/*
- * Écran de chargement : le monogramme se dessine.
- *
- * `stroke-dashoffset` passe de 1 à 0 sur un tireté de longueur 1 — rendu
- * possible par `pathLength="1"` posé sur chaque chemin. La courbe d’easing
- * est volontairement sans rebond : une main qui trace ne revient pas en
- * arrière.
- */
+/* Écran de chargement : le logo ROSERA apparaît sur le fond de marque. */
 .ecran-chargement {
   position: fixed;
   inset: 0;
   z-index: 100;
   display: grid;
   place-items: center;
-  background: #f7f4ee;
+  background: #66002C;
   transition:
-    opacity 400ms ease,
-    visibility 400ms;
+    opacity 420ms ease,
+    visibility 420ms;
 }
 
 .ecran-chargement--sort {
@@ -414,51 +461,74 @@
   visibility: hidden;
 }
 
-@keyframes trait-avance {
-  from {
-    stroke-dashoffset: 1;
-  }
-  to {
-    stroke-dashoffset: 0;
+.logo-composant {
+  --logo-size: var(--logo-size-base);
+}
+
+@media (max-width: 767px) {
+  .logo-composant {
+    --logo-size: var(--logo-size-mobile);
   }
 }
 
-.trace-logo path {
-  stroke-dasharray: 1;
-  stroke-dashoffset: 1;
-  animation: trait-avance 900ms cubic-bezier(0.65, 0, 0.35, 1) forwards;
-}
-
-@keyframes plein-apparait {
+@keyframes logo-lettre-en-place {
   from {
     opacity: 0;
+    filter: blur(8px);
+    transform: translateY(35%) scale(0.82);
+  }
+  68% {
+    opacity: 1;
+    filter: blur(0);
+    transform: translateY(-4%) scale(1.04);
   }
   to {
     opacity: 1;
+    filter: blur(0);
+    transform: translateY(0) scale(1);
   }
 }
 
-.plein-logo {
-  opacity: 0;
-  /* Démarre après la dernière boucle (7 × 110 ms + le tracé). */
-  animation: plein-apparait 420ms ease 1280ms forwards;
+.logo-chargement {
+  display: block;
+  width: min(76vw, 520px);
+  height: auto;
+  overflow: visible;
 }
 
-@keyframes nom-apparait {
+.logo-chargement__lettre {
+  overflow: hidden;
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: logo-lettre-en-place 760ms cubic-bezier(0.32, 0.72, 0, 1) both;
+}
+
+.ecran-chargement--deja-vu .logo-chargement__lettre {
+  animation: none;
+  opacity: 1;
+  filter: none;
+  transform: none;
+}
+
+@keyframes chargement-global {
   from {
-    opacity: 0;
-    letter-spacing: 0.9em;
+    transform: translateX(-120%);
   }
   to {
-    opacity: 1;
-    letter-spacing: 0.3em;
+    transform: translateX(380%);
   }
 }
 
-.nom-chargement {
-  opacity: 0;
-  letter-spacing: 0.3em;
-  animation: nom-apparait 700ms cubic-bezier(0.32, 0.72, 0, 1) 1180ms forwards;
+.global-loading-bar {
+  animation: chargement-global 1.15s ease-in-out infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .global-loading-bar {
+    width: 100%;
+    animation: none;
+    opacity: 0.65;
+  }
 }
 
 /*
@@ -487,7 +557,8 @@
   .panneau-lateral,
   .panneau-lateral::backdrop,
   .dialogue-consentement,
-  .dialogue-consentement::backdrop {
+  .dialogue-consentement::backdrop,
+  .ecran-chargement {
     transition-duration: 1ms;
   }
 
@@ -495,21 +566,10 @@
     animation: none;
   }
 
-  /*
-   * Mouvement réduit : le monogramme est montré fini, sans être tracé.
-   * L’écran reste — il dit que la page arrive — mais plus rien ne bouge.
-   */
-  .trace-logo {
-    display: none;
-  }
-
-  .plein-logo,
-  .nom-chargement {
-    opacity: 1;
+  .logo-chargement__lettre {
     animation: none;
-  }
-
-  .nom-chargement {
-    letter-spacing: 0.3em;
+    opacity: 1;
+    filter: none;
+    transform: none;
   }
 }

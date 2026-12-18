@@ -56,7 +56,7 @@ export default function LoyaltyPass({
           <Face hidden={flipped} className="bg-bordeaux">
             <Front state={state} />
           </Face>
-          <Face back hidden={!flipped} className="bg-[#f6f1e9]">
+          <Face back hidden={!flipped} className="bg-[#f7f5f3]">
             <Back state={state} name={name} email={email} />
           </Face>
         </div>
@@ -68,12 +68,12 @@ export default function LoyaltyPass({
           onClick={() => setFlipped((v) => !v)}
           aria-expanded={flipped}
           aria-controls={id}
-          className="min-h-[44px] text-[12px] uppercase tracking-[.18em] text-[#6f6a62] underline-offset-4 transition-colors hover:text-[#2e2e33] hover:underline focus-visible:outline focus-visible:outline-1 focus-visible:outline-offset-2 focus-visible:outline-[#2e2e33]"
+          className="min-h-[44px] text-[12px] uppercase tracking-[.18em] text-[#2a2a2e] underline-offset-4 transition-colors hover:text-[#111113] hover:underline focus-visible:outline focus-visible:outline-1 focus-visible:outline-offset-2 focus-visible:outline-[#111113]"
         >
           {flipped ? 'Voir le recto' : 'Voir le détail'}
         </button>
         {!state.pristine && (
-          <p className="text-[13px] text-[#8f8a80]">
+          <p className="text-[13px] text-[#6b6b73]">
             {state.points} point{state.points > 1 ? 's' : ''}
           </p>
         )}
@@ -154,7 +154,7 @@ function Front({ state }: { state: LoyaltyState }) {
             grandes capitales dorées. Le manuscrit chevauche volontairement le
             haut des lettres — c’est ce léger désordre qui fait imprimé. */}
         <div className="relative">
-          <p className="font-script relative z-10 ml-[6%] -rotate-[5deg] text-[38px] leading-none text-[#f0dcae] md:text-[48px]">
+          <p className="font-script relative z-10 ml-[6%] -rotate-[5deg] text-[38px] leading-none text-[#ebebee] md:text-[48px]">
             votre palier
           </p>
           <svg
@@ -168,10 +168,10 @@ function Front({ state }: { state: LoyaltyState }) {
                   milieu. Un aplat doré paraît jaune ; c’est le dégradé qui
                   fait le métal. */}
               <linearGradient id={gold} x1="0" y1="0" x2="1" y2="1">
-                <stop offset="0%" stopColor="#b98c45" />
-                <stop offset="35%" stopColor="#f3dca9" />
-                <stop offset="55%" stopColor="#d9b471" />
-                <stop offset="100%" stopColor="#a87c37" />
+                <stop offset="0%" stopColor="#6b6b73" />
+                <stop offset="35%" stopColor="#ebebee" />
+                <stop offset="55%" stopColor="#ebebee" />
+                <stop offset="100%" stopColor="#6b6b73" />
               </linearGradient>
             </defs>
             <text
@@ -239,7 +239,7 @@ function Back({ state, name, email }: { state: LoyaltyState; name: string; email
   const account = shareableUrl(ROUTES.account)
 
   return (
-    <div className="relative h-full w-full text-[#2e2e33]">
+    <div className="relative h-full w-full text-[#111113]">
       <img
         src={LOGO_SRC.dark}
         alt=""
@@ -251,12 +251,12 @@ function Back({ state, name, email }: { state: LoyaltyState; name: string; email
         <div className="flex items-start justify-between gap-4">
           <div className="flex items-center gap-2.5">
             <img src={LOGO_SRC.dark} alt="" aria-hidden="true" className="h-[30px] w-auto md:h-[34px]" />
-            <p className="text-[8px] uppercase leading-[1.8] tracking-[.24em] text-[#9a9388] md:text-[9px]">
+            <p className="text-[8px] uppercase leading-[1.8] tracking-[.24em] text-[#6b6b73] md:text-[9px]">
               {SHOP.name}
               <span className="block">Les Amis de la Rosera</span>
             </p>
           </div>
-          <p className="shrink-0 bg-or/15 px-2.5 py-1 text-[9px] uppercase tracking-[.18em] text-[#8a6d35] md:text-[10px]">
+          <p className="shrink-0 bg-or/15 px-2.5 py-1 text-[9px] uppercase tracking-[.18em] text-[#2a2a2e] md:text-[10px]">
             {state.tier.name}
           </p>
         </div>
@@ -279,14 +279,14 @@ function Back({ state, name, email }: { state: LoyaltyState; name: string; email
 
         <div className="flex items-end justify-between gap-4">
           <div className="min-w-0">
-            <p className="font-script text-[17px] leading-tight text-[#8a6d35] md:text-[21px]">
+            <p className="font-script text-[17px] leading-tight text-[#2a2a2e] md:text-[21px]">
               {state.pristine
                 ? 'à vous, dès la première commande…'
                 : state.next
                   ? `encore ${state.remaining} points…`
                   : 'au sommet du programme…'}
             </p>
-            <p className="mt-1 text-[9px] uppercase tracking-[.18em] text-[#9a9388] md:text-[10px]">
+            <p className="mt-1 text-[9px] uppercase tracking-[.18em] text-[#6b6b73] md:text-[10px]">
               1 point par 100 FCFA
             </p>
           </div>
@@ -298,10 +298,10 @@ function Back({ state, name, email }: { state: LoyaltyState; name: string; email
             <QrCode
               value={account}
               label="Code à scanner : ouvre votre espace compte Rosera"
-              color="#6b1230"
+              color="#b11c47"
               className="h-[58px] w-[58px] md:h-[66px] md:w-[66px]"
             />
-            <p className="mt-1 text-[7px] uppercase tracking-[.16em] text-[#9a9388] md:text-[8px]">
+            <p className="mt-1 text-[7px] uppercase tracking-[.16em] text-[#6b6b73] md:text-[8px]">
               Mon compte
             </p>
           </div>
@@ -315,9 +315,9 @@ function Back({ state, name, email }: { state: LoyaltyState; name: string; email
 function Line({ label, value, mono = false }: { label: string; value: string; mono?: boolean }) {
   return (
     <div className="flex items-baseline justify-between gap-4 pb-1">
-      <dt className="shrink-0 text-[9px] uppercase tracking-[.2em] text-[#9a9388] md:text-[10px]">{label}</dt>
+      <dt className="shrink-0 text-[9px] uppercase tracking-[.2em] text-[#6b6b73] md:text-[10px]">{label}</dt>
       <dd
-        className={`min-w-0 truncate text-right text-[12px] text-[#2e2e33] md:text-[13px] ${
+        className={`min-w-0 truncate text-right text-[12px] text-[#111113] md:text-[13px] ${
           mono ? 'font-mono tracking-[.1em]' : ''
         }`}
       >

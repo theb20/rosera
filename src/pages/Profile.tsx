@@ -1,8 +1,8 @@
-import { useEffect, useMemo, useState, type FormEvent, type ReactNode } from 'react'
+import { useEffect, useMemo, useState, useSyncExternalStore, type FormEvent, type ReactNode } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
 import { Check as CheckIcon, ChevronRight, Heart, Package, ShoppingBag, Trash2 } from 'lucide-react'
 import Seo from '../components/Seo'
-import { PRODUCTS, type Product } from '../data/products'
+import { catalogVersion, PRODUCTS, subscribeCatalog, type Product } from '../data/products'
 import { SHOP, formatPrice } from '../config'
 import { useCart } from '../context/CartContext'
 import { clearFavorites, removeFavorite, useFavorites } from '../lib/favorites'
@@ -19,6 +19,7 @@ import { cacheOrders, clearOrders, readOrders, refreshOrder, STATUS_LABEL, type 
 import { clearCheckout } from '../lib/checkout'
 import { formatDeliveryWindow } from '../lib/cartService'
 import { ROUTES, productPath, signupPath } from '../routes'
+import ProductVisual from '../components/ProductVisual'
 
 /**
  * Espace client.
@@ -48,14 +49,14 @@ const SECTIONS = [
 type TabId = (typeof SECTIONS)[number]['id']
 
 const FIELD =
-  'h-12 w-full bg-[#f5f2ec] px-4 text-sm text-[#2e2e33] outline-none transition-colors placeholder:text-[#b5b0a6] focus-visible:outline focus-visible:outline-1 focus-visible:outline-offset-1 focus-visible:outline-[#a68d68]'
-const LABEL = 'mb-2 block text-[12px] text-[#8f8a80]'
+  'h-12 w-full bg-[#f7f5f3] px-4 text-sm text-[#111113] outline-none transition-colors placeholder:text-[#d9d9de] focus-visible:outline focus-visible:outline-1 focus-visible:outline-offset-1 focus-visible:outline-[#6b6b73]'
+const LABEL = 'mb-2 block text-[12px] text-[#6b6b73]'
 /** Bouton plein, pour l’action principale d’un écran. */
 const SOLID =
-  'inline-flex items-center justify-center bg-[#1b1b1f] px-8 py-4 text-[10px] uppercase tracking-[.2em] text-white transition-colors hover:bg-[#3c3c44]'
+  'inline-flex items-center justify-center bg-[#111113] px-8 py-4 text-[10px] uppercase tracking-[.2em] text-white transition-colors hover:bg-[#2a2a2e]'
 /** Bouton au trait, pour tout le reste. */
 const OUTLINE =
-  'inline-flex items-center justify-center bg-[#f3efe8] px-8 py-4 text-[10px] capitalize text-[#2e2e33] transition-colors hover:bg-[#e9e3d9]'
+  'inline-flex items-center justify-center bg-[#f7f5f3] px-8 py-4 text-[10px] capitalize text-[#111113] transition-colors hover:bg-[#f7f5f3]'
 
 export default function Profile() {
   const [params, setParams] = useSearchParams()
@@ -69,6 +70,7 @@ export default function Profile() {
   const [profile, setProfile] = useState<ProfileData>(readProfile)
   /** Panneau d’adhésion au programme. */
   const [joining, setJoining] = useState(false)
+  const catalogRevision = useSyncExternalStore(subscribeCatalog, catalogVersion, catalogVersion)
 
   const join = (changes: Partial<ProfileData>) => {
     const next = { ...profile, ...changes }
@@ -79,7 +81,7 @@ export default function Profile() {
 
   // Table de correspondance construite une fois : chercher dans PRODUCTS à
   // chaque identifiant de favori referait le parcours du catalogue entier.
-  const byId = useMemo(() => new Map(PRODUCTS.map((p) => [p.id, p])), [])
+  const byId = useMemo(() => new Map(PRODUCTS.map((p) => [p.id, p])), [catalogRevision])
   const favoriteProducts = favorites.map((id) => byId.get(id)).filter((p): p is Product => Boolean(p))
   const recentProducts = recents.map((id) => byId.get(id)).filter((p): p is Product => Boolean(p))
 
@@ -103,20 +105,20 @@ export default function Profile() {
         <div className="mx-auto w-full max-w-[1580px] px-5 pt-16 md:px-8  md:pt-20">
           <div className="flex flex-wrap items-end justify-between gap-10">
             <div className="min-w-0">
-              <h1 className="zeyada text-[56px] leading-[.95] text-[#2e2e33] md:text-[64px]">
+              <h1 className="zeyada text-[56px] leading-[.95] text-[#111113] md:text-[64px]">
                 {name ? `Bonjour ${name},` : 'Mon compte'}
               </h1>
-              <p className="mt-5 max-w-[520px] text-sm leading-[1.8] text-[#6f6a62]">
+              <p className="mt-5 max-w-[520px] text-sm leading-[1.8] text-[#2a2a2e]">
                 Suivez vos commandes, retrouvez vos favoris et profitez des avantages du programme
                 Les Amis de la Rosera.
               </p>
               {account && (
-                <p className="mt-3 text-[13px] text-[#9a9aa2]">
+                <p className="mt-3 text-[13px] text-[#6b6b73]">
                   Connectée avec {account.email}.{' '}
                   <button
                     type="button"
                     onClick={() => void signout()}
-                    className="border-b border-[#c9c8c6] pb-0.5 transition-colors hover:border-[#55565d] hover:text-[#55565d]"
+                    className="border-b border-[#d9d9de] pb-0.5 transition-colors hover:border-[#2a2a2e] hover:text-[#2a2a2e]"
                   >
                     Se déconnecter
                   </button>
@@ -144,7 +146,7 @@ export default function Profile() {
                   onClick={() => goTo(id)}
                   aria-current={active ? 'page' : undefined}
                   className={`py-4 text-left text-[14px] transition-colors ${
-                    active ? 'text-black' : 'text-[#6f6a62] hover:text-black'
+                    active ? 'text-black' : 'text-[#2a2a2e] hover:text-black'
                   }`}
                 >
                   {label}
@@ -155,7 +157,7 @@ export default function Profile() {
 
           <Link
             to="/suivre-une-commande"
-            className="mt-8 block text-[13px] text-[#9a9388] transition-colors hover:text-[#2e2e33]"
+            className="mt-8 block text-[13px] text-[#6b6b73] transition-colors hover:text-[#111113]"
           >
             Suivre une commande
           </Link>
@@ -236,19 +238,19 @@ function LoyaltyCardSection({ profile }: { profile: ProfileData }) {
         <LoyaltyPass state={state} name={name} email={profile.email} />
 
         <div className="min-w-0 flex-1">
-          <p className="text-[12px] uppercase tracking-[.18em] text-[#2e2e33]">
+          <p className="text-[12px] uppercase tracking-[.18em] text-[#111113]">
             Palier {state.tier.name}
           </p>
           <ul className="mt-5 flex flex-col gap-3">
             {state.tier.perks.map((perk) => (
-              <li key={perk} className="text-sm leading-relaxed text-[#6f6a62]">
+              <li key={perk} className="text-sm leading-relaxed text-[#2a2a2e]">
                 {perk}
               </li>
             ))}
           </ul>
 
           {state.next && (
-            <p className="mt-5 max-w-[420px] text-sm leading-relaxed text-[#8f8a80]">
+            <p className="mt-5 max-w-[420px] text-sm leading-relaxed text-[#6b6b73]">
               {state.pristine
                 ? `Le palier ${state.next.name} s’ouvre à ${state.next.from} points, soit un point par tranche de 100 FCFA.`
                 : `Encore ${state.remaining} point${state.remaining > 1 ? 's' : ''} et le palier ${state.next.name} vous ouvre : ${state.next.perks[0].toLowerCase()}.`}
@@ -301,15 +303,15 @@ function Overview({
             <li key={id}>
               <button type="button" onClick={() => onGo(id)} className="group flex w-full items-baseline gap-5 py-5 text-left">
                 <span className="min-w-0 flex-1">
-                  <span className="block text-[15px] text-[#2e2e33]">{label}</span>
-                  <span className="mt-1 block truncate text-[13px] text-[#8f8a80]">{hint}</span>
+                  <span className="block text-[15px] text-[#111113]">{label}</span>
+                  <span className="mt-1 block truncate text-[13px] text-[#6b6b73]">{hint}</span>
                 </span>
-                {value(id) && <span className="shrink-0 text-[13px] text-[#6f6a62]">{value(id)}</span>}
+                {value(id) && <span className="shrink-0 text-[13px] text-[#2a2a2e]">{value(id)}</span>}
                 <ChevronRight
                   size={15}
                   strokeWidth={1.6}
                   aria-hidden="true"
-                  className="shrink-0 self-center text-[#c0b9ad] opacity-0 transition-opacity group-hover:opacity-100"
+                  className="shrink-0 self-center text-[#ebebee] opacity-0 transition-opacity group-hover:opacity-100"
                 />
               </button>
             </li>
@@ -343,24 +345,24 @@ function Overview({
                     <Thumb className="h-[72px] w-[72px]" />
                   </Link>
                   <div className="min-w-0 flex-1">
-                    <p className="text-[12px] text-[#9a9388]">{line.product.brand}</p>
-                    <Link to={productPath(line.product.id)} className="mt-1 block truncate text-sm text-[#2e2e33] hover:text-[#a68d68]">
+                    <p className="text-[12px] text-[#6b6b73]">{line.product.brand}</p>
+                    <Link to={productPath(line.product.id)} className="mt-1 block truncate text-sm text-[#111113] hover:text-[#6b6b73]">
                       {line.product.name}
                     </Link>
-                    <p className="mt-1 text-[12px] text-[#8f8a80]">
+                    <p className="mt-1 text-[12px] text-[#6b6b73]">
                       {line.shade ? `${line.shade} · ` : ''}
                       Quantité {line.qty}
                     </p>
                   </div>
-                  <p className="shrink-0 text-sm text-[#2e2e33]">{formatPrice(line.qty * line.product.price)}</p>
+                  <p className="shrink-0 text-sm text-[#111113]">{formatPrice(line.qty * line.product.price)}</p>
                 </li>
               ))}
             </ul>
             <div className="flex flex-wrap items-center justify-between gap-3 py-5 text-sm">
-              <span className="text-[#8f8a80]">
+              <span className="text-[#6b6b73]">
                 {missing > 0 ? `Encore ${formatPrice(missing)} pour la livraison offerte` : 'Livraison offerte'}
               </span>
-              <span className="text-[#2e2e33]">Sous-total {formatPrice(subtotal)}</span>
+              <span className="text-[#111113]">Sous-total {formatPrice(subtotal)}</span>
             </div>
           </div>
         )}
@@ -424,7 +426,7 @@ function Orders() {
       <SectionTitle id="commandes-titre" title="Vos commandes" />
 
       {refreshFailures > 0 && (
-        <p role="status" className="text-sm leading-relaxed text-[#6f6a62]">
+        <p role="status" className="text-sm leading-relaxed text-[#2a2a2e]">
           Certaines commandes n’ont pas pu être actualisées. Les informations enregistrées sur cet appareil restent
           affichées; réessayez plus tard.
         </p>
@@ -443,23 +445,23 @@ function Orders() {
             <li key={order.number} className="py-7 first:pt-0">
               <div className="flex flex-wrap items-baseline justify-between gap-x-8 gap-y-2">
                 <div>
-                  <p className="text-[12px] uppercase tracking-[.18em] text-[#2e2e33]">{order.number}</p>
-                  <p className="mt-2 text-sm text-[#8f8a80]">
+                  <p className="text-[12px] uppercase tracking-[.18em] text-[#111113]">{order.number}</p>
+                  <p className="mt-2 text-sm text-[#6b6b73]">
                     {new Intl.DateTimeFormat('fr-FR', { dateStyle: 'long' }).format(new Date(order.placedAt))} ·{' '}
                     {STATUS_LABEL[order.status]}
                   </p>
                 </div>
-                <p className="text-[15px] text-[#2e2e33]">
+                <p className="text-[15px] text-[#111113]">
                   {formatPrice(order.totals.total)}
                   {order.pricingStatus === 'awaiting_confirmation' && (
-                    <span className="mt-1 block text-[12px] text-[#8f8a80]">Sous-total provisoire</span>
+                    <span className="mt-1 block text-[12px] text-[#6b6b73]">Sous-total provisoire</span>
                   )}
                 </p>
               </div>
 
               <ul className="mt-4 flex flex-col gap-1.5">
                 {order.items.map((item, index) => (
-                  <li key={`${item.productId}-${index}`} className="text-sm text-[#8f8a80]">
+                  <li key={`${item.productId}-${index}`} className="text-sm text-[#6b6b73]">
                     {item.brand} — {item.name}
                     {item.variantLabel ? ` · ${item.variantLabel}` : ''} · ×{item.qty}
                   </li>
@@ -467,7 +469,7 @@ function Orders() {
               </ul>
 
               {order.shippingMethod && (
-                <p className="mt-4 text-sm text-[#8f8a80]">
+                <p className="mt-4 text-sm text-[#6b6b73]">
                   {order.shippingMethod.label}
                   {order.deliveryWindow
                     ? ` · estimée ${formatDeliveryWindow([
@@ -483,8 +485,8 @@ function Orders() {
       )}
 
       <div className="pt-7">
-        <p className="text-[12px] uppercase tracking-[.18em] text-[#2e2e33]">Une question sur une commande ?</p>
-        <p className="mt-2 max-w-[520px] text-sm leading-relaxed text-[#8f8a80]">
+        <p className="text-[12px] uppercase tracking-[.18em] text-[#111113]">Une question sur une commande ?</p>
+        <p className="mt-2 max-w-[520px] text-sm leading-relaxed text-[#6b6b73]">
           Communiquez-nous son numéro : il figure ci-dessus et dans l’e-mail de confirmation.
         </p>
       </div>
@@ -519,7 +521,7 @@ function Favorites({ products }: { products: Product[] }) {
                   <button
                     type="button"
                     onClick={() => removeFavorite(product.id)}
-                    className="absolute right-3 top-3 grid h-8 w-8 place-items-center bg-white/95 text-[#6f6a62] transition-colors hover:text-[#8f4a44]"
+                    className="absolute right-3 top-3 grid h-8 w-8 place-items-center bg-white/95 text-[#2a2a2e] transition-colors hover:text-[#b11c47]"
                     aria-label={`Retirer ${product.name} des favoris`}
                   >
                     <Trash2 size={14} strokeWidth={1.6} aria-hidden="true" />
@@ -531,7 +533,7 @@ function Favorites({ products }: { products: Product[] }) {
           <button
             type="button"
             onClick={() => clearFavorites()}
-            className="self-start text-[13px] text-[#9a9388] underline-offset-4 transition-colors hover:text-[#2e2e33] hover:underline"
+            className="self-start text-[13px] text-[#6b6b73] underline-offset-4 transition-colors hover:text-[#111113] hover:underline"
           >
             Vider la liste
           </button>
@@ -563,7 +565,7 @@ function Delivery({ profile, onSave }: { profile: ProfileData; onSave: (data: Pr
     <div className="flex flex-col gap-8">
       <SectionTitle id="adresse-titre" title="Adresse de livraison" />
       <form onSubmit={submit}>
-        <p className="mb-7 text-sm leading-[1.8] text-[#6f6a62]">
+        <p className="mb-7 text-sm leading-[1.8] text-[#2a2a2e]">
           Renseignez votre adresse une fois : elle remplira vos prochaines commandes.
         </p>
 
@@ -599,7 +601,7 @@ function Delivery({ profile, onSave }: { profile: ProfileData; onSave: (data: Pr
             Enregistrer
           </button>
           {saved && (
-            <p role="status" className="text-[13px] text-[#6f6a62]">
+            <p role="status" className="text-[13px] text-[#2a2a2e]">
               Vos informations sont enregistrées.
             </p>
           )}
@@ -661,7 +663,7 @@ function Preferences({
         </div>
 
         <fieldset className="mt-7">
-          <legend className="mb-1 block text-[12px] text-[#8f8a80]">Rester informée</legend>
+          <legend className="mb-1 block text-[12px] text-[#6b6b73]">Rester informée</legend>
           <Check
             checked={draft.newsletter}
             onChange={(v) => { setDraft({ ...draft, newsletter: v }); setSaved(false) }}
@@ -672,7 +674,7 @@ function Preferences({
             onChange={(v) => { setDraft({ ...draft, sms: v }); setSaved(false) }}
             label="Être prévenu par SMS du départ de ma commande"
           />
-          <p className="mt-4 text-[13px] leading-[1.7] text-[#9a9388]">
+          <p className="mt-4 text-[13px] leading-[1.7] text-[#6b6b73]">
             Vous pouvez modifier ces choix à tout moment.
           </p>
         </fieldset>
@@ -682,7 +684,7 @@ function Preferences({
             Enregistrer
           </button>
           {saved && (
-            <p role="status" className="text-[13px] text-[#6f6a62]">
+            <p role="status" className="text-[13px] text-[#2a2a2e]">
               Vos informations sont enregistrées.
             </p>
           )}
@@ -723,11 +725,11 @@ function SectionTitle({
 }) {
   return (
     <div className="mb-5 flex items-end justify-between gap-4 pb-3">
-      <h2 id={id} className="text-[23px] kaushan text-[#2e2e33]">
+      <h2 id={id} className="text-[23px] kaushan text-[#111113]">
         {title}
       </h2>
       {link && (
-        <Link to={link.to} className="shrink-0 text-xs text-[#a68d68] underline-offset-4 hover:underline">
+        <Link to={link.to} className="shrink-0 text-xs text-[#6b6b73] underline-offset-4 hover:underline">
           {link.label}
         </Link>
       )}
@@ -735,7 +737,7 @@ function SectionTitle({
         <button
           type="button"
           onClick={onLink.onClick}
-          className="shrink-0 text-xs text-[#a68d68] underline-offset-4 hover:underline"
+          className="shrink-0 text-xs text-[#6b6b73] underline-offset-4 hover:underline"
         >
           {onLink.label}
         </button>
@@ -760,8 +762,8 @@ function Empty({
       <span className="grid h-12 w-12 place-items-center rounded-full bg-white text-">
         <Icon size={20} strokeWidth={1.5} aria-hidden="true" />
       </span>
-      <p className="mt-6 text-[15px] text-[#2e2e33]">{title}</p>
-      <p className="mt-3 max-w-[460px] text-sm leading-[1.8] text-[#8f8a80]">{text}</p>
+      <p className="mt-6 text-[15px] text-[#111113]">{title}</p>
+      <p className="mt-3 max-w-[460px] text-sm leading-[1.8] text-[#6b6b73]">{text}</p>
       {action && (
         <Link
           to={action.to}
@@ -777,7 +779,7 @@ function Empty({
 /** Case à cocher dessinée : la case native ignore `accent-color` sur Safari. */
 function Check({ checked, onChange, label }: { checked: boolean; onChange: (value: boolean) => void; label: string }) {
   return (
-    <label className="mt-3 flex cursor-pointer items-start gap-3 text-sm text-[#2e2e33]">
+    <label className="mt-3 flex cursor-pointer items-start gap-3 text-sm text-[#111113]">
       <input
         type="checkbox"
         checked={checked}
@@ -786,7 +788,7 @@ function Check({ checked, onChange, label }: { checked: boolean; onChange: (valu
       />
       <span
         aria-hidden="true"
-        className="mt-0.5 grid h-[18px] w-[18px] shrink-0 place-items-center bg-[#e4ded3] text-white transition-colors peer-checked:bg-[#1b1b1f] peer-focus-visible:outline peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-[#b39a75]"
+        className="mt-0.5 grid h-[18px] w-[18px] shrink-0 place-items-center bg-[#f7f5f3] text-white transition-colors peer-checked:bg-[#111113] peer-focus-visible:outline peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-[#6b6b73]"
       >
         <CheckIcon size={12} strokeWidth={2.4} className={checked ? 'opacity-100' : 'opacity-0'} />
       </span>
@@ -804,22 +806,22 @@ function Check({ checked, onChange, label }: { checked: boolean; onChange: (valu
  * jusqu’à ce que de vraies images existent.
  */
 function Thumb({ className = '' }: { className?: string }) {
-  return <span aria-hidden="true" className={`block bg-[#f3efe8] ${className}`} />
+  return <span aria-hidden="true" className={`block bg-[#f7f5f3] ${className}`} />
 }
 
 function Tile({ product, action }: { product: Product; action?: ReactNode }) {
   return (
     <article className="group relative">
       <Link to={productPath(product.id)} className="block overflow-hidden" aria-label={`Voir ${product.name}`}>
-        <Thumb className="aspect-[1.16/1] w-full" />
+        <ProductVisual product={product} className="aspect-[1.16/1] bg-[#f7f5f3]" />
       </Link>
       {action}
       <div className="pt-4">
-        <p className="text-[12px] text-[#9a9388]">{product.brand}</p>
-        <Link to={productPath(product.id)} className="mt-1.5 line-clamp-2 block text-sm leading-snug text-[#2e2e33] hover:text-[#a68d68]">
+        <p className="text-[12px] text-[#6b6b73]">{product.brand}</p>
+        <Link to={productPath(product.id)} className="mt-1.5 line-clamp-2 block text-sm leading-snug text-[#111113] hover:text-[#6b6b73]">
           {product.name}
         </Link>
-        <p className="mt-2 text-sm text-[#6f6a62]">{formatPrice(product.price)}</p>
+        <p className="mt-2 text-sm text-[#2a2a2e]">{formatPrice(product.price)}</p>
       </div>
     </article>
   )

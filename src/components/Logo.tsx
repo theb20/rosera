@@ -1,5 +1,6 @@
 import { Link } from 'react-router-dom'
 import { SHOP } from '../config'
+import { LOGO_WORDMARK_SRC } from '../data/logoAssets'
 
 /** Fichiers sources : public/imgs/logos/ */
 export const LOGO_SRC = {
@@ -8,20 +9,17 @@ export const LOGO_SRC = {
 } as const
 
 type LogoVariant = 'mark' | 'wordmark' | 'full'
-export type LogoTone = keyof typeof LOGO_SRC
-
-const wordmarkTone: Record<LogoTone, string> = {
-  dark: 'text-[#2a2a2e]',
-  light: 'text-white',
-}
+export type LogoTone = keyof typeof LOGO_SRC | 'rose'
 
 export type LogoProps = {
   /** mark = le symbole seul (défaut), wordmark = le nom seul, full = symbole + nom. */
   variant?: LogoVariant
-  /** dark = logo noir (fonds clairs), light = logo blanc (fonds sombres / photos). */
+  /** dark = noir, light = blanc, rose = bordeaux ROSERA (#66002C). */
   tone?: LogoTone
-  /** Hauteur du symbole en px. Le nom suit proportionnellement. */
+  /** Hauteur du symbole en px. Le mot-symbole suit proportionnellement. */
   size?: number
+  /** Hauteur du symbole sur petit écran. Par défaut, `size`. */
+  mobileSize?: number
   /** Lien vers l’accueil (défaut). `false` pour un logo décoratif. */
   asLink?: boolean
   /** À activer pour le logo au-dessus de la ligne de flottaison (header, hero). */
@@ -30,37 +28,92 @@ export type LogoProps = {
   onClick?: () => void
 }
 
-export default function Logo({
-  variant = 'mark',
-  tone = 'dark',
-  size = 52,
-  asLink = true,
-  priority = false,
-  className = '',
-  onClick,
-}: LogoProps) {
-  const mark = (
+function LogoAsset({
+  src,
+  width,
+  height,
+  className,
+  tone,
+  priority,
+  wordmark = false,
+}: {
+  src: string
+  width: number
+  height: number
+  className: string
+  tone: LogoTone
+  priority: boolean
+  wordmark?: boolean
+}) {
+  if (tone === 'rose') {
+    const ratio = wordmark ? (width / height) * 0.58 : 1
+    return (
+      <span
+        aria-hidden="true"
+        className={className}
+        style={{
+          width: wordmark ? `calc(var(--logo-size) * ${ratio})` : undefined,
+          backgroundColor: '#66002C',
+          maskImage: `url("${src}")`,
+          maskRepeat: 'no-repeat',
+          maskPosition: 'center',
+          maskSize: 'contain',
+          WebkitMaskImage: `url("${src}")`,
+          WebkitMaskRepeat: 'no-repeat',
+          WebkitMaskPosition: 'center',
+          WebkitMaskSize: 'contain',
+        }}
+      />
+    )
+  }
+
+  return (
     <img
-      src={LOGO_SRC[tone]}
+      src={src}
       alt=""
       aria-hidden="true"
-      width={size}
-      height={size}
-      className="block h-[var(--logo-size)] w-[var(--logo-size)] shrink-0 object-contain"
+      width={width}
+      height={height}
+      className={`${className} ${tone === 'light' ? 'brightness-0 invert' : 'brightness-0'}`}
       loading={priority ? 'eager' : 'lazy'}
       decoding={priority ? 'sync' : 'async'}
       fetchPriority={priority ? 'high' : 'auto'}
       draggable={false}
     />
   )
+}
+
+export default function Logo({
+  variant = 'mark',
+  tone = 'dark',
+  size = 52,
+  mobileSize = size,
+  asLink = true,
+  priority = false,
+  className = '',
+  onClick,
+}: LogoProps) {
+  const mark = (
+    <LogoAsset
+      src={tone === 'light' ? LOGO_SRC.light : LOGO_SRC.dark}
+      width={size}
+      height={size}
+      className="block h-[var(--logo-size)] w-[var(--logo-size)] shrink-0 object-contain"
+      tone={tone}
+      priority={priority}
+    />
+  )
 
   const wordmark = (
-    <span
-      className={`whitespace-nowrap font-display text-[calc(var(--logo-size)*.38)] uppercase leading-none tracking-[.22em] ${wordmarkTone[tone]}`}
-      aria-hidden="true"
-    >
-      {SHOP.name}
-    </span>
+    <LogoAsset
+      src={LOGO_WORDMARK_SRC}
+      width={1917}
+      height={366}
+      className="block h-[calc(var(--logo-size)*.58)] w-auto shrink-0 object-contain"
+      tone={tone}
+      priority={priority}
+      wordmark
+    />
   )
 
   const content = (
@@ -70,10 +123,11 @@ export default function Logo({
     </>
   )
 
-  const base = `inline-flex shrink-0 items-center gap-2.5 ${className}`
-  // Variable CSS : permet de surcharger la taille par breakpoint,
-  // ex. <Logo className="max-md:[--logo-size:42px]" />
-  const style = { '--logo-size': `${size}px` } as React.CSSProperties
+  const base = `logo-composant inline-flex shrink-0 items-center gap-2.5 ${className}`
+  const style = {
+    '--logo-size-base': `${size}px`,
+    '--logo-size-mobile': `${mobileSize}px`,
+  } as React.CSSProperties
 
   if (!asLink) {
     return (

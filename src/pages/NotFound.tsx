@@ -54,7 +54,7 @@ export default function NotFound() {
       {/* Le 404 en filigrane */}
       <span
         aria-hidden="true"
-        className="pointer-events-none absolute left-1/2 top-1/2 -z-10 -translate-x-1/2 -translate-y-1/2 select-none kaushan text-[clamp(220px,34vw,460px)] leading-none text-[#1b1b1f]/[.045]"
+        className="pointer-events-none absolute left-1/2 top-1/2 -z-10 -translate-x-1/2 -translate-y-1/2 select-none kaushan text-[clamp(220px,34vw,460px)] leading-none text-[#111113]/[.045]"
       >
         404
       </span>
@@ -91,7 +91,7 @@ export default function NotFound() {
           {' '}·{' '}
           <Link
             to={ROUTES.home}
-            className="underline underline-offset-4 hover:text-[#1b1b1f]"
+            className="underline underline-offset-4 hover:text-[#111113]"
           >
             retour à l’accueil
           </Link>

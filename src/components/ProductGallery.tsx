@@ -14,7 +14,7 @@ export default function ProductGallery({ product }: { product: Product }) {
   const images = product.images ?? []
   const [active, setActive] = useState(0)
 
-  const frame = 'relative aspect-[4/5] w-full overflow-hidden bg-[#f4f2f0]'
+  const frame = 'relative aspect-[4/5] w-full overflow-hidden bg-[#f7f5f3]'
 
   return (
     <div className="flex gap-4 max-md:flex-col-reverse">
@@ -28,7 +28,7 @@ export default function ProductGallery({ product }: { product: Product }) {
                 aria-label={`Photo ${position + 1} sur ${images.length}`}
                 aria-current={position === active}
                 className={`aspect-[4/5] w-[72px] overflow-hidden border transition-colors ${
-                  position === active ? 'border-[#1b1b1f]' : 'border-[#e6e4e2] hover:border-[#b9b7b4]'
+                  position === active ? 'border-[#111113]' : 'border-[#f5f5f6] hover:border-[#d9d9de]'
                 }`}
               >
                 <img src={src} alt="" loading="lazy" className="h-full w-full object-cover" />
@@ -56,12 +56,12 @@ export default function ProductGallery({ product }: { product: Product }) {
           )}
 
           {product.oldPrice && (
-            <span className="absolute left-4 top-4 bg-[#1b1b1f] px-3 py-1 text-[10px] uppercase tracking-[.14em] text-white">
+            <span className="absolute left-4 top-4 bg-[#111113] px-3 py-1 text-[10px] uppercase tracking-[.14em] text-white">
               Promo
             </span>
           )}
           {product.isNew && !product.oldPrice && (
-            <span className="absolute left-4 top-4 border border-[#1b1b1f] bg-white/90 px-3 py-1 text-[10px] uppercase tracking-[.14em] text-[#1b1b1f]">
+            <span className="absolute left-4 top-4 border border-[#111113] bg-white/90 px-3 py-1 text-[10px] uppercase tracking-[.14em] text-[#111113]">
               Nouveauté
             </span>
           )}

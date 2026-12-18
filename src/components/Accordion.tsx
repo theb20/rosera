@@ -20,16 +20,16 @@ export default function Accordion({
 }) {
   return (
     <details open={defaultOpen} className="group ">
-      <summary className="flex cursor-pointer list-none items-center justify-between gap-4 py-4 text-[13px] uppercase tracking-[.12em] text-[#2a2a30] marker:content-none [&::-webkit-details-marker]:hidden">
+      <summary className="flex cursor-pointer list-none items-center justify-between gap-4 py-4 text-[13px] uppercase tracking-[.12em] text-[#111113] marker:content-none [&::-webkit-details-marker]:hidden">
         {title}
         <Plus
           aria-hidden="true"
           size={16}
           strokeWidth={1.5}
-          className="shrink-0 text-[#8a8a92] transition-transform duration-300 group-open:rotate-45"
+          className="shrink-0 text-[#6b6b73] transition-transform duration-300 group-open:rotate-45"
         />
       </summary>
-      <div className="pb-5 text-sm leading-relaxed text-[#63646c]">{children}</div>
+      <div className="pb-5 text-sm leading-relaxed text-[#2a2a2e]">{children}</div>
     </details>
   )
 }

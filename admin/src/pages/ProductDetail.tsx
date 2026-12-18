@@ -19,6 +19,7 @@ import { Chip } from '../ui/Badge'
 import { BTN, BTN_GHOST, BTN_TEXT, INPUT, MUTED, TD } from '../ui/tokens'
 import { dateCourte, encaissees } from '../lib/stats'
 import { adminApi } from '../lib/api'
+import { lienBoutique } from '../lib/boutique'
 
 function Ligne({ label, children }: { label: string; children: React.ReactNode }) {
   return (
@@ -437,7 +438,7 @@ export default function ProductDetail() {
 
           <Card title="Lien client">
             <a
-              href={`http://localhost:5173/produit/${product.id}`}
+              href={lienBoutique(`/produit/${product.id}`)}
               className="text-[13px] underline underline-offset-4"
             >
               Voir la fiche sur la boutique

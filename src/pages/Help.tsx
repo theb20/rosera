@@ -42,41 +42,41 @@ function SupportRequestForm() {
   }
 
   return (
-    <div className="mt-8 rounded border border-[#e6e5e3] bg-white p-5">
-      <h3 className="text-[15px] font-medium text-[#2e2e33]">Écrire au service client</h3>
-      <p className="mt-2 text-[13px] leading-relaxed text-[#6a6b72]">
+    <div className="mt-8 rounded border border-[#f5f5f6] bg-white p-5">
+      <h3 className="text-[15px] font-medium text-[#111113]">Écrire au service client</h3>
+      <p className="mt-2 text-[13px] leading-relaxed text-[#6b6b73]">
         Votre demande sera enregistrée dans le back-office. L’envoi automatique d’une réponse par e-mail n’est pas encore configuré.
       </p>
       <form onSubmit={submit} className="mt-5 grid gap-4">
         <div className="grid gap-4 sm:grid-cols-2">
-          <label className="grid gap-1.5 text-[13px] text-[#44444a]">
+          <label className="grid gap-1.5 text-[13px] text-[#2a2a2e]">
             Nom
-            <input required maxLength={100} value={name} onChange={(event) => setName(event.target.value)} className="h-10 rounded border border-[#e2e0e4] px-3 outline-none focus:border-[#b39a75]" />
+            <input required maxLength={100} value={name} onChange={(event) => setName(event.target.value)} className="h-10 rounded border border-[#f5f5f6] px-3 outline-none focus:border-[#6b6b73]" />
           </label>
-          <label className="grid gap-1.5 text-[13px] text-[#44444a]">
+          <label className="grid gap-1.5 text-[13px] text-[#2a2a2e]">
             Adresse e-mail
-            <input required type="email" autoComplete="email" maxLength={254} value={email} onChange={(event) => setEmail(event.target.value)} className="h-10 rounded border border-[#e2e0e4] px-3 outline-none focus:border-[#b39a75]" />
+            <input required type="email" autoComplete="email" maxLength={254} value={email} onChange={(event) => setEmail(event.target.value)} className="h-10 rounded border border-[#f5f5f6] px-3 outline-none focus:border-[#6b6b73]" />
           </label>
         </div>
-        <label className="grid gap-1.5 text-[13px] text-[#44444a]">
+        <label className="grid gap-1.5 text-[13px] text-[#2a2a2e]">
           Numéro de commande (facultatif)
-          <input maxLength={50} value={orderNumber} onChange={(event) => setOrderNumber(event.target.value)} className="h-10 rounded border border-[#e2e0e4] px-3 outline-none focus:border-[#b39a75]" />
+          <input maxLength={50} value={orderNumber} onChange={(event) => setOrderNumber(event.target.value)} className="h-10 rounded border border-[#f5f5f6] px-3 outline-none focus:border-[#6b6b73]" />
         </label>
-        <label className="grid gap-1.5 text-[13px] text-[#44444a]">
+        <label className="grid gap-1.5 text-[13px] text-[#2a2a2e]">
           Sujet
-          <input required maxLength={200} value={subject} onChange={(event) => setSubject(event.target.value)} className="h-10 rounded border border-[#e2e0e4] px-3 outline-none focus:border-[#b39a75]" />
+          <input required maxLength={200} value={subject} onChange={(event) => setSubject(event.target.value)} className="h-10 rounded border border-[#f5f5f6] px-3 outline-none focus:border-[#6b6b73]" />
         </label>
-        <label className="grid gap-1.5 text-[13px] text-[#44444a]">
+        <label className="grid gap-1.5 text-[13px] text-[#2a2a2e]">
           Votre message
-          <textarea required maxLength={5000} rows={5} value={message} onChange={(event) => setMessage(event.target.value)} className="rounded border border-[#e2e0e4] px-3 py-2 outline-none focus:border-[#b39a75]" />
+          <textarea required maxLength={5000} rows={5} value={message} onChange={(event) => setMessage(event.target.value)} className="rounded border border-[#f5f5f6] px-3 py-2 outline-none focus:border-[#6b6b73]" />
         </label>
-        {error && <p role="alert" className="text-[13px] text-[#8c1d18]">{error}</p>}
+        {error && <p role="alert" className="text-[13px] text-[#b11c47]">{error}</p>}
         {reference && (
-          <p role="status" className="rounded bg-[#f7f5f2] px-4 py-3 text-[13px] text-[#44444a]">
+          <p role="status" className="rounded bg-[#f7f5f3] px-4 py-3 text-[13px] text-[#2a2a2e]">
             Demande enregistrée. Référence : <strong>{reference}</strong>. Le service client peut la consulter dans le back-office.
           </p>
         )}
-        <button type="submit" disabled={saving} className="h-10 w-fit rounded bg-[#1b1b1f] px-5 text-[13px] font-medium text-white hover:bg-[#3c3c44] disabled:opacity-50">
+        <button type="submit" disabled={saving} className="h-10 w-fit rounded bg-[#111113] px-5 text-[13px] font-medium text-white hover:bg-[#2a2a2e] disabled:opacity-50">
           {saving ? 'Envoi…' : 'Envoyer la demande'}
         </button>
       </form>
@@ -121,7 +121,7 @@ export default function Help() {
             d’elles-mêmes le formulaire de livraison.
           </p>
           <p>
-            Chaque commande reçoit un numéro de la forme <span className="text-[#2e2e33]">RO-AAAAMMJJ-XXXX</span>.
+            Chaque commande reçoit un numéro de la forme <span className="text-[#111113]">RO-AAAAMMJJ-XXXX</span>.
             C’est lui qui permet de la retrouver : conservez-le.
           </p>
         </>
@@ -137,7 +137,7 @@ export default function Help() {
             L’express reste facturé quel que soit le montant : la gratuité porte sur le transport, pas sur le
             supplément de rapidité.
           </p>
-          <p className="text-[#2e2e33]">Côte d’Ivoire</p>
+          <p className="text-[#111113]">Côte d’Ivoire</p>
           <Facts
             rows={SHIPPING_METHODS.ci.map((m) => [
               m.label,
@@ -207,7 +207,7 @@ export default function Help() {
           </p>
           <p>
             Pour ouvrir un retour, communiquez-nous votre numéro de commande. Les commandes passées figurent dans{' '}
-            <Link to={`${ROUTES.account}?onglet=commandes`} className="text-[#2e2e33] underline underline-offset-4">
+            <Link to={`${ROUTES.account}?onglet=commandes`} className="text-[#111113] underline underline-offset-4">
               votre espace compte
             </Link>
             .
@@ -261,7 +261,7 @@ export default function Help() {
           </p>
           <p>
             L’adhésion, les points et la carte se trouvent dans{' '}
-            <Link to={ROUTES.account} className="text-[#2e2e33] underline underline-offset-4">
+            <Link to={ROUTES.account} className="text-[#111113] underline underline-offset-4">
               votre espace compte
             </Link>
             . Une commande annulée ne rapporte rien.
@@ -353,7 +353,7 @@ export default function Help() {
           ) : (
             <p>
               Vos commandes sont listées dans{' '}
-              <Link to={`${ROUTES.account}?onglet=commandes`} className="text-[#2e2e33] underline underline-offset-4">
+              <Link to={`${ROUTES.account}?onglet=commandes`} className="text-[#111113] underline underline-offset-4">
                 votre espace compte
               </Link>
               .

@@ -22,7 +22,7 @@ export default function RequireAccount({ children }: { children: React.ReactNode
   if (etat === 'inconnu') {
     return (
       <div className="grid min-h-[60vh] place-items-center px-6" role="status" aria-live="polite">
-        <p className="text-sm text-[#6b6b72]">Vérification de votre session…</p>
+        <p className="text-sm text-[#6b6b73]">Vérification de votre session…</p>
       </div>
     )
   }

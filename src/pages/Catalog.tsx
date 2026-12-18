@@ -1,7 +1,7 @@
 
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useState, useSyncExternalStore } from 'react'
 import { useSearchParams } from 'react-router-dom'
-import { CATEGORIES, getCatalogProducts, isGift, type Category } from '../data/products'
+import { CATEGORIES, catalogVersion, getCatalogProducts, isGift, subscribeCatalog, type Category } from '../data/products'
 import ProductCard from '../components/ProductCard'
 import Seo from '../components/Seo'
 import { SHOP } from '../config'
@@ -11,6 +11,7 @@ import { CATALOG_HERO, getCatalogHero } from '../data/catalogHero'
 import FlipText from '../components/FlipText'
 import { DEFAULT_HEADER_BANNERS, isHeaderBanner } from '../data/headerBanners'
 import { usePublicAdminConfig } from '../lib/publicConfig'
+import HomeExperience from '../components/HomeExperience'
 
 type Sort = 'pertinence' | 'prix-asc' | 'prix-desc' | 'note'
 
@@ -30,9 +31,21 @@ export default function Catalog() {
   const cat = params.get('cat') as Category | null
   const tag = params.get('tag')
   const q = (params.get('q') ?? '').toLowerCase()
+  const view = params.get('vue')
+  const isLanding = !cat && !tag && !q && view !== 'catalogue'
 
   const [sort, setSort] = useState<Sort>('pertinence')
   const [brand, setBrand] = useState<string | null>(null)
+
+  /*
+   * `PRODUCTS` est rempli après coup, quand l’appel réseau répond. C’est une
+   * liaison mutable, pas un état React : sans cet abonnement, la liste
+   * mémoïsée plus bas garderait le catalogue vide des premiers instants et la
+   * page afficherait « aucun produit » pour toujours. Le catalogue étant
+   * désormais la page d’accueil, il est monté avant la réponse — le
+   * chargement différé masquait le problème jusqu’ici.
+   */
+  const revision = useSyncExternalStore(subscribeCatalog, catalogVersion, catalogVersion)
 
   const catalogue = getCatalogProducts()
   const brands = [...new Set(catalogue.map(p => p.brand))]
@@ -53,7 +66,7 @@ export default function Catalog() {
     if (sort === 'note') l = [...l].sort((a, b) => b.rating - a.rating)
 
     return l
-  }, [cat, brand, q, tag, sort])
+  }, [cat, brand, q, tag, sort, revision])
 
   const title =
     (cat && CATEGORIES.find(c => c.id === cat)?.label) ||
@@ -62,7 +75,7 @@ export default function Catalog() {
     (tag === 'best' && 'Les meilleures ventes') ||
     (tag === 'cadeaux' && 'Idées cadeaux') ||
     (q && `Résultats pour « ${q} »`) ||
-    'La beauté, sans compromis'
+    (view === 'catalogue' ? 'Tous les produits' : 'La beauté, sans compromis')
 
   const hero = getCatalogHero(cat, tag)
 
@@ -72,6 +85,7 @@ export default function Catalog() {
   const setCat = (c: string | null) => {
     const next = new URLSearchParams()
     if (c) next.set('cat', c)
+    else next.set('vue', 'catalogue')
     setParams(next)
     setBrand(null)
   }
@@ -84,16 +98,16 @@ export default function Catalog() {
   }
 
   const clearFilters = () => {
-    setParams(new URLSearchParams())
+    setParams(new URLSearchParams({ vue: 'catalogue' }))
     setBrand(null)
     setSort('pertinence')
   }
 
   return (
-    <main className="min-h-screen bg-white text-neutral-900">
+    <div className="min-h-screen bg-white text-neutral-900">
 
       <Seo
-        title={title}
+        title={isLanding ? `${SHOP.name} — maquillage, soins et parfums` : title}
         description={
           cat
             ? `${title} : notre sélection beauté.`
@@ -101,13 +115,24 @@ export default function Catalog() {
         }
         path={canonicalPath}
         noindex={Boolean(q)}
+        /* Le catalogue étant l’accueil, « Accueil » et « Catalogue » ne font
+           plus qu’un seul maillon : deux entrées pour la même URL ne diraient
+           rien à Google et brouilleraient le fil d’Ariane. */
         jsonLd={breadcrumbLd(
-          cat
-            ? [['Accueil', ROUTES.home], ['Catalogue', ROUTES.catalog], [title, canonicalPath]]
-            : [['Accueil', ROUTES.home], ['Catalogue', ROUTES.catalog]]
+          cat || tag
+            ? [['Catalogue', ROUTES.catalog], [title, canonicalPath]]
+            : [['Catalogue', ROUTES.catalog]]
         )}
       />
 
+      {isLanding ? (
+        <HomeExperience
+          products={catalogue}
+          onBrowse={clearFilters}
+          onCategory={setCat}
+        />
+      ) : (
+      <>
       {/* BANDEAU PROMOTIONNEL */}
       {tickerBanners.length > 0 && <div className="beauty-banner relative flex flex-col items-center justify-center gap-1 overflow-hidden bg-neutral-950 px-4 py-2 text-center text-white sm:flex-row sm:items-baseline sm:gap-3">
         {/* Lumière animée. Décorative et non cliquable : elle couvre toute la
@@ -225,7 +250,7 @@ export default function Catalog() {
               <button
                 key={c.id}
                 onClick={() => setCat(c.id)}
-                className="category-card group relative min-h-[220px] overflow-hidden bg-[#f7f1ee] text-left md:min-h-[340px]"
+                className="category-card group relative min-h-[220px] overflow-hidden bg-[#fbeef2] text-left md:min-h-[340px]"
               >
 
                 {/* IMAGE */}
@@ -426,7 +451,7 @@ export default function Catalog() {
       </section>
 
       {/* BANDEAU FINAL */}
-      <section className="bg-[#f5eeeb] px-6 py-16 text-center">
+      <section className="bg-[#fbeef2] px-6 py-16 text-center">
         <p className="text-[1.5rem] kaushan text-neutral-500">
           Votre rituel beauté commence ici
         </p>
@@ -447,7 +472,9 @@ export default function Catalog() {
           Explorer la boutique
         </button>
       </section>
+      </>
+      )}
 
-    </main>
+    </div>
   )
 }

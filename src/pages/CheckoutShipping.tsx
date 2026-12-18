@@ -275,7 +275,7 @@ export default function CheckoutShipping() {
               </label>
 
               {!data.billingSame && (
-                <div className="mt-5 border-t border-[#e6e6e6] pt-6">
+                <div className="mt-5 border-t border-[#f5f5f6] pt-6">
                   <p className={LABEL}>Adresse de facturation</p>
                   <div className="mt-4 grid gap-5 sm:grid-cols-2">
                     <Field

@@ -48,10 +48,10 @@ export type CardProps = {
   bodyClassName?: string
 }
 
-const TITLE_BASE = 'font-display font-normal text-[#57575e]'
-const COPY_BASE = 'leading-relaxed text-[#777984]'
+const TITLE_BASE = 'font-display font-normal text-[#2a2a2e]'
+const COPY_BASE = 'leading-relaxed text-[#6b6b73]'
 const ACTION_BASE =
-  'inline-block border-b border-[#64646a] pb-1 uppercase text-[#58585e]'
+  'inline-block border-b border-[#2a2a2e] pb-1 uppercase text-[#2a2a2e]'
 
 export default function Card({
   to,

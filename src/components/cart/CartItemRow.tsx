@@ -35,7 +35,7 @@ export default function CartItemRow({ line, onRemoved }: { line: ResolvedLine; o
   const perHundred = pricePerHundredMl(line.unitPrice, volume)
 
   return (
-    <li className={`relative border-b border-[#e6e6e6] py-7 last:border-b-0 ${line.outOfStock ? 'opacity-60' : ''}`}>
+    <li className={`relative border-b border-[#f5f5f6] py-7 last:border-b-0 ${line.outOfStock ? 'opacity-60' : ''}`}>
       <div className="flex gap-5">
         <Link to={productPath(line.product.id)} className={`w-[110px] shrink-0 ${FOCUS}`} aria-hidden="true" tabIndex={-1}>
           <ProductThumb product={line.product} />
@@ -101,7 +101,7 @@ export default function CartItemRow({ line, onRemoved }: { line: ResolvedLine; o
                   value={line.qty}
                   disabled={line.outOfStock}
                   onChange={(event) => setQty(line.key, Number(event.target.value))}
-                  className={`h-11 w-[72px] cursor-pointer appearance-none rounded-[4px] border border-[#d6d6d6] bg-white pl-3.5 pr-7 text-[14px] text-black outline-none focus:border-black disabled:opacity-40 ${FOCUS}`}
+                  className={`h-11 w-[72px] cursor-pointer appearance-none rounded-[4px] border border-[#d9d9de] bg-white pl-3.5 pr-7 text-[14px] text-black outline-none focus:border-black disabled:opacity-40 ${FOCUS}`}
                 >
                   {Array.from({ length: Math.max(1, max) }, (_, i) => i + 1).map((n) => (
                     <option key={n} value={n}>
@@ -150,7 +150,7 @@ export default function CartItemRow({ line, onRemoved }: { line: ResolvedLine; o
                 id={`taille-${line.key}`}
                 value={line.variantId ?? line.product.variants[0].id}
                 onChange={(event) => setVariant(line.key, event.target.value)}
-                className={`${FIELD} ${FOCUS} h-11 w-[220px] cursor-pointer bg-white border-[#d6d6d6]`}
+                className={`${FIELD} ${FOCUS} h-11 w-[220px] cursor-pointer bg-white border-[#d9d9de]`}
               >
                 {line.product.variants.map((variant) => (
                   <option key={variant.id} value={variant.id}>
@@ -193,7 +193,7 @@ export default function CartItemRow({ line, onRemoved }: { line: ResolvedLine; o
                       className={`${FIELD} ${FOCUS} w-[220px]`}
                     />
                   </div>
-                  <p className="min-w-[150px] rounded-[4px] border border-dashed border-[#d6d6d6] px-4 py-2.5 text-center">
+                  <p className="min-w-[150px] rounded-[4px] border border-dashed border-[#d9d9de] px-4 py-2.5 text-center">
                     <span className={`block ${MUTED} text-[11px] uppercase tracking-grotesk`}>Aperçu</span>
                     <span className="zeyada mt-0.5 block text-[24px] leading-tight text-black">
                       {line.engraving?.trim() || 'Votre texte'}

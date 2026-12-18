@@ -28,7 +28,7 @@ export default function CheckoutShell({
 }) {
   return (
     <div className="min-h-screen bg-page-gris font-grotesk">
-      <header className="border-b border-[#e0e0e0] bg-white">
+      <header className="border-b border-[#f5f5f6] bg-white">
         <div className="mx-auto flex w-full max-w-[1320px] flex-wrap items-center justify-between gap-5 px-5 py-5 md:px-8">
           <Link to={ROUTES.home} aria-label="Retour à l’accueil" className={`inline-flex ${FOCUS}`}>
             <Logo size={44} asLink={false} />

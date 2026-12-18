@@ -66,7 +66,43 @@ func serviceProxy(target *url.URL) *httputil.ReverseProxy {
 		r.Header.Del("X-Forwarded-For")
 		director(r)
 	}
+	proxy.ModifyResponse = stripUpstreamCORS
 	return proxy
+}
+
+// stripUpstreamCORS retire les en-tetes CORS poses par le service amont.
+//
+// Chaque service s'enveloppe dans httpx.CORS, et la passerelle aussi. Le
+// reverse proxy ajoutant les en-tetes de la reponse amont a ceux deja poses,
+// la reponse sortait avec deux Access-Control-Allow-Origin identiques. curl
+// s'en accommode, pas un navigateur : il refuse la reponse des que l'en-tete
+// apparait plus d'une fois, quelle que soit sa valeur. La boutique recevait
+// donc une erreur CORS sur chaque appel, pour une configuration pourtant
+// juste -- la panne la plus deroutante qui soit.
+//
+// La passerelle est seule juge du CORS : c'est elle que le navigateur voit.
+func stripUpstreamCORS(response *http.Response) error {
+	for name := range response.Header {
+		if strings.HasPrefix(http.CanonicalHeaderKey(name), "Access-Control-") {
+			response.Header.Del(name)
+		}
+	}
+	// Vary se cumule sans dommage, mais autant ne pas le repeter.
+	if valeurs := response.Header.Values("Vary"); len(valeurs) > 1 {
+		uniques := make([]string, 0, len(valeurs))
+		vu := map[string]bool{}
+		for _, valeur := range valeurs {
+			if !vu[valeur] {
+				vu[valeur] = true
+				uniques = append(uniques, valeur)
+			}
+		}
+		response.Header.Del("Vary")
+		for _, valeur := range uniques {
+			response.Header.Add("Vary", valeur)
+		}
+	}
+	return nil
 }
 
 func env(key, fallback string) string {

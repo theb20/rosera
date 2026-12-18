@@ -34,7 +34,7 @@ export default function PaymentPicker({
       <legend className="sr-only">Moyen de paiement</legend>
       <div className="mt-2 flex flex-col">
         {methods.length === 0 ? (
-          <p role="status" className="border-t border-[#e6e6e6] py-4 text-[13px] leading-relaxed text-texte-gris">
+          <p role="status" className="border-t border-[#f5f5f6] py-4 text-[13px] leading-relaxed text-texte-gris">
             Les moyens de paiement sont actuellement disponibles uniquement pour les commandes en Côte d’Ivoire.
             Revenez à l’étape Livraison pour modifier le pays.
           </p>
@@ -45,7 +45,7 @@ export default function PaymentPicker({
             <label
               key={method.id}
               htmlFor={id}
-              className={`flex cursor-pointer items-start gap-3 border-t border-[#e6e6e6] py-4 first:border-t-0 ${FOCUS}`}
+              className={`flex cursor-pointer items-start gap-3 border-t border-[#f5f5f6] py-4 first:border-t-0 ${FOCUS}`}
             >
               <input
                 id={id}

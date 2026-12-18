@@ -17,8 +17,8 @@ import { googleSignInAvailable, messageGoogle } from '../lib/googleSignIn'
 const NOT_WIRED = 'La connexion par Apple n’est pas encore disponible. Utilisez Google ou votre adresse e-mail.'
 
 const CHAMP =
-  'h-[var(--auth-field)] w-full border-b border-b-[#e2e0e4] px-4 text-sm text-[#44444a] outline-none transition-colors placeholder:text-[#b4b4bb] focus:border-[#b39a75]'
-const ETIQUETTE = 'mb-2 block text-xs font-medium text-[#55565d]'
+  'h-[var(--auth-field)] w-full border-b border-b-[#f5f5f6] px-4 text-sm text-[#2a2a2e] outline-none transition-colors placeholder:text-[#d9d9de] focus:border-[#6b6b73]'
+const ETIQUETTE = 'mb-2 block text-xs font-medium text-[#2a2a2e]'
 
 function ProviderButton({
   icon: Icon,
@@ -36,7 +36,7 @@ function ProviderButton({
       type="button"
       onClick={onClick}
       disabled={disabled}
-      className="flex h-[var(--auth-field)] w-full items-center justify-center gap-3  border border-[#e2e0e4] bg-white text-sm text-[#44444a] transition-colors hover:border-black hover:bg-[#fcfbfa] disabled:opacity-60"
+      className="flex h-[var(--auth-field)] w-full items-center justify-center gap-3  border border-[#f5f5f6] bg-white text-sm text-[#2a2a2e] transition-colors hover:border-black hover:bg-[#f7f5f3] disabled:opacity-60"
     >
       <Icon aria-hidden="true" size={17} />
       {label}
@@ -191,7 +191,7 @@ export default function Login() {
       <div className="grid h-full w-full overflow-hidden bg-white shadow-[0_30px_80px_rgba(0,0,0,.09)] md:grid-cols-[var(--auth-aside)_1fr]">
         {/* Volet visuel. Masqué sur mobile : il est décoratif, et il volerait
             la hauteur d’écran dont le formulaire a besoin. */}
-        <aside className="relative hidden h-full min-w-0 flex-col justify-between overflow-hidden bg-[#faf7f5] p-[var(--auth-side)] md:flex">
+        <aside className="relative hidden h-full min-w-0 flex-col justify-between overflow-hidden bg-[#f7f5f3] p-[var(--auth-side)] md:flex">
           <AsideVisual />
           <a href="/">
               <Logo size={54} tone={onPhoto ? 'light' : 'dark'} asLink={false} className="relative" />
@@ -199,10 +199,10 @@ export default function Login() {
           {/* mt-auto le pousse en bas ; mb-[12vh] le relève du bord. En vh et
               non en %, car un % de marge se calcule sur la largeur, pas la hauteur. */}
           <div className="relative z-10 mt-auto mb-[12vh] flex flex-col gap-2.5">
-            <p className={`zeyada text-[40px] leading-[1.2] ${onPhoto ? 'text-white' : 'text-[#3f3f45]'}`}>
+            <p className={`zeyada text-[40px] leading-[1.2] ${onPhoto ? 'text-white' : 'text-[#2a2a2e]'}`}>
               La beauté, à votre rythme.
             </p>
-            <p className={`mt-2 max-w-[580px] text-sm ${onPhoto ? 'text-white/85' : 'text-[#6a6b72]'}`}>
+            <p className={`mt-2 max-w-[580px] text-sm ${onPhoto ? 'text-white/85' : 'text-[#6b6b73]'}`}>
               Vos commandes, vos favoris et vos conseils personnalisés réunis au même endroit.
               Vos données restent les vôtres : vous choisissez ce que vous partagez, et vous
               pouvez le retirer à tout moment.
@@ -218,10 +218,10 @@ export default function Login() {
               <Logo size={40} tone="dark" asLink={false} />
             </div>
 
-            <h1 className="mt-[var(--auth-gap)] dancing text-center text-[36px] font-normal text-[#3f3f45] md:mt-0">
+            <h1 className="mt-[var(--auth-gap)] dancing text-center text-[36px] font-normal text-[#2a2a2e] md:mt-0">
               {signup ? `Bienvenue chez Rosera` : 'Content de vous revoir'}
             </h1>
-            <p className="mt-2 text-center text-sm text-[#777984]">
+            <p className="mt-2 text-center text-sm text-[#6b6b73]">
               {signup ? 'Créez votre compte pour commencer.' : 'Connectez-vous à votre compte.'}
             </p>
 
@@ -244,9 +244,9 @@ export default function Login() {
             </div>
 
             <div className="my-[var(--auth-gap)] flex items-center gap-4" aria-hidden="true">
-              <span className="h-px flex-1 bg-[#e6e5e3]" />
-              <span className="text-xs text-[#9a9aa2]">ou</span>
-              <span className="h-px flex-1 bg-[#e6e5e3]" />
+              <span className="h-px flex-1 bg-[#f5f5f6]" />
+              <span className="text-xs text-[#6b6b73]">ou</span>
+              <span className="h-px flex-1 bg-[#f5f5f6]" />
             </div>
 
             <form onSubmit={(event) => void soumettre(event)}>
@@ -303,7 +303,7 @@ export default function Login() {
                 className={CHAMP}
               />
               {signup && (
-                <p className="mt-2 text-xs text-[#9a9aa2]">
+                <p className="mt-2 text-xs text-[#6b6b73]">
                   {PASSWORD_MIN} caractères au minimum. Une phrase que vous seule retenez vaut mieux
                   qu’un mot compliqué.
                 </p>
@@ -312,7 +312,7 @@ export default function Login() {
               {signup && (
                 <>
                   <label className={`${ETIQUETTE} mt-4`} htmlFor="login-tel">
-                    Téléphone <span className="font-normal text-[#9a9aa2]">(facultatif)</span>
+                    Téléphone <span className="font-normal text-[#6b6b73]">(facultatif)</span>
                   </label>
                   <input
                     id="login-tel"
@@ -327,7 +327,7 @@ export default function Login() {
               )}
 
               {erreur && (
-                <p role="alert" className="mt-4 rounded-lg bg-[#fce8e6] px-4 py-3 text-center text-xs text-[#8c1d18]">
+                <p role="alert" className="mt-4 rounded-lg bg-[#fbeef2] px-4 py-3 text-center text-xs text-[#b11c47]">
                   {erreur}
                 </p>
               )}
@@ -335,7 +335,7 @@ export default function Login() {
               <button
                 type="submit"
                 disabled={envoi}
-                className="mt-4 h-[var(--auth-field)] w-full bg-[#1b1b1f] text-sm font-medium text-white transition-colors hover:bg-[#3c3c44] disabled:opacity-60"
+                className="mt-4 h-[var(--auth-field)] w-full bg-[#111113] text-sm font-medium text-white transition-colors hover:bg-[#2a2a2e] disabled:opacity-60"
               >
                 {envoi
                   ? (signup ? 'Création…' : 'Connexion…')
@@ -344,20 +344,20 @@ export default function Login() {
             </form>
 
             {notice && (
-              <p role="status" className="mt-4 rounded-lg bg-[#faf7f5] px-4 py-3 text-center text-xs text-[#6a6b72]">
+              <p role="status" className="mt-4 rounded-lg bg-[#f7f5f3] px-4 py-3 text-center text-xs text-[#6b6b73]">
                 {notice}
               </p>
             )}
 
-            <p className="mt-[var(--auth-gap)] text-center text-xs leading-relaxed text-[#9a9aa2]">
+            <p className="mt-[var(--auth-gap)] text-center text-xs leading-relaxed text-[#6b6b73]">
               Nous ne demandons que ce qui sert à vos commandes. Vous gardez la main sur ce qui est
-              partagé - <Link className="underline hover:text-[#55565d]" to="/centre-de-confidentialites">détails de confidentialité</Link>.
+              partagé - <Link className="underline hover:text-[#2a2a2e]" to="/centre-de-confidentialites">détails de confidentialité</Link>.
             </p>
 
-            <p className="mt-[var(--auth-gap)] text-center text-sm text-[#777984]">
+            <p className="mt-[var(--auth-gap)] text-center text-sm text-[#6b6b73]">
               {signup ? 'Vous avez déjà un compte ? ' : 'Pas encore de compte ? '}
               <Link
-                className="border-b border-[#8a8a90] pb-0.5 text-[#4c4c54] transition-colors hover:border-[#3f3f45] hover:text-[#3f3f45]"
+                className="border-b border-[#6b6b73] pb-0.5 text-[#2a2a2e] transition-colors hover:border-[#2a2a2e] hover:text-[#2a2a2e]"
                 to={signup ? '/login' : '/login?mode=inscription'}
               >
                 {signup ? 'Connectez-vous' : 'Créez-en un'}

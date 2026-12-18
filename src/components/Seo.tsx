@@ -9,7 +9,7 @@ export interface SeoProps {
   description: string
   /**
    * Chemin canonique de la page, paramètres compris s’ils changent le contenu
-   * (`/catalogue?cat=parfum`). Il dit aux moteurs quelle adresse fait foi quand
+   * (`/?cat=parfum`). Il dit aux moteurs quelle adresse fait foi quand
    * plusieurs mènent au même contenu, et évite d’être jugé sur du dupliqué.
    */
   path: string
@@ -38,8 +38,13 @@ export default function Seo({
   noindex = false,
   jsonLd,
 }: SeoProps) {
-  // La page d’accueil ne répète pas le nom de la boutique.
-  const fullTitle = path === '/' ? title : `${title} | ${SHOP.name}`
+  /*
+   * On ne répète pas le nom de la boutique quand le titre le porte déjà
+   * (« ROSERA — … »). Le tester vaut mieux que tester l’adresse : depuis que
+   * le catalogue est l’accueil, `/` reçoit un titre de rayon qui, lui, a
+   * besoin de la marque pour être reconnaissable dans les résultats.
+   */
+  const fullTitle = title.includes(SHOP.name) ? title : `${title} | ${SHOP.name}`
   const canonical = absoluteUrl(path)
   const cover = absoluteUrl(image)
   const blocks = jsonLd ? (Array.isArray(jsonLd) ? jsonLd : [jsonLd]) : []

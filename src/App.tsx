@@ -1,15 +1,16 @@
 import { useEffect, useState } from 'react'
 import { lazy, Suspense } from 'react'
-import { Route, Routes } from 'react-router-dom'
+import { Navigate, Route, Routes, useLocation } from 'react-router-dom'
 import AuthLayout from './components/AuthLayout'
 import ErrorBoundary from './components/ErrorBoundary'
 import PageViewTracker from './components/PageViewTracker'
 import RequireAccount from './components/RequireAccount'
 import ScrollToTop from './components/ScrollToTop'
 import SplashScreen from './components/SplashScreen'
+import GlobalLoadingIndicator from './components/GlobalLoadingIndicator'
 import SiteLayout from './components/SiteLayout'
 import CartSkeleton from './components/cart/CartSkeleton'
-import Home from './pages/Home'
+import Catalog from './pages/Catalog'
 import { SmoothScroll } from './motion'
 import { ROUTES } from './routes'
 import { markContentLoaded } from './lib/appReady'
@@ -17,10 +18,9 @@ import { fetchProducts } from './lib/api'
 import { replaceProducts } from './data/products'
 
 /**
- * Pages chargées à la demande. L’accueil reste dans le paquet initial —
+ * Pages chargées à la demande. Le catalogue reste dans le paquet initial —
  * c’est la porte d’entrée, la différer n’ajouterait qu’une attente.
  */
-const Catalog = lazy(() => import('./pages/Catalog'))
 const Collections = lazy(() => import('./pages/Collections'))
 const ProductPage = lazy(() => import('./pages/ProductPage'))
 const Cart = lazy(() => import('./pages/Cart'))
@@ -40,8 +40,21 @@ const Accessibility = lazy(() => import('./pages/Accessibility'))
 const TrackOrder = lazy(() => import('./pages/TrackOrder'))
 
 /** Réserve de la hauteur pendant le chargement d’une page, pour éviter un saut. */
+/** Renvoie `/catalogue?…` vers `/?…`, requête conservée. */
+function VersCatalogue() {
+  const { search, hash } = useLocation()
+  return <Navigate to={`${ROUTES.catalog}${search}${hash}`} replace />
+}
+
 function RouteFallback() {
-  return <div className="min-h-[60vh]" aria-busy="true" />
+  return (
+    <div className="grid min-h-[60vh] place-items-center" role="status" aria-live="polite" aria-busy="true">
+      <div className="flex items-center gap-3 text-sm text-[#6b6b73]">
+        <span aria-hidden="true" className="h-5 w-5 animate-spin rounded-full border-2 border-[#66002C] border-t-transparent" />
+        Chargement de la page…
+      </div>
+    </div>
+  )
 }
 
 export default function App() {
@@ -51,58 +64,74 @@ export default function App() {
 
   useEffect(() => {
     let active = true
-    fetchProducts()
-      .then((products) => {
+    let retryTimer: number | undefined
+    let retryDelay = 1000
+
+    const loadCatalog = async () => {
+      try {
+        const products = await fetchProducts()
         if (!active) return
         replaceProducts(products)
         setCatalogEmpty(products.length === 0)
+        setCatalogError('')
         refreshCatalog((version) => version + 1)
-      })
-      .catch((error: unknown) => {
-        if (active) setCatalogError(error instanceof Error ? error.message : 'Catalogue indisponible')
-      })
-      // Dans les deux cas : l’écran de chargement n’a plus à attendre. En
-      // erreur aussi, sinon le message d’indisponibilité resterait caché
-      // derrière le monogramme jusqu’au filet de sécurité.
-      .finally(markContentLoaded)
+        markContentLoaded()
+      } catch (error: unknown) {
+        if (!active) return
+        setCatalogError(error instanceof Error ? error.message : 'Catalogue indisponible')
+        retryTimer = window.setTimeout(() => {
+          void loadCatalog()
+        }, retryDelay)
+        retryDelay = Math.min(retryDelay * 2, 30_000)
+      }
+    }
+
+    void loadCatalog()
     return () => {
       active = false
+      if (retryTimer !== undefined) window.clearTimeout(retryTimer)
     }
   }, [])
 
   return (
     <SmoothScroll>
-    <div className="min-h-screen min-w-[320px] bg-white font-sans text-[#414147] antialiased">
+    <div className="min-h-screen min-w-[320px] bg-white font-sans text-[#2a2a2e] antialiased">
       {/* Visible au clavier seulement : évite de traverser toute la navigation
           à chaque page pour atteindre le contenu. */}
       <a
         href="#contenu"
-        className="sr-only focus:not-sr-only focus:absolute focus:left-4 focus:top-4 focus:z-[100] focus:rounded focus:bg-[#1b1b1f] focus:px-4 focus:py-2 focus:text-sm focus:text-white"
+        className="sr-only focus:not-sr-only focus:absolute focus:left-4 focus:top-4 focus:z-[100] focus:rounded focus:bg-[#111113] focus:px-4 focus:py-2 focus:text-sm focus:text-white"
       >
         Aller au contenu
       </a>
       <ScrollToTop />
       {catalogError && (
-        <div role="alert" className="fixed inset-x-4 top-4 z-[200] mx-auto max-w-xl rounded border border-[#f3b4b1] bg-[#fce8e6] px-4 py-3 text-center text-sm text-[#8c1d18] shadow">
-          Impossible de charger le catalogue depuis le serveur : {catalogError}
+        <div role="alert" className="fixed inset-x-4 top-4 z-[200] mx-auto max-w-xl rounded border border-[#e8a9bb] bg-[#fbeef2] px-4 py-3 text-center text-sm text-[#b11c47] shadow">
+          Catalogue indisponible. Nouvelle tentative automatique en cours. {catalogError}
         </div>
       )}
       {!catalogError && catalogEmpty && (
-        <div role="status" className="fixed inset-x-4 top-4 z-[200] mx-auto max-w-xl rounded border border-[#e0e0e0] bg-white px-4 py-3 text-center text-sm text-[#414147] shadow">
+        <div role="status" className="fixed inset-x-4 top-4 z-[200] mx-auto max-w-xl rounded border border-[#f5f5f6] bg-white px-4 py-3 text-center text-sm text-[#2a2a2e] shadow">
           La boutique ne propose aucun article pour le moment. Revenez bientôt.
         </div>
       )}
       {/* Au-dessus de tout, tunnel de commande compris : il ne passe pas
           par SiteLayout et n’aurait sinon aucun écran d’attente. */}
       <SplashScreen />
+      <GlobalLoadingIndicator />
       <PageViewTracker />
       <ErrorBoundary>
         <Suspense fallback={<RouteFallback />}>
           <Routes>
             {/* Boutique : en-tête, contenu, pied de page. */}
             <Route element={<SiteLayout />}>
-              <Route path={ROUTES.home} element={<Home />} />
+              {/* `/` EST le catalogue. */}
               <Route path={ROUTES.catalog} element={<Catalog />} />
+              {/* Ancienne adresse : on renvoie vers `/` en gardant la requête,
+                  sinon un lien partagé comme `/catalogue?cat=parfum` perdrait
+                  son filtre en chemin. `replace` évite d’emprisonner la
+                  visiteuse dans un aller-retour au bouton Précédent. */}
+              <Route path={ROUTES.catalogLegacy} element={<VersCatalogue />} />
               <Route path={ROUTES.collections} element={<Collections />} />
               <Route path={ROUTES.product} element={<ProductPage />} />
               {/* Le panier a son propre gabarit d’attente : la page est lourde

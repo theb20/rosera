@@ -157,7 +157,9 @@ export function useScrollFx<T extends HTMLElement = HTMLDivElement>(deps: unknow
     // Les images et polices qui arrivent changent la hauteur de la page :
     // on recalcule les points de départ, une fois que tout s’est posé.
     let timer = 0
+    let active = true
     const refresh = () => {
+      if (!active) return
       window.clearTimeout(timer)
       timer = window.setTimeout(() => ScrollTrigger.refresh(), 150)
     }
@@ -167,6 +169,7 @@ export function useScrollFx<T extends HTMLElement = HTMLDivElement>(deps: unknow
     refresh()
 
     return () => {
+      active = false
       window.clearTimeout(timer)
       pending.forEach((img) => img.removeEventListener('load', refresh))
       mm.revert()

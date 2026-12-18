@@ -18,12 +18,14 @@ services:
       ADMIN_URL: http://admin:8086
       NOTIFICATIONS_URL: http://notifications:8087
 
+  # Aucun identifiant ici: les administrateurs sont des lignes de la table
+  # admin_users, hachées en PBKDF2. Créez le premier compte avec
+  #   docker compose run --rm -it --entrypoint /app/adminuser auth -email <adresse>
+  # Sans compte, toute connexion est refusée et le service l'annonce au démarrage.
   auth:
     build: { context: ., args: { SERVICE: auth } }
     environment:
       <<: *cors-environment
-      ADMIN_EMAIL: ${ADMIN_EMAIL:-admin@rosera.local}
-      ADMIN_PASSWORD: ${ADMIN_PASSWORD:-change-me}
     volumes: ["rosera-data:/data"]
 
   catalog:

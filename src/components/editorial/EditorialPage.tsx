@@ -41,28 +41,28 @@ export default function EditorialPage({
       <Seo title={title} description={description} path={path} />
 
       <header className="mx-auto w-full max-w-[1180px] px-5 pt-16 md:px-8 md:pt-20">
-        <nav aria-label="Fil d’Ariane" className="flex items-center gap-1.5 text-[13px] text-[#9a9388]">
-          <Link to={ROUTES.home} className="transition-colors hover:text-[#2e2e33]">
+        <nav aria-label="Fil d’Ariane" className="flex items-center gap-1.5 text-[13px] text-[#6b6b73]">
+          <Link to={ROUTES.home} className="transition-colors hover:text-[#111113]">
             Accueil
           </Link>
           <ChevronRight size={13} strokeWidth={1.6} aria-hidden="true" />
-          <span className="text-[#6f6a62]">{title}</span>
+          <span className="text-[#2a2a2e]">{title}</span>
         </nav>
 
-        <h1 className="zeyada mt-6 text-[52px] leading-[.95] text-[#2e2e33] md:text-[60px]">{title}</h1>
-        {intro && <div className="mt-6 max-w-[640px] text-sm leading-[1.9] text-[#6f6a62]">{intro}</div>}
+        <h1 className="zeyada mt-6 text-[52px] leading-[.95] text-[#111113] md:text-[60px]">{title}</h1>
+        {intro && <div className="mt-6 max-w-[640px] text-sm leading-[1.9] text-[#2a2a2e]">{intro}</div>}
       </header>
 
       <div className="mx-auto w-full max-w-[1180px] gap-16 px-5 py-14 md:px-8 md:py-16 lg:grid lg:grid-cols-[216px_1fr]">
         {sections && sections.length > 1 ? (
           <aside className="mb-12 lg:sticky lg:top-[calc(var(--header-h,0px)+2rem)] lg:mb-0 lg:self-start">
             <nav aria-label="Sur cette page" className="flex flex-col gap-3">
-              <p className="text-[12px] uppercase tracking-[.18em] text-[#2e2e33]">Sur cette page</p>
+              <p className="text-[12px] uppercase tracking-[.18em] text-[#111113]">Sur cette page</p>
               {sections.map(({ id, title: label }) => (
                 <a
                   key={id}
                   href={`#${id}`}
-                  className="text-[14px] leading-snug text-[#6f6a62] transition-colors hover:text-[#2e2e33]"
+                  className="text-[14px] leading-snug text-[#2a2a2e] transition-colors hover:text-[#111113]"
                 >
                   {label}
                 </a>
@@ -78,13 +78,13 @@ export default function EditorialPage({
 
           {sections?.map(({ id, title: heading, body }) => (
             <section key={id} id={id} className="mb-14 scroll-mt-[calc(var(--header-h,0px)+2rem)] last:mb-0">
-              <h2 className="text-[20px] leading-tight text-[#2e2e33]">{heading}</h2>
-              <div className="mt-5 flex flex-col gap-4 text-sm leading-[1.9] text-[#6f6a62]">{body}</div>
+              <h2 className="text-[20px] leading-tight text-[#111113]">{heading}</h2>
+              <div className="mt-5 flex flex-col gap-4 text-sm leading-[1.9] text-[#2a2a2e]">{body}</div>
             </section>
           ))}
 
           {updated && (
-            <p className="mt-16 text-[13px] text-[#9a9388]">Dernière mise à jour : {updated}.</p>
+            <p className="mt-16 text-[13px] text-[#6b6b73]">Dernière mise à jour : {updated}.</p>
           )}
         </main>
       </div>
@@ -109,7 +109,7 @@ export function Facts({ rows }: { rows: Array<[string, ReactNode]> }) {
     <dl className="flex flex-col gap-3">
       {rows.map(([label, value]) => (
         <div key={label} className="flex flex-wrap items-baseline gap-x-6 gap-y-1">
-          <dt className="min-w-[180px] text-[13px] uppercase tracking-[.14em] text-[#2e2e33]">{label}</dt>
+          <dt className="min-w-[180px] text-[13px] uppercase tracking-[.14em] text-[#111113]">{label}</dt>
           <dd className="min-w-0 flex-1">{value}</dd>
         </div>
       ))}

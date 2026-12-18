@@ -52,7 +52,7 @@ export default function ProductReviews({ product }: { product: Product }) {
   const repartition = useMemo(() => compterParNote(avis ?? []), [avis])
 
   return (
-    <section id="avis" className="relative isolate border-t border-[#ecebe9] py-16">
+    <section id="avis" className="relative isolate border-t border-[#f5f5f6] py-16">
       <div
         aria-hidden="true"
         className="absolute inset-0 -z-10 bg-[url('https://i.pinimg.com/1200x/f5/66/41/f566413fdc374bced6d1a8e716f42b48.jpg')] bg-cover bg-center"
@@ -60,20 +60,20 @@ export default function ProductReviews({ product }: { product: Product }) {
       <div aria-hidden="true" className="absolute inset-0 -z-10 bg-white/85" />
 
       <div className="mx-auto max-w-[1280px] px-6 max-md:px-4">
-        <h2 className="text-[11px] uppercase tracking-[.2em] text-[#8a8a92]">Avis des clientes</h2>
+        <h2 className="text-[11px] uppercase tracking-[.2em] text-[#6b6b73]">Avis des clientes</h2>
 
         <div className="mt-8 grid gap-10 md:grid-cols-[260px_1fr]">
           <div>
             {product.reviews > 0 ? (
               <>
-                <p className="text-[46px] leading-none text-[#1b1b1f]">
+                <p className="text-[46px] leading-none text-[#111113]">
                   {moyenne.toFixed(1)}
-                  <span className="text-[18px] text-[#9a9aa2]">/5</span>
+                  <span className="text-[18px] text-[#6b6b73]">/5</span>
                 </p>
                 <div className="mt-3">
                   <Etoiles note={moyenne} taille={16} />
                 </div>
-                <p className="mt-2 text-xs text-[#8a8a92]">
+                <p className="mt-2 text-xs text-[#6b6b73]">
                   Sur {product.reviews} avis publié{product.reviews === 1 ? '' : 's'}
                 </p>
                 {/* Répartition : une moyenne de 4 sur deux avis à 5 et à 3
@@ -81,11 +81,11 @@ export default function ProductReviews({ product }: { product: Product }) {
                 {avis && avis.length > 0 && (
                   <ul className="mt-5 flex flex-col gap-1.5">
                     {[5, 4, 3, 2, 1].map((note) => (
-                      <li key={note} className="flex items-center gap-2 text-[11px] text-[#8a8a92]">
+                      <li key={note} className="flex items-center gap-2 text-[11px] text-[#6b6b73]">
                         <span className="w-6 tabular-nums">{note}★</span>
-                        <span className="h-1.5 flex-1 rounded-full bg-[#e6e5e2]">
+                        <span className="h-1.5 flex-1 rounded-full bg-[#f5f5f6]">
                           <span
-                            className="block h-1.5 rounded-full bg-[#1b1b1f]"
+                            className="block h-1.5 rounded-full bg-[#111113]"
                             style={{ width: `${avis.length ? (repartition[note] / avis.length) * 100 : 0}%` }}
                           />
                         </span>
@@ -97,8 +97,8 @@ export default function ProductReviews({ product }: { product: Product }) {
               </>
             ) : (
               <>
-                <p className="text-[46px] leading-none text-[#cfcdca]">—</p>
-                <p className="mt-3 text-xs leading-relaxed text-[#8a8a92]">
+                <p className="text-[46px] leading-none text-[#d9d9de]">—</p>
+                <p className="mt-3 text-xs leading-relaxed text-[#6b6b73]">
                   Aucun avis publié pour l’instant. Le premier sera celui d’une acheteuse.
                 </p>
               </>
@@ -110,7 +110,7 @@ export default function ProductReviews({ product }: { product: Product }) {
                   type="button"
                   onClick={() => setOuvert((v) => !v)}
                   aria-expanded={ouvert}
-                  className="h-11 w-full border border-[#1b1b1f] px-5 text-[11px] uppercase tracking-[.14em] text-[#1b1b1f] transition-colors hover:bg-[#1b1b1f] hover:text-white"
+                  className="h-11 w-full border border-[#111113] px-5 text-[11px] uppercase tracking-[.14em] text-[#111113] transition-colors hover:bg-[#111113] hover:text-white"
                 >
                   {ouvert ? 'Fermer' : 'Donner mon avis'}
                 </button>
@@ -119,10 +119,10 @@ export default function ProductReviews({ product }: { product: Product }) {
                   Pas de bouton grisé : un bouton qu’on ne peut pas actionner
                   n’apprend rien. On dit la règle, et le chemin pour y venir.
                 */
-                <p className="border border-dashed border-[#d9d7d4] px-4 py-4 text-[12px] leading-relaxed text-[#8a8a92]">
+                <p className="border border-dashed border-[#d9d9de] px-4 py-4 text-[12px] leading-relaxed text-[#6b6b73]">
                   Seules les personnes ayant reçu ce produit peuvent le noter. Si vous l’avez commandé,
                   retrouvez la commande depuis{' '}
-                  <Link to={ROUTES.trackOrder} className="underline underline-offset-4 hover:text-[#1b1b1f]">
+                  <Link to={ROUTES.trackOrder} className="underline underline-offset-4 hover:text-[#111113]">
                     Suivre ma commande
                   </Link>{' '}
                   — le lien s’ouvrira ici une fois la livraison constatée.
@@ -144,42 +144,42 @@ export default function ProductReviews({ product }: { product: Product }) {
             )}
 
             {recu && (
-              <p role="status" className="mb-6 border border-[#1b1b1f] bg-white px-4 py-3 text-[13px] leading-relaxed text-[#1b1b1f]">
+              <p role="status" className="mb-6 border border-[#111113] bg-white px-4 py-3 text-[13px] leading-relaxed text-[#111113]">
                 {recu}
               </p>
             )}
 
             {erreurChargement ? (
-              <p role="alert" className="text-sm text-[#8a8a92]">
+              <p role="alert" className="text-sm text-[#6b6b73]">
                 {erreurChargement}
               </p>
             ) : avis === null ? (
-              <p className="text-sm text-[#8a8a92]">Chargement des avis…</p>
+              <p className="text-sm text-[#6b6b73]">Chargement des avis…</p>
             ) : avis.length === 0 ? (
-              <div className="grid place-items-center border border-dashed border-[#d9d7d4] px-6 py-14 text-center">
-                <p className="max-w-[420px] text-sm leading-relaxed text-[#8a8a92]">
+              <div className="grid place-items-center border border-dashed border-[#d9d9de] px-6 py-14 text-center">
+                <p className="max-w-[420px] text-sm leading-relaxed text-[#6b6b73]">
                   Aucun avis n’est encore publié sur ce produit.
                 </p>
               </div>
             ) : (
               <ol className="flex flex-col gap-6">
                 {avis.map((item) => (
-                  <li key={item.id} className="border-b border-[#ecebe9] pb-6 last:border-0">
+                  <li key={item.id} className="border-b border-[#f5f5f6] pb-6 last:border-0">
                     <div className="flex flex-wrap items-center gap-3">
                       <Etoiles note={item.rating} taille={14} />
-                      <span className="text-[13px] font-medium text-[#1b1b1f]">{item.author}</span>
+                      <span className="text-[13px] font-medium text-[#111113]">{item.author}</span>
                       {/* Achat vérifié : c’est la règle du serveur, pas une
                           mention décorative — aucun avis ne peut être publié
                           sans commande livrée. */}
-                      <span className="rounded-sm bg-[#f1f0ee] px-2 py-0.5 text-[10px] uppercase tracking-[.1em] text-[#6c6c74]">
+                      <span className="rounded-sm bg-[#f5f5f6] px-2 py-0.5 text-[10px] uppercase tracking-[.1em] text-[#6b6b73]">
                         Achat vérifié
                       </span>
-                      <time dateTime={item.publishedAt ?? item.createdAt} className="text-[11px] text-[#9a9aa2]">
+                      <time dateTime={item.publishedAt ?? item.createdAt} className="text-[11px] text-[#6b6b73]">
                         {reviewDate(item.publishedAt ?? item.createdAt)}
                       </time>
                     </div>
-                    {item.title && <p className="mt-2 text-[15px] text-[#1b1b1f]">{item.title}</p>}
-                    <p className="mt-1.5 whitespace-pre-line text-sm leading-relaxed text-[#5c5c64]">{item.body}</p>
+                    {item.title && <p className="mt-2 text-[15px] text-[#111113]">{item.title}</p>}
+                    <p className="mt-1.5 whitespace-pre-line text-sm leading-relaxed text-[#2a2a2e]">{item.body}</p>
                   </li>
                 ))}
               </ol>
@@ -244,15 +244,15 @@ function Formulaire({
   }
 
   const CHAMP =
-    'w-full border border-[#d9d7d4] bg-white px-3 py-2.5 text-sm text-[#1b1b1f] outline-none transition-colors placeholder:text-[#a8a8af] focus:border-[#1b1b1f]'
+    'w-full border border-[#d9d9de] bg-white px-3 py-2.5 text-sm text-[#111113] outline-none transition-colors placeholder:text-[#d9d9de] focus:border-[#111113]'
 
   return (
-    <form onSubmit={envoyer} noValidate className="mb-8 border border-[#1b1b1f] bg-white p-5">
-      <p className="text-[11px] uppercase tracking-[.14em] text-[#8a8a92]">Votre avis</p>
+    <form onSubmit={envoyer} noValidate className="mb-8 border border-[#111113] bg-white p-5">
+      <p className="text-[11px] uppercase tracking-[.14em] text-[#6b6b73]">Votre avis</p>
 
       {commandes.length > 1 && (
         <div className="mt-4">
-          <label htmlFor="avis-commande" className="mb-1.5 block text-[12px] text-[#6c6c74]">
+          <label htmlFor="avis-commande" className="mb-1.5 block text-[12px] text-[#6b6b73]">
             Commande concernée
           </label>
           <select
@@ -271,7 +271,7 @@ function Formulaire({
       )}
 
       <fieldset className="mt-4">
-        <legend className="mb-1.5 text-[12px] text-[#6c6c74]">Votre note</legend>
+        <legend className="mb-1.5 text-[12px] text-[#6b6b73]">Votre note</legend>
         {/* Cinq boutons radio déguisés en étoiles : le clavier et les
             lecteurs d’écran voient un vrai choix, pas cinq icônes. */}
         <div className="flex items-center gap-1" onMouseLeave={() => setSurvol(0)}>
@@ -294,18 +294,18 @@ function Formulaire({
                 size={26}
                 strokeWidth={1.4}
                 aria-hidden="true"
-                className={valeur <= (survol || note) ? 'fill-[#1b1b1f] text-[#1b1b1f]' : 'text-[#cfcdca]'}
+                className={valeur <= (survol || note) ? 'fill-[#111113] text-[#111113]' : 'text-[#d9d9de]'}
               />
               <span className="sr-only">{valeur} étoile{valeur === 1 ? '' : 's'}</span>
             </label>
           ))}
-          {note > 0 && <span className="ml-2 text-[12px] text-[#6c6c74]">{note}/5</span>}
+          {note > 0 && <span className="ml-2 text-[12px] text-[#6b6b73]">{note}/5</span>}
         </div>
       </fieldset>
 
       <div className="mt-4 grid gap-4 sm:grid-cols-2">
         <div>
-          <label htmlFor="avis-auteur" className="mb-1.5 block text-[12px] text-[#6c6c74]">
+          <label htmlFor="avis-auteur" className="mb-1.5 block text-[12px] text-[#6b6b73]">
             Votre nom, tel qu’il s’affichera
           </label>
           <input
@@ -319,8 +319,8 @@ function Formulaire({
           />
         </div>
         <div>
-          <label htmlFor="avis-titre" className="mb-1.5 block text-[12px] text-[#6c6c74]">
-            Titre <span className="text-[#a8a8af]">(facultatif)</span>
+          <label htmlFor="avis-titre" className="mb-1.5 block text-[12px] text-[#6b6b73]">
+            Titre <span className="text-[#d9d9de]">(facultatif)</span>
           </label>
           <input
             id="avis-titre"
@@ -334,7 +334,7 @@ function Formulaire({
       </div>
 
       <div className="mt-4">
-        <label htmlFor="avis-texte" className="mb-1.5 block text-[12px] text-[#6c6c74]">
+        <label htmlFor="avis-texte" className="mb-1.5 block text-[12px] text-[#6b6b73]">
           Votre expérience
         </label>
         <textarea
@@ -347,7 +347,7 @@ function Formulaire({
           aria-describedby="avis-compteur"
           className={`${CHAMP} resize-y`}
         />
-        <p id="avis-compteur" className="mt-1.5 text-[11px] text-[#9a9aa2]">
+        <p id="avis-compteur" className="mt-1.5 text-[11px] text-[#6b6b73]">
           {restants > 0
             ? `Encore ${restants} caractère${restants === 1 ? '' : 's'} avant de pouvoir envoyer.`
             : `${texte.trim().length} / ${REVIEW_LIMITS.bodyMax} caractères.`}
@@ -355,7 +355,7 @@ function Formulaire({
       </div>
 
       {erreur && (
-        <p role="alert" className="mt-3 text-[13px] leading-snug text-[#8c1d18]">
+        <p role="alert" className="mt-3 text-[13px] leading-snug text-[#b11c47]">
           {erreur}
         </p>
       )}
@@ -364,11 +364,11 @@ function Formulaire({
         <button
           type="submit"
           disabled={envoi}
-          className="h-11 border border-[#1b1b1f] bg-[#1b1b1f] px-6 text-[11px] uppercase tracking-[.14em] text-white transition-opacity hover:opacity-85 disabled:opacity-40"
+          className="h-11 border border-[#111113] bg-[#111113] px-6 text-[11px] uppercase tracking-[.14em] text-white transition-opacity hover:opacity-85 disabled:opacity-40"
         >
           {envoi ? 'Envoi…' : 'Envoyer mon avis'}
         </button>
-        <p className="text-[11px] leading-relaxed text-[#8a8a92]">
+        <p className="text-[11px] leading-relaxed text-[#6b6b73]">
           Relu par la maison avant publication. Votre adresse n’est jamais affichée.
         </p>
       </div>
@@ -385,7 +385,7 @@ function Etoiles({ note, taille = 14 }: { note: number; taille?: number }) {
           size={taille}
           strokeWidth={1.4}
           aria-hidden="true"
-          className={index < Math.round(note) ? 'fill-[#1b1b1f] text-[#1b1b1f]' : 'text-[#cfcdca]'}
+          className={index < Math.round(note) ? 'fill-[#111113] text-[#111113]' : 'text-[#d9d9de]'}
         />
       ))}
     </span>

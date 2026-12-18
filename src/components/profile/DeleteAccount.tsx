@@ -45,12 +45,12 @@ export default function DeleteAccount({
       }}
     >
       <summary className="flex cursor-pointer list-none items-center justify-between gap-6 [&::-webkit-details-marker]:hidden">
-        <span className="text-[17px] text-[#2e2e33]">Suppression de compte</span>
+        <span className="text-[17px] text-[#111113]">Suppression de compte</span>
         <ChevronUp
           size={18}
           strokeWidth={1.6}
           aria-hidden="true"
-          className="shrink-0 rotate-180 text-[#8f8a80] transition-transform duration-300 group-open:rotate-0 motion-reduce:transition-none"
+          className="shrink-0 rotate-180 text-[#6b6b73] transition-transform duration-300 group-open:rotate-0 motion-reduce:transition-none"
         />
       </summary>
 
@@ -59,24 +59,24 @@ export default function DeleteAccount({
       <div className="grid grid-rows-[0fr] transition-[grid-template-rows] duration-300 ease-out group-open:grid-rows-[1fr] motion-reduce:transition-none">
         <div className="overflow-hidden">
           <div className="pt-6">
-            <p className="max-w-[620px] text-sm leading-[1.8] text-[#6f6a62]">
+            <p className="max-w-[620px] text-sm leading-[1.8] text-[#2a2a2e]">
               En supprimant votre compte, vous perdez l’accès aux informations qui y sont rattachées :
             </p>
-            <ul className="mt-4 flex max-w-[620px] list-disc flex-col gap-1.5 pl-5 text-sm leading-[1.8] text-[#6f6a62]">
+            <ul className="mt-4 flex max-w-[620px] list-disc flex-col gap-1.5 pl-5 text-sm leading-[1.8] text-[#2a2a2e]">
               {perdu.map((item) => (
                 <li key={item}>{item}</li>
               ))}
             </ul>
 
             {profile.member && (
-              <p className="mt-4 max-w-[620px] text-sm leading-[1.8] text-[#6f6a62]">
+              <p className="mt-4 max-w-[620px] text-sm leading-[1.8] text-[#2a2a2e]">
                 Vous quittez également Les Amis de la Rosera : vos points acquis et les avantages de votre palier
                 sont perdus.
               </p>
             )}
 
             {done ? (
-              <p role="status" className="mt-7 text-sm text-[#2e2e33]">
+              <p role="status" className="mt-7 text-sm text-[#111113]">
                 Votre compte a été supprimé.
               </p>
             ) : confirming ? (
@@ -88,14 +88,14 @@ export default function DeleteAccount({
                     setConfirming(false)
                     setDone(true)
                   }}
-                  className="inline-flex min-h-[48px] items-center justify-center bg-[#8f4a44] px-8 text-[10px] uppercase tracking-[.2em] text-white transition-colors hover:bg-[#763b36] focus-visible:outline focus-visible:outline-1 focus-visible:outline-offset-2 focus-visible:outline-[#2e2e33]"
+                  className="inline-flex min-h-[48px] items-center justify-center bg-[#b11c47] px-8 text-[10px] uppercase tracking-[.2em] text-white transition-colors hover:bg-[#b11c47] focus-visible:outline focus-visible:outline-1 focus-visible:outline-offset-2 focus-visible:outline-[#111113]"
                 >
                   Confirmer la suppression
                 </button>
                 <button
                   type="button"
                   onClick={() => setConfirming(false)}
-                  className="min-h-[48px] text-[13px] text-[#9a9388] underline-offset-4 transition-colors hover:text-[#2e2e33] hover:underline"
+                  className="min-h-[48px] text-[13px] text-[#6b6b73] underline-offset-4 transition-colors hover:text-[#111113] hover:underline"
                 >
                   Annuler
                 </button>
@@ -104,17 +104,17 @@ export default function DeleteAccount({
               <button
                 type="button"
                 onClick={() => setConfirming(true)}
-                className="mt-7 inline-flex min-h-[48px] items-center justify-center bg-[#f3efe8] px-7 text-[13px] text-[#2e2e33] transition-colors hover:bg-[#ece4da] hover:text-[#8f4a44] focus-visible:outline focus-visible:outline-1 focus-visible:outline-offset-2 focus-visible:outline-[#2e2e33]"
+                className="mt-7 inline-flex min-h-[48px] items-center justify-center bg-[#f7f5f3] px-7 text-[13px] text-[#111113] transition-colors hover:bg-[#f7f5f3] hover:text-[#b11c47] focus-visible:outline focus-visible:outline-1 focus-visible:outline-offset-2 focus-visible:outline-[#111113]"
               >
                 Demander la suppression de mon compte
               </button>
             )}
 
-            <p className="mt-7 max-w-[620px] text-[13px] leading-[1.8] text-[#9a9388]">
+            <p className="mt-7 max-w-[620px] text-[13px] leading-[1.8] text-[#6b6b73]">
               La suppression est immédiate et définitive : rien de ce qui précède ne peut être rétabli. Votre
               panier en cours, lui, n’est pas touché.
             </p>
-            <p className="mt-3 max-w-[620px] text-[13px] leading-[1.8] text-[#9a9388]">
+            <p className="mt-3 max-w-[620px] text-[13px] leading-[1.8] text-[#6b6b73]">
               Une commande en cours de préparation suit son cours : nous en gardons le nécessaire le temps de vous
               livrer, puis le temps imposé par les obligations comptables.
             </p>

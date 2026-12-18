@@ -36,10 +36,9 @@ const today = new Date().toISOString().slice(0, 10)
 /** priority et changefreq sont des indications, pas des ordres : les moteurs en font ce qu’ils veulent. */
 const pages = [
   { path: '/', priority: '1.0', changefreq: 'daily' },
-  { path: '/catalogue', priority: '0.9', changefreq: 'daily' },
   { path: '/collections', priority: '0.8', changefreq: 'monthly' },
   ...CATEGORIES.map((c) => ({
-    path: `/catalogue?cat=${c.id}`,
+    path: `/?cat=${c.id}`,
     priority: '0.8',
     changefreq: 'weekly',
   })),

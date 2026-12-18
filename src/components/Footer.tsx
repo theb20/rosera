@@ -120,6 +120,7 @@ function SubscribeField({
   type = 'text',
   prefix,
   cta,
+  dark = false,
 }: {
   id: string
   label: string
@@ -127,6 +128,7 @@ function SubscribeField({
   type?: string
   prefix?: string
   cta: string
+  dark?: boolean
 }) {
   const [value, setValue] = useState('')
   const [done, setDone] = useState(false)
@@ -143,7 +145,7 @@ function SubscribeField({
     >
       <label className="sr-only" htmlFor={id}>{label}</label>
       {prefix && (
-        <span className="flex shrink-0 items-center border border-r-0 border-[#d9d8d6] px-3 text-xs text-[#55565d]">
+        <span className={`flex shrink-0 items-center border border-r-0 px-3 text-xs ${dark ? 'border-white/30 text-[#F4C6D0]' : 'border-[#d9d9de] text-[#2a2a2e]'}`}>
           {prefix}
         </span>
       )}
@@ -153,11 +155,17 @@ function SubscribeField({
         value={value}
         onChange={(event) => { setValue(event.target.value); setDone(false) }}
         placeholder={done ? 'Merci, c’est noté.' : placeholder}
-        className="h-12 min-w-0 flex-1 border border-[#d9d8d6] px-4 text-sm text-[#44444a] outline-none placeholder:text-[#9a9aa2] focus:border-[#55565d]"
+        className={`h-12 min-w-0 flex-1 border px-4 text-sm outline-none ${
+          dark
+            ? 'border-white/30 bg-white/5 text-white placeholder:text-white/60 focus:border-[#F4C6D0]'
+            : 'border-[#d9d9de] text-[#2a2a2e] placeholder:text-[#6b6b73] focus:border-[#2a2a2e]'
+        }`}
       />
       <button
         type="submit"
-        className="h-12 shrink-0 bg-[#1b1b1f] px-6 text-xs font-semibold uppercase tracking-[.06em] text-white transition-colors hover:bg-[#3c3c44]"
+        className={`h-12 shrink-0 px-6 text-xs font-semibold uppercase tracking-[.06em] transition-colors ${
+          dark ? 'bg-[#F4C6D0] text-[#66002C] hover:bg-white' : 'bg-[#111113] text-white hover:bg-[#2a2a2e]'
+        }`}
       >
         {cta}
       </button>
@@ -165,27 +173,28 @@ function SubscribeField({
   )
 }
 
-function FooterHeading({ children }: { children: React.ReactNode }) {
+function FooterHeading({ children, dark = false }: { children: React.ReactNode; dark?: boolean }) {
   return (
-    <h2 className="mb-5 dancing text-2xl font-semibold text-[#2f2f35]">{children}</h2>
+    <h2 className={dark ? 'mb-5 font-home-display text-[20px] font-extrabold uppercase text-[#F4C6D0]' : 'mb-5 dancing text-2xl font-semibold text-[#111113]'}>{children}</h2>
   )
 }
 
 export default function Footer() {
-  const { pathname } = useLocation()
+  const { pathname, search } = useLocation()
+  const dark = pathname === ROUTES.catalog && search === ''
   // Bandeau de réassurance : il travaille devant la vitrine et le panier, pas
   // dans l’espace client, où il ne fait que remplir la page.
-  const reassurance = pathname !== ROUTES.account
+  const reassurance = pathname !== ROUTES.account && !dark
 
   return (
-    <footer className="mt-0 bg-white text-[#666770]">
+    <footer className={`mt-0 pt-9 ${dark ? 'bg-[#66002C] text-[#F4C6D0]' : 'bg-white text-[#2a2a2e]'}`}>
       {reassurance && (
       <div className="grid min-h-[200px] grid-cols-5  max-md:grid-cols-2">
         {benefits.map(({ icon: Icon, title, copy }) => (
-          <div className="flex flex-col items-center gap-6 px-4 py-[30px] text-center text-[#737d89] max-md:py-5" key={title}>
+          <div className="flex flex-col items-center gap-6 px-4 py-[30px] text-center text-[#6b6b73] max-md:py-5" key={title}>
             <Icon aria-hidden="true" size={32} strokeWidth={1.2} />
             <p className="flex flex-col gap-1.5 leading-relaxed">
-              <strong className="font-medium text-[#55565d]">{title}</strong>
+              <strong className="font-medium text-[#2a2a2e]">{title}</strong>
               <span>{copy}</span>
             </p>
           </div>
@@ -196,11 +205,11 @@ export default function Footer() {
       <div className="mx-auto grid max-w-[1600px] grid-cols-[repeat(3,minmax(0,1fr))_1.6fr] gap-x-10 gap-y-12 px-8 max-lg:grid-cols-2 max-md:grid-cols-1 max-md:px-5 ">
         {linkColumns.map(({ heading, links }) => (
           <nav key={heading} aria-label={heading}>
-            <FooterHeading>{heading}</FooterHeading>
+            <FooterHeading dark={dark}>{heading}</FooterHeading>
             <ul className="flex flex-col gap-3 text-sm">
               {links.map((label) => (
                 <li key={label}>
-                  <Link className="hover:text-[#2f2f35] hover:underline" to={EDITORIAL_LINKS[label]}>
+                  <Link className={`hover:underline ${dark ? 'hover:text-white' : 'hover:text-[#111113]'}`} to={EDITORIAL_LINKS[label]}>
                     {label}
                   </Link>
                 </li>
@@ -212,7 +221,7 @@ export default function Footer() {
         <div className="flex flex-col gap-10">
           <div className="flex flex-wrap gap-x-10 gap-y-8">
             <div>
-              <FooterHeading>Trouvez-nous sur</FooterHeading>
+              <FooterHeading dark={dark}>Trouvez-nous sur</FooterHeading>
               <ul className="flex flex-wrap gap-2">
                 {socials
                   .filter(({ label }) => SOCIAL_LINKS[label])
@@ -226,7 +235,9 @@ export default function Footer() {
                         // l’accès à cette page depuis l’onglet ouvert, le
                         // second cache d’où vient la visite.
                         rel="noopener noreferrer"
-                        className="grid h-8 w-8 place-items-center text-[#1b1b1f] transition-opacity hover:opacity-60"
+                        className={`grid place-items-center transition-opacity hover:opacity-60 ${
+                          dark ? 'h-10 w-10 rounded-full bg-white/10 text-[#F4C6D0]' : 'h-8 w-8 text-[#111113]'
+                        }`}
                       >
                         <Icon aria-hidden="true" size={20} />
                       </a>
@@ -239,7 +250,7 @@ export default function Footer() {
                 promesse la plus facile à démentir. */}
             {(APP_LINKS['App Store'] || APP_LINKS['Google Play']) && (
               <div>
-                <FooterHeading>Application</FooterHeading>
+                <FooterHeading dark={dark}>Application</FooterHeading>
                 <ul className="flex gap-3">
                   {[
                     { Icon: SiApple, store: 'App Store', label: `${SHOP.name} sur l’App Store` },
@@ -253,7 +264,7 @@ export default function Footer() {
                           aria-label={label}
                           target="_blank"
                           rel="noopener noreferrer"
-                          className="grid h-8 w-8 place-items-center text-[#1b1b1f] transition-opacity hover:opacity-60"
+                          className={`grid h-8 w-8 place-items-center transition-opacity hover:opacity-60 ${dark ? 'text-[#F4C6D0]' : 'text-[#111113]'}`}
                         >
                           <Icon aria-hidden="true" size={24} />
                         </a>
@@ -265,31 +276,31 @@ export default function Footer() {
           </div>
 
           <div>
-            <h2 className="mb-4 max-w-[640px] text-xs font-semibold uppercase leading-relaxed tracking-[.05em] text-[#2f2f35]">
+            <h2 className={`mb-4 max-w-[640px] font-home-display text-xs font-extrabold uppercase leading-relaxed tracking-[.05em] ${dark ? 'text-[#F4C6D0]' : 'text-[#111113]'}`}>
               Abonnez-vous à notre newsletter pour suivre toute l’actualité {SHOP.name} en avant-première
-              <span className="font-normal normal-case tracking-normal text-[#666770]"> (vous pouvez vous désabonner à tout moment).</span>
+              <span className={`font-normal normal-case tracking-normal ${dark ? 'text-white/75' : 'text-[#2a2a2e]'}`}> (vous pouvez vous désabonner à tout moment).</span>
             </h2>
             <div className="flex max-w-[760px] flex-col gap-3">
-              <SubscribeField id="newsletter-email" label="Votre adresse e-mail" type="email" placeholder="Votre adresse e-mail" cta="S’abonner" />
-              <SubscribeField id="newsletter-sms" label="Votre numéro de téléphone pour les SMS" type="tel" prefix="CI + 225" placeholder="Votre numéro de téléphone pour les SMS" cta="Abonnez-vous" />
-              <SubscribeField id="newsletter-whatsapp" label="Votre compte WhatsApp" type="tel" prefix="CI + 225" placeholder="Compte WhatsApp" cta="S’abonner" />
+              <SubscribeField id="newsletter-email" label="Votre adresse e-mail" type="email" placeholder="Votre adresse e-mail" cta="S’abonner" dark={dark} />
+              <SubscribeField id="newsletter-sms" label="Votre numéro de téléphone pour les SMS" type="tel" prefix="CI + 225" placeholder="Votre numéro de téléphone pour les SMS" cta="Abonnez-vous" dark={dark} />
+              <SubscribeField id="newsletter-whatsapp" label="Votre compte WhatsApp" type="tel" prefix="CI + 225" placeholder="Compte WhatsApp" cta="S’abonner" dark={dark} />
             </div>
-            <p className="mt-4 max-w-[760px] text-xs leading-relaxed">
+            <p className={`mt-4 max-w-[760px] text-xs leading-relaxed ${dark ? 'text-white/75' : ''}`}>
               En cliquant sur « S’abonner », vous acceptez notre{' '}
-              <Link className="underline hover:text-[#2f2f35]" to={EDITORIAL_LINKS['Politique de confidentialité & cookies']}>politique de confidentialité &amp; cookies</Link>, et consentez à
+              <Link className={`underline ${dark ? 'hover:text-white' : 'hover:text-[#111113]'}`} to={EDITORIAL_LINKS['Politique de confidentialité & cookies']}>politique de confidentialité &amp; cookies</Link>, et consentez à
               l’utilisation de pixels dans les e-mails afin d’optimiser la fréquence et le canal d’envoi. Si vous souhaitez vous
               désabonner, visitez notre{' '}
-              <Link className="underline hover:text-[#2f2f35]" to={EDITORIAL_LINKS['Centre de confidentialité']}>centre de confidentialité</Link>.
+              <Link className={`underline ${dark ? 'hover:text-white' : 'hover:text-[#111113]'}`} to={EDITORIAL_LINKS['Centre de confidentialité']}>centre de confidentialité</Link>.
             </p>
           </div>
 
           <div>
-            <FooterHeading>Nous acceptons</FooterHeading>
+            <FooterHeading dark={dark}>Nous acceptons</FooterHeading>
             <ul className="flex flex-wrap items-center gap-1.5">
               {payments.map(({ Icon, label }) => (
                 <li
                   key={label}
-                  className="grid h-9 w-[52px] place-items-center border border-[#e6e5e3] text-[#2f2f35]"
+                  className={`grid h-9 w-[52px] place-items-center border ${dark ? 'border-white/25 text-[#F4C6D0]' : 'border-[#f5f5f6] text-[#111113]'}`}
                   title={label}
                 >
                   <Icon aria-hidden="true" size={24} />
@@ -301,25 +312,25 @@ export default function Footer() {
         </div>
       </div>
 
-      <div className="">
+      <div className={dark ? 'bg-[#590026] mt-5' : ''}>
         <div className="mx-auto flex max-w-[1600px] flex-col gap-4 px-8 py-8 max-md:px-5">
-          <Logo variant="full" size={40} tone="dark" />
+          <Logo variant="wordmark" size={40} tone={dark ? 'light' : 'dark'} />
           <p className="text-xs">© {new Date().getFullYear()} {SHOP.name}. Tous droits réservés.</p>
           {legalLinks.map((row, index) => (
             <ul className="flex flex-wrap items-center gap-x-4 gap-y-2 text-xs" key={index}>
               {row.map((label, position) => (
                 <li className="flex items-center gap-4" key={label}>
-                  <Link className="underline hover:text-[#2f2f35]" to={EDITORIAL_LINKS[label]}>
+                  <Link className={`underline ${dark ? 'hover:text-white' : 'hover:text-[#111113]'}`} to={EDITORIAL_LINKS[label]}>
                     {label}
                   </Link>
                   {/* Séparateur entre deux liens seulement, jamais en fin de ligne. */}
-                  {position < row.length - 1 && <span aria-hidden="true" className="text-[#d9d8d6]">|</span>}
+                  {position < row.length - 1 && <span aria-hidden="true" className={dark ? 'text-white/40' : 'text-[#d9d9de]'}>|</span>}
                 </li>
               ))}
               {index === legalLinks.length - 1 && (
                 <li className="flex items-center gap-1.5">
                   <MapPin aria-hidden="true" size={14} />
-                  <Link className="underline hover:text-[#2f2f35]" to={EDITORIAL_LINKS['Côte d’Ivoire']}>
+                  <Link className={`underline ${dark ? 'hover:text-white' : 'hover:text-[#111113]'}`} to={EDITORIAL_LINKS['Côte d’Ivoire']}>
                     Côte d’Ivoire
                   </Link>
                 </li>

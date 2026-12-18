@@ -249,6 +249,26 @@ export function getCatalogProducts(): Product[] {
   )
 }
 
+/** Répartit les marques sans changer l'ordre des produits de chacune. */
+export function interleaveProductsByBrand(products: Product[]): Product[] {
+  const brands = new Map<string, Product[]>()
+  for (const product of products) {
+    const key = product.brand.trim().toLowerCase() || product.id
+    const items = brands.get(key) ?? []
+    items.push(product)
+    brands.set(key, items)
+  }
+
+  const mixed: Product[] = []
+  const groups = [...brands.values()]
+  for (let index = 0; groups.some((group) => index < group.length); index += 1) {
+    for (const group of groups) {
+      if (index < group.length) mixed.push(group[index])
+    }
+  }
+  return mixed
+}
+
 // Catalogue de démonstration : au moins un produit par sous-catégorie.
 // Remplace par tes vrais produits ou par une API.
 // ⚠️ DONNÉES DE DÉMONSTRATION : les contenances, les prix par contenance et

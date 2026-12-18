@@ -3,9 +3,8 @@
  *
  * L’écran est écrit dans `index.html` (voir `data/splashMarkup.ts`) et
  * effacé par `components/SplashScreen.tsx`. Ils doivent donc s’accorder sur
- * un identifiant et une clé de session — mais le composant ne peut pas
- * importer le générateur de balisage, qui tire avec lui les 4 Ko de tracés
- * du monogramme. D’où ce module, volontairement réduit à deux chaînes.
+ * un identifiant et une clé de session. Ce petit module évite au composant
+ * d’importer le générateur de balisage injecté au moment du build.
  */
 
 /** Identifiant par lequel le composant retrouve l’écran déjà en place. */

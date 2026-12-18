@@ -57,7 +57,7 @@ export default function LoyaltyCard({ points, firstName }: { points: number; fir
                 
                 <span className="text-[14px] leading-snug text-black">
                   {badge && (
-                    <span className="mr-2 inline-block rounded-[3px] bg-gain px-2 py-0.5 text-[13px] font-medium text-[#3d6b3d]">
+                    <span className="mr-2 inline-block rounded-[3px] bg-gain px-2 py-0.5 text-[13px] font-medium text-[#1e7a4b]">
                       {badge}
                     </span>
                   )}

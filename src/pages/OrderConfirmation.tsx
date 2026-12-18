@@ -102,7 +102,7 @@ export default function OrderConfirmation() {
           livraison ne sont pas encore confirmés.
         </p>
 
-        <dl className="mt-6 flex flex-wrap gap-x-10 gap-y-5 border-t border-[#e6e6e6] pt-6">
+        <dl className="mt-6 flex flex-wrap gap-x-10 gap-y-5 border-t border-[#f5f5f6] pt-6">
           <div>
             <dt className={LABEL}>Numéro</dt>
             <dd className="mt-1.5 text-[17px] font-bold tracking-[.04em] text-black">{order.number}</dd>
@@ -124,13 +124,13 @@ export default function OrderConfirmation() {
         </dl>
       </section>
       {order.pricingStatus === 'awaiting_confirmation' && (
-        <p className="mt-5 rounded-lg border border-[#e5d7b4] bg-[#fffaf0] px-5 py-4 text-[13px] leading-relaxed text-texte-gris">
+        <p className="mt-5 rounded-lg border border-[#ebebee] bg-[#f7f5f3] px-5 py-4 text-[13px] leading-relaxed text-texte-gris">
           Seul le prix des produits a été calculé par le serveur. Les frais de livraison, éventuelles promotions et
           modalités de règlement restent à confirmer. Aucun paiement n’a été encaissé.
         </p>
       )}
       {(state?.storageWarning || refreshError) && (
-        <p role="status" className="mt-5 rounded-lg border border-[#e5d7b4] bg-[#fffaf0] px-5 py-4 text-[13px] leading-relaxed text-texte-gris">
+        <p role="status" className="mt-5 rounded-lg border border-[#ebebee] bg-[#f7f5f3] px-5 py-4 text-[13px] leading-relaxed text-texte-gris">
           {refreshError
             ? `La commande est enregistrée, mais son actualisation depuis le serveur a échoué : ${refreshError}`
             : 'La commande est enregistrée sur le serveur, mais ce navigateur n’a pas pu mémoriser les informations nécessaires pour la retrouver plus tard.'}
@@ -160,7 +160,7 @@ export default function OrderConfirmation() {
         <h2 id="detail" className={H2}>
           Détail
         </h2>
-        <ul className="mt-5 flex flex-col gap-4 border-b border-[#e6e6e6] pb-5">
+        <ul className="mt-5 flex flex-col gap-4 border-b border-[#f5f5f6] pb-5">
           {order.items.map((item, index) => (
             <li key={`${item.productId}-${index}`} className="flex items-baseline justify-between gap-4">
               <span className="min-w-0">
@@ -192,7 +192,7 @@ export default function OrderConfirmation() {
           />
           {order.totals.fee > 0 && <Row label="Frais de paiement" value={formatPrice(order.totals.fee)} />}
         </dl>
-        <div className="mt-5 flex items-baseline justify-between border-t border-[#e6e6e6] pt-5">
+        <div className="mt-5 flex items-baseline justify-between border-t border-[#f5f5f6] pt-5">
           <p className="text-[17px] font-bold text-black">
             {order.pricingStatus === 'awaiting_confirmation' ? 'Sous-total provisoire' : 'Total'}
           </p>
@@ -220,7 +220,7 @@ export default function OrderConfirmation() {
 function Frame({ children }: { children: React.ReactNode }) {
   return (
     <div className="min-h-screen bg-page-gris font-grotesk">
-      <header className="border-b border-[#e0e0e0] bg-white">
+      <header className="border-b border-[#f5f5f6] bg-white">
         <div className="mx-auto w-full max-w-[1320px] px-5 py-5 md:px-8">
           <Link to={ROUTES.home} aria-label="Retour à l’accueil" className={`inline-flex ${FOCUS}`}>
             <Logo size={44} asLink={false} />

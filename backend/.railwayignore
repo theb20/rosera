@@ -1,0 +1,16 @@
+# Ce que le CLI Railway ne doit pas téléverser.
+#
+# Double du .dockerignore, et non un lien : le CLI décide de ce qui part de
+# la machine, le Dockerfile de ce qui entre dans l'image. Les secrets et les
+# données locales n'ont à franchir ni l'une ni l'autre étape — les variables
+# d'environnement du service font foi en production, et le catalogue vit sur
+# le volume rosera-data.
+.git
+bin/
+data/
+.env
+.env.*
+*.sqlite
+*.sqlite-*
+*.db
+*.db-*

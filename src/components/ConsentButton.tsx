@@ -26,12 +26,12 @@ export default function ConsentButton() {
         : `Autorisé : ${consent.personnalisation ? 'personnalisation' : 'mesure d’audience'} seulement.`
 
   return (
-    <div className="mt-6 bg-[#f3efe8] px-6 py-5">
-      <p className="text-[15px] leading-[1.6] text-[#4a4a52]">{resume}</p>
+    <div className="mt-6 bg-[#f7f5f3] px-6 py-5">
+      <p className="text-[15px] leading-[1.6] text-[#2a2a2e]">{resume}</p>
       <button
         type="button"
         onClick={reopenConsent}
-        className="mt-4 h-12 bg-[#1b1b1f] px-7 text-[13px] uppercase tracking-[.1em] text-white transition-opacity hover:opacity-80"
+        className="mt-4 h-12 bg-[#111113] px-7 text-[13px] uppercase tracking-[.1em] text-white transition-opacity hover:opacity-80"
       >
         Modifier mes choix
       </button>

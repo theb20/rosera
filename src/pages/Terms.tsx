@@ -76,7 +76,7 @@ export default function Terms() {
           Les moyens acceptés sont présentés à l’étape du paiement. Aucune coordonnée bancaire n’est conservée
           par la maison : les règlements par carte s’effectuent sur la page sécurisée de l’établissement
           financier. Le détail figure dans{' '}
-          <Link to={`${ROUTES.help}#paiement`} className="text-[#2e2e33] underline underline-offset-4">
+          <Link to={`${ROUTES.help}#paiement`} className="text-[#111113] underline underline-offset-4">
             la page d’aide
           </Link>
           .
@@ -112,7 +112,7 @@ export default function Terms() {
             vous justifier. L’article doit être retourné complet, dans son emballage d’origine.
           </p>
           <p>
-            <span className="text-[#2e2e33]">Exception :</span> un produit scellé descellé après livraison ne
+            <span className="text-[#111113]">Exception :</span> un produit scellé descellé après livraison ne
             peut être repris pour des raisons d’hygiène. C’est le cas des parfums et des soins dont le cellophane
             a été ouvert.
           </p>

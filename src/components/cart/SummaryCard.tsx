@@ -114,7 +114,7 @@ export default function SummaryCard() {
         </p>
       </div>
 
-      <div className="mt-6 flex items-baseline justify-between border-t border-[#e6e6e6] pt-5">
+      <div className="mt-6 flex items-baseline justify-between border-t border-[#f5f5f6] pt-5">
         <p className="text-[17px] font-bold text-black">Total</p>
         <p className="text-right">
           <span className="block text-[24px] font-bold leading-none text-black">{formatPrice(totals.total)}</span>

@@ -1,6 +1,29 @@
 import { getAdminToken } from './auth'
 
-const API_BASE_URL = (import.meta.env.VITE_API_URL ?? '').replace(/\/$/, '')
+/**
+ * Adresse du backend.
+ *
+ * En développement, la chaîne vide laisse les appels partir en relatif, que
+ * le proxy de `vite.config.ts` renvoie vers `localhost:8080`.
+ *
+ * En production, il faut une adresse absolue. Sans elle, les appels partaient
+ * en relatif sur Firebase Hosting, dont la règle de réécriture renvoie tout
+ * vers `index.html` : `/v1/auth/login` répondait 200 avec une page HTML, et
+ * la connexion échouait sur « le service n'a pas retourné de session ».
+ *
+ * L'adresse est écrite ici plutôt que dans le seul `.env.production`, parce
+ * que `.env.*` est ignoré par git : un build fait ailleurs — intégration
+ * continue, autre machine — repartirait sans adresse et reproduirait la
+ * panne. `VITE_API_URL` reste prioritaire pour viser une préproduction.
+ *
+ * ⚠️ Même valeur que `src/lib/api.ts` de la boutique : à changer aux deux
+ * endroits le jour où le backend déménage.
+ */
+const API_PRODUCTION = 'https://renewed-imagination-production.up.railway.app'
+
+const API_BASE_URL = (
+  import.meta.env.VITE_API_URL ?? (import.meta.env.PROD ? API_PRODUCTION : '')
+).replace(/\/$/, '')
 
 export async function adminApi<T>(path: string, init: RequestInit = {}): Promise<T> {
   const headers = new Headers(init.headers)

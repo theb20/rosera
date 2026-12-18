@@ -7,7 +7,15 @@
  */
 export const ROUTES = {
   home: '/',
-  catalog: '/catalogue',
+  /*
+   * Le catalogue EST la page d'accueil : c'est lui que voit une visiteuse
+   * qui tape le nom du site. L'ancienne adresse `/catalogue` continue de
+   * répondre — voir `catalogLegacy` — pour ne casser ni les liens déjà
+   * partagés, ni le sitemap, ni les résultats déjà indexés.
+   */
+  catalog: '/',
+  /** Ancienne adresse du catalogue. Redirige vers `catalog`, requête comprise. */
+  catalogLegacy: '/catalogue',
   collections: '/collections',
   product: '/produit/:id',
   cart: '/panier',

@@ -4,6 +4,7 @@ import {
   getDefaultShadeProduct,
   getShadeProducts,
   getSubcategory,
+  interleaveProductsByBrand,
   replaceProducts,
   type Product,
 } from './products'
@@ -96,5 +97,25 @@ describe('groupes de teintes produit', () => {
       'blush-rose',
     ])
     expect(getDefaultShadeProduct(parent).id).toBe(rose.id)
+  })
+})
+
+describe('présentation des produits par marque', () => {
+  it('alterne les marques tout en préservant l’ordre de chaque marque', () => {
+    const products = [
+      product('ros-1', { brand: 'Rosera' }),
+      product('ros-2', { brand: 'ROSERA' }),
+      product('nue-1', { brand: 'Nué' }),
+      product('nue-2', { brand: 'Nué' }),
+      product('maison-1', { brand: 'Maison' }),
+    ]
+
+    expect(interleaveProductsByBrand(products).map((item) => item.id)).toEqual([
+      'ros-1',
+      'nue-1',
+      'maison-1',
+      'ros-2',
+      'nue-2',
+    ])
   })
 })

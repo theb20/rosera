@@ -42,7 +42,7 @@ function StoryRow({ block, index }: { block: StoryBlock; index: number }) {
         shown ? 'translate-y-0 opacity-100' : 'translate-y-6 opacity-0'
       } transition-[opacity,transform] duration-700 ease-out`}
     >
-      <div className={`overflow-hidden  bg-[#f4f2f0] ${reversed ? 'md:order-2' : ''}`}>
+      <div className={`overflow-hidden  bg-[#f7f5f3] ${reversed ? 'md:order-2' : ''}`}>
         <img
           src={block.image}
           alt={block.alt}
@@ -60,7 +60,7 @@ function StoryRow({ block, index }: { block: StoryBlock; index: number }) {
             {block.title}
           </h3>
         )}
-        <p className="mt-4 text-[15px]  text-[#53545b]">{block.text}</p>
+        <p className="mt-4 text-[15px]  text-[#2a2a2e]">{block.text}</p>
       </div>
     </div>
   )

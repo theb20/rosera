@@ -42,25 +42,25 @@ export function onAppReady(fn: () => void): () => void {
 }
 
 /*
- * Second signal : « le catalogue est arrivé ».
+ * Second signal : « le catalogue critique est chargé ».
  *
  * L’écran de chargement s’effaçait sur un minuteur, donc parfois avant que
  * les produits soient là : la cliente voyait une boutique vide se remplir
- * sous ses yeux. Il attend maintenant ce signal, émis par `App` que la
- * requête ait abouti ou échoué — un catalogue en erreur doit révéler son
- * message d’erreur, pas retenir l’écran.
+ * sous ses yeux. Il attend maintenant ce signal, émis par `App` uniquement
+ * après une réponse valide. Les échecs sont retentés et ne révèlent pas une
+ * boutique vide.
  *
  * C’est une promesse et non un événement : l’écran peut l’attendre même si
  * elle s’est résolue avant qu’il regarde.
  */
 let signalerContenu: () => void = () => {}
 
-/** Résolue dès que la requête du catalogue est retombée, dans un sens ou dans l’autre. */
+/** Résolue après le chargement réussi du catalogue. */
 export const contenuPret: Promise<void> = new Promise((resolve) => {
   signalerContenu = resolve
 })
 
-/** Appelé par `App`, une fois la requête du catalogue terminée. */
+/** Appelé par `App` après une réponse valide du catalogue. */
 export function markContentLoaded(): void {
   signalerContenu()
 }

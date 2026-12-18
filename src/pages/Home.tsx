@@ -5,7 +5,7 @@ import { organizationLd, websiteLd } from '../lib/seo'
 import { fetchHomepageSlides } from '../lib/api'
 import { SHOP } from '../config'
 import { HOME_MEDIA, type BackgroundMedia } from '../data/home'
-import { getCatalogProducts } from '../data/products'
+import { getCatalogProducts, interleaveProductsByBrand } from '../data/products'
 import HomeMobile from '../components/HomeMobile'
 import { useIsMobile } from '../lib/useMediaQuery'
 import {
@@ -30,18 +30,16 @@ import {
  * classes aurait demandé de masquer la moitié du balisage de chaque côté.
  *
  * Et c’est bien un seul arbre qui est rendu, pas deux dont l’un serait caché
- * en CSS : `useScrollFx` cherche les `data-fx` dans toute la page, et GSAP
- * ne sait pas mesurer un élément en `display:none` — la composition de
- * bureau masquée faisait planter l’accueil sur téléphone.
+ * en CSS. Les effets GSAP de défilement restent limités au hero.
  */
 export default function Home() {
   const [heroMedia, setHeroMedia] = useState<BackgroundMedia[]>(HOME_MEDIA)
-  const catalogue = getCatalogProducts()
+  const catalogue = interleaveProductsByBrand(getCatalogProducts())
   const limitedEditions = catalogue.filter((product) => product.oldPrice)
   const mobile = useIsMobile()
   // Les effets au scroll se remontent au changement de mise en page : les
   // éléments qu’ils visaient ne sont plus dans la page.
-  const scope = useScrollFx([mobile])
+  const heroScope = useScrollFx([mobile])
 
   useEffect(() => {
     let active = true
@@ -65,7 +63,7 @@ export default function Home() {
   )
 
   return (
-    <div ref={scope} className="mx-auto w-full overflow-x-clip">
+    <div className="mx-auto w-full overflow-x-clip">
       {seo}
 
       {mobile ? (
@@ -79,31 +77,31 @@ export default function Home() {
         /* Bureau — composition d’origine, inchangée. */
         <>
           {/* transition="book" = page qui se tourne, "slide" = glissement latéral */}
-          <div data-fx="hero-out">
-            <HeroCarousel media={heroMedia} transition="book" />
+          <div ref={heroScope}>
+            <div data-fx="hero-out">
+              <HeroCarousel media={heroMedia} transition="book" />
+            </div>
           </div>
           <div className="px-10">
             <ProductRail
               title=""
               subtitle=""
-              link="/catalogue"
+              link="/"
               linkLabel=""
-              products={limitedEditions.length >= 4 ? limitedEditions : catalogue.slice(0, 6)}
+              products={catalogue.slice(0, 8)}
             />
             <HolidayEdit />
             <ProductRail
               title="Édition limitée"
               subtitle="Des créations exclusives imaginées pour la saison."
-              link="/catalogue"
+              link="/"
               linkLabel="Explorer la sélection"
               products={limitedEditions.length >= 4 ? limitedEditions : catalogue.slice(0, 6)}
             />
             <MaisonStories />
             <CollectionGallery />
           </div>
-          <div data-fx="expand">
-            <MaisonFilm />
-          </div>
+          <MaisonFilm />
         </>
       )}
     </div>

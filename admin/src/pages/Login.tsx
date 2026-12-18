@@ -5,6 +5,7 @@ import { AUTH_VISUAL_INTERVAL, AUTH_VISUAL_POSITION, AUTH_VISUALS } from '../dom
 import { SHOP } from '../domain/config'
 import { saveAdminToken } from '../lib/auth'
 import { adminApi } from '../lib/api'
+import { BOUTIQUE_URL } from '../lib/boutique'
 import { FOCUS, INPUT } from '../ui/tokens'
 
 function logoutWarning(state: unknown): string {
@@ -94,7 +95,7 @@ export default function Login() {
             <span className="text-[15px] font-medium text-encre">Back-office</span>
           </Link>
           <a
-            href="http://localhost:5173"
+            href={BOUTIQUE_URL}
             className={`${FOCUS} inline-flex items-center gap-2 rounded px-2 py-1.5 text-[12px] text-ardoise hover:text-encre`}
           >
             <ArrowLeft size={15} />

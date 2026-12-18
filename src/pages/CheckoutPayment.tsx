@@ -197,7 +197,7 @@ export default function CheckoutPayment() {
               error={shown.payment}
             />
 
-            <p className="mt-5 border-t border-[#e6e6e6] pt-5 text-[13px] leading-relaxed text-texte-gris">
+            <p className="mt-5 border-t border-[#f5f5f6] pt-5 text-[13px] leading-relaxed text-texte-gris">
               Cette étape enregistre une demande de commande, pas un paiement. Le serveur vérifie les prix des produits;
               le total final et les frais de livraison restent à confirmer par ROSERA. Aucun paiement ni courriel
               automatique n’est configuré.
@@ -253,12 +253,12 @@ export default function CheckoutPayment() {
             }
           />
           {blocage && (
-            <p role="alert" className="mt-3 rounded border border-[#f3b4b1] bg-[#fce8e6] px-4 py-3 text-[13px] text-[#8c1d18]">
+            <p role="alert" className="mt-3 rounded border border-[#e8a9bb] bg-[#fbeef2] px-4 py-3 text-[13px] text-[#b11c47]">
               {blocage.message}
             </p>
           )}
           {orderError && (
-            <p role="alert" className="mt-3 rounded border border-[#f3b4b1] bg-[#fce8e6] px-4 py-3 text-[13px] text-[#8c1d18]">
+            <p role="alert" className="mt-3 rounded border border-[#e8a9bb] bg-[#fbeef2] px-4 py-3 text-[13px] text-[#b11c47]">
               La demande n’a pas été enregistrée : {orderError}
             </p>
           )}

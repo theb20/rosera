@@ -18,7 +18,7 @@ export const SITE = {
   defaultImage: '/imgs/og-image.jpg',
 } as const
 
-/** `/catalogue` → `https://ton-domaine.fr/catalogue`. Une URL déjà absolue est rendue telle quelle. */
+/** `/` → `https://ton-domaine.fr/`. Une URL déjà absolue est rendue telle quelle. */
 export function absoluteUrl(path: string): string {
   if (/^https?:\/\//.test(path)) return path
   return SITE.url + (path.startsWith('/') ? path : `/${path}`)
@@ -73,7 +73,7 @@ export function websiteLd() {
       '@type': 'SearchAction',
       target: {
         '@type': 'EntryPoint',
-        urlTemplate: `${SITE.url}/catalogue?q={search_term_string}`,
+        urlTemplate: `${SITE.url}/?q={search_term_string}`,
       },
       'query-input': 'required name=search_term_string',
     },
@@ -117,7 +117,7 @@ export function productLd(product: Product, path: string, image: string) {
   }
 }
 
-/** Fil d’Ariane : `[['Accueil', '/'], ['Parfum', '/catalogue?cat=parfum']]`. */
+/** Fil d’Ariane : `[['Accueil', '/'], ['Parfum', '/?cat=parfum']]`. */
 export function breadcrumbLd(trail: [label: string, path: string][]) {
   return {
     '@context': 'https://schema.org',

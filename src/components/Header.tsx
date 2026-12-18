@@ -1,4 +1,5 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { createPortal } from 'react-dom'
 import { Link, useLocation } from 'react-router-dom'
 import {
   Heart,
@@ -7,6 +8,7 @@ import {
   UserRound,
   X,
 } from 'lucide-react'
+import { gsap } from '../motion'
 import { useCart } from '../context/CartContext'
 import { useFavorites } from '../lib/favorites'
 import { apiRequest } from '../lib/api'
@@ -14,8 +16,6 @@ import Logo from './Logo'
 import { useAccount } from '../context/AccountContext'
 import { ROUTES, signupPath } from '../routes'
 import SearchBar from './SearchBar'
-import { DEFAULT_HEADER_BANNERS, isHeaderBanner } from '../data/headerBanners'
-import { usePublicAdminConfig } from '../lib/publicConfig'
 
 /**
  * Menu principal.
@@ -32,6 +32,7 @@ interface CategoryLink {
 }
 
 const DEFAULT_CATEGORIES: CategoryLink[] = [
+  { id: 'maquillage', label: 'Maquillage', href: `${ROUTES.catalog}?cat=maquillage` },
   // Les coffrets ne sont pas une catégorie mais une étiquette : voir
   // `isGift` dans `data/products`.
   { id: 'cadeaux', label: 'Idées cadeaux', href: `${ROUTES.catalog}?tag=cadeaux` },
@@ -44,78 +45,192 @@ const DEFAULT_CATEGORIES: CategoryLink[] = [
   { id: 'signature', label: 'Collections signature', href: `${ROUTES.catalog}?tag=promos` },
 ]
 
-function PromoBar() {
-  const [visible, setVisible] = useState(true)
-  const { value, error } = usePublicAdminConfig('header-banners', DEFAULT_HEADER_BANNERS)
-  const offer = Array.isArray(value) ? value.filter(isHeaderBanner).find((banner) => banner.slot === 'offer' && banner.active) : undefined
+/** Pictogramme d’en-tête : même gabarit pour tous, cible tactile de 44 px. */
+const ICONE = 'relative grid h-11 w-11 shrink-0 place-items-center rounded-full text-[#66002C] transition-colors hover:bg-[#66002C]/5'
 
-  useEffect(() => {
-    if (error) console.error('Impossible de charger les bandeaux du site.', error)
-  }, [error])
-
-  if (!visible || !offer) return null
-
+/** Pastille de comptage, commune au panier et aux favoris. */
+function Pastille({ n }: { n: number }) {
+  if (n <= 0) return null
   return (
-    <div className="relative flex min-h-[66px] items-center bg-white px-8 text-[#55555d] max-md:min-h-[58px] max-md:px-4">
-      <p className="flex flex-col gap-1 text-[13px] max-md:text-[11px]">
-        <strong className="text-xs text-[#4b4b52] underline underline-offset-4">{offer.title}</strong>
-        <span>{offer.text}</span>
-      </p>
-      <button
-        className="absolute right-8 top-1/2 -translate-y-1/2 p-1 text-[#57575d] max-md:right-3"
-        type="button"
-        aria-label="Fermer l’offre"
-        onClick={() => setVisible(false)}
-      >
-        <X size={16} />
-      </button>
-    </div>
+    <span className="absolute right-1 top-1 grid h-[18px] min-w-[18px] place-items-center rounded-full bg-[#66002C] px-1 text-[10px] font-semibold leading-none text-white">
+      {n}
+    </span>
   )
 }
 
-function CategoryNav({ open, onNavigate, items }: { open: boolean; onNavigate: () => void; items: CategoryLink[] }) {
+/** Navigation centrale sur une ligne, masquée aux formats qui utilisent le tiroir. */
+function CategoryNav({ items, actif, compact }: { items: CategoryLink[]; actif: (href: string) => boolean; compact: boolean }) {
   return (
     <nav
-      className={`${open ? 'flex' : 'hidden'} absolute left-0 top-full z-20 w-full bg-white px-4 shadow-lg md:static md:flex md:w-auto md:flex-1 md:bg-transparent md:px-0 md:shadow-none`}
+      className={`hidden min-w-0 flex-1 transition-[max-width,opacity] duration-300 xl:block ${
+        compact
+          ? 'max-w-0 overflow-hidden opacity-0'
+          : 'max-w-[1200px] overflow-x-auto opacity-100 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden'
+      }`}
       aria-label="Menu principal"
+      aria-hidden={compact}
     >
-      <div className="flex w-full flex-col md:contents">
-      <ul className="flex w-full flex-col gap-0 text-[11px] uppercase tracking-[.1em] text-[#55555d] md:flex-row md:items-center md:justify-start md:gap-[clamp(14px,2.2vw,42px)]">
-        {items.map(({ id, label, href }) => (
-          <li className="shrink-0" key={id}>
-            <Link
-              className="flex h-11 items-center whitespace-nowrap border-b border-[#ecebed] md:border-0"
-              to={href}
-              onClick={onNavigate}
-            >
-              {label}
-            </Link>
-          </li>
-        ))}
+      <ul className="mx-auto flex w-max min-w-full items-center justify-center gap-[clamp(10px,1vw,18px)] px-3">
+        {items.map(({ id, label, href }) => {
+          const ici = actif(href)
+          return (
+            <li className="shrink-0" key={id}>
+              <Link
+                className={`flex h-11 items-center whitespace-nowrap text-[12px] font-medium uppercase tracking-[.08em] transition-colors ${
+                  ici ? 'text-[#66002C]' : 'text-[#66002C]/90 hover:text-[#111113]'
+                }`}
+                to={href}
+                aria-current={ici ? 'page' : undefined}
+                tabIndex={compact ? -1 : undefined}
+              >
+                {label}
+              </Link>
+            </li>
+          )
+        })}
       </ul>
-      <AccountLinksMobile onNavigate={onNavigate} />
-      </div>
     </nav>
   )
 }
 
 /**
- * Accès au compte dans le menu mobile.
+ * Menu mobile : panneau plein écran révélé en cascade.
  *
- * `AccountMenu` est en `hidden md:block` : il s’ouvre au survol, geste qui
- * n’existe pas au doigt. Sur téléphone, l’en-tête ne menait donc ni à
- * l’espace compte, ni à la connexion, ni au suivi de commande — seul le
- * cœur des favoris y conduisait, par un détour. Ces liens reprennent les
- * mêmes destinations, à la fin du panneau de catégories.
+ * Il est posé par `createPortal` sur `document.body` : l’en-tête porte une
+ * `transform` pour s’escamoter, et un élément `fixed` à l’intérieur d’un
+ * ancêtre transformé se positionne par rapport à cet ancêtre, pas par
+ * rapport à l’écran — le tiroir serait décalé, ou coupé.
  */
-function AccountLinksMobile({ onNavigate }: { onNavigate: () => void }) {
+function DrawerMobile({
+  open,
+  onClose,
+  items,
+  actif,
+}: {
+  open: boolean
+  onClose: () => void
+  items: CategoryLink[]
+  actif: (href: string) => boolean
+}) {
   const { etat } = useAccount()
+  const rootRef = useRef<HTMLDivElement>(null)
+  const [visible, setVisible] = useState(open)
+
+  useLayoutEffect(() => {
+    if (open) setVisible(true)
+  }, [open])
+
+  useLayoutEffect(() => {
+    const root = rootRef.current
+    if (!root) return
+    if (open && !visible) return
+
+    const panel = root.querySelector<HTMLElement>('[data-sm-panel]')
+    if (!panel) return
+    const layers = gsap.utils.toArray<HTMLElement>('[data-sm-prelayer]', root)
+    const labels = gsap.utils.toArray<HTMLElement>('[data-sm-label]', root)
+    const numbers = gsap.utils.toArray<HTMLElement>('[data-sm-number]', root)
+    const footer = root.querySelector<HTMLElement>('[data-sm-footer]')
+    const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches
+    const ctx = gsap.context(() => {
+      if (open) {
+        if (reducedMotion) {
+          gsap.set([...layers, panel], { xPercent: 0, autoAlpha: 1 })
+          gsap.set(labels, { yPercent: 0, rotate: 0 })
+          gsap.set(numbers, { opacity: 1 })
+          if (footer) gsap.set(footer, { y: 0, opacity: 1 })
+          return
+        }
+
+        gsap.set([...layers, panel], { xPercent: 100, autoAlpha: 0 })
+        gsap.set(labels, { yPercent: 140, rotate: 10 })
+        gsap.set(numbers, { opacity: 0 })
+        if (footer) gsap.set(footer, { y: 25, opacity: 0 })
+
+        const timeline = gsap.timeline()
+        layers.forEach((layer, index) => {
+          timeline.to(layer, {
+            xPercent: 0,
+            autoAlpha: 1,
+            duration: 0.5,
+            ease: 'power4.out',
+          }, index * 0.07)
+        })
+
+        const panelStart = (layers.length - 1) * 0.07 + 0.08
+        timeline.to(panel, {
+          xPercent: 0,
+          autoAlpha: 1,
+          duration: 0.65,
+          ease: 'power4.out',
+        }, panelStart)
+
+        const itemsStart = panelStart + 0.65 * 0.15
+        timeline.to(labels, {
+          yPercent: 0,
+          rotate: 0,
+          duration: 0.8,
+          ease: 'power4.out',
+          stagger: 0.07,
+        }, itemsStart)
+        timeline.to(numbers, {
+          opacity: 1,
+          duration: 0.4,
+          ease: 'power2.out',
+          stagger: 0.05,
+        }, itemsStart + 0.1)
+        if (footer) {
+          timeline.to(footer, {
+            y: 0,
+            opacity: 1,
+            duration: 0.5,
+            ease: 'power3.out',
+          }, itemsStart + 0.35)
+        }
+        return
+      }
+
+      if (visible && !reducedMotion) {
+        gsap.to([...layers, panel], {
+          xPercent: 100,
+          duration: 0.32,
+          ease: 'power3.in',
+          overwrite: 'auto',
+          onComplete: () => setVisible(false),
+        })
+      } else if (visible) {
+        setVisible(false)
+      } else {
+        gsap.set([...layers, panel], { xPercent: 100, autoAlpha: 0 })
+        gsap.set(labels, { yPercent: 140, rotate: 10 })
+        gsap.set(numbers, { opacity: 0 })
+        if (footer) gsap.set(footer, { y: 25, opacity: 0 })
+      }
+    }, root)
+
+    return () => ctx.revert()
+  }, [open, visible])
+
+  // Garder le défilement bloqué jusqu'à la fin de la fermeture animée.
+  useEffect(() => {
+    if (!visible) return
+    const avant = document.body.style.overflow
+    document.body.style.overflow = 'hidden'
+    const auClavier = (e: KeyboardEvent) => { if (e.key === 'Escape') onClose() }
+    window.addEventListener('keydown', auClavier)
+    return () => {
+      document.body.style.overflow = avant
+      window.removeEventListener('keydown', auClavier)
+    }
+  }, [visible, onClose])
+
   // Proposer « Mon espace » à qui n'est pas connectée mène à un mur: le garde
   // la renvoie aussitôt vers la connexion. Autant l'y conduire directement.
-  const links: [label: string, to: string][] =
+  const compte: [label: string, to: string][] =
     etat === 'connectee'
       ? [
           ['Mon espace', ROUTES.account],
+          ['Mes favoris', `${ROUTES.account}?onglet=favoris`],
           ['Suivre une commande', ROUTES.trackOrder],
         ]
       : [
@@ -124,16 +239,112 @@ function AccountLinksMobile({ onNavigate }: { onNavigate: () => void }) {
           ['Suivre une commande', ROUTES.trackOrder],
         ]
 
+  return createPortal(
+    <div
+      ref={rootRef}
+      className={`fixed inset-0 z-[60] xl:hidden ${visible ? '' : 'invisible pointer-events-none'}`}
+      aria-hidden={!open}
+    >
+      <div
+        className="absolute inset-0 bg-[#111113]/45"
+        onClick={onClose}
+      />
+      <div data-sm-prelayer className="absolute inset-0 z-[1] bg-[#F4C6D0]" />
+      <div data-sm-prelayer className="absolute inset-0 z-[2] bg-[#66002C]" />
+      <div
+        data-sm-panel
+        id="rosera-mobile-navigation"
+        className="absolute inset-0 z-[3] flex flex-col overflow-y-auto overscroll-contain bg-white px-6 pb-6 pt-[max(20px,env(safe-area-inset-top))] sm:px-10"
+        role="dialog"
+        aria-label="Navigation principale"
+        aria-modal={open}
+        aria-hidden={!open}
+        inert={!open}
+      >
+        <div className="flex min-h-12 shrink-0 items-center justify-between pb-4">
+          <Logo variant="wordmark" tone="rose" size={34} />
+          <button
+            type="button"
+            className={ICONE}
+            aria-label="Fermer le menu"
+            onClick={onClose}
+            tabIndex={open ? undefined : -1}
+          >
+            <X size={20} />
+          </button>
+        </div>
+
+        <div className="flex-1 ">
+          <p className="pb-3 text-[11px] font-medium uppercase tracking-[.18em] text-[#66002C]">Rayons</p>
+          <ul className="sm:grid sm:grid-cols-2 sm:gap-x-8">
+            {items.map(({ id, label, href }, index) => {
+              const ici = actif(href)
+              return (
+                <li className="relative " key={id}>
+                  <Link
+                    className={`relative flex min-h-10 items-center pr-10 text-[clamp(1.65rem,7.5vw,2.45rem)] font-semibold  leading-[1.05] tracking-[-.07em] ${
+                      ici ? 'text-[#b11c47]' : 'text-[#111113]'
+                    }`}
+                    to={href}
+                    onClick={onClose}
+                    aria-current={ici ? 'page' : undefined}
+                    tabIndex={open ? undefined : -1}
+                  >
+                    <span className="overflow-hidden leading-[1.1]">
+                      <span className="inline-block" data-sm-label>{label}</span>
+                    </span>
+                  </Link>
+                </li>
+              )
+            })}
+          </ul>
+
+          <p className="pb-3 pt-7 text-[11px] font-medium uppercase tracking-[.18em] text-[#66002C]">Mon compte</p>
+          <ul className="sm:grid sm:grid-cols-2 sm:gap-x-8">
+            {compte.map(([label, to], index) => (
+              <li className="relative " key={to}>
+                <Link
+                  className="relative flex min-h-10 items-center pr-10 text-[17px] font-medium text-[#111113]"
+                  to={to}
+                  onClick={onClose}
+                  tabIndex={open ? undefined : -1}
+                >
+                  <span className="overflow-hidden leading-tight">
+                    <span className="inline-block" data-sm-label>{label}</span>
+                  </span>
+                </Link>
+              </li>
+            ))}
+          </ul>
+        </div>
+
+        <Link
+          data-sm-footer
+          to={`${ROUTES.help}#livraison`}
+          onClick={onClose}
+          className="mt-6 shrink-0 text-[13px] text-[#6b6b73]"
+          tabIndex={open ? undefined : -1}
+        >
+          Côte d’Ivoire · FCFA
+        </Link>
+      </div>
+    </div>,
+    document.body,
+  )
+}
+
+/** Cœur de l’en-tête : mène aux favoris de l’espace compte, avec leur nombre. */
+function FavoritesLink() {
+  const favorites = useFavorites()
   return (
-    <ul className="flex w-full flex-col bg-[#faf9f7] text-[11px] uppercase tracking-[.1em] text-[#55555d] md:hidden">
-      {links.map(([label, to]) => (
-        <li key={to}>
-          <Link className="flex h-11 items-center" to={to} onClick={onNavigate}>
-            {label}
-          </Link>
-        </li>
-      ))}
-    </ul>
+    <Link
+      to={`${ROUTES.account}?onglet=favoris`}
+      className={`${ICONE} max-md:hidden`}
+      aria-label={`Favoris, ${favorites.length} article${favorites.length === 1 ? '' : 's'}`}
+    >
+      <Heart size={20} strokeWidth={1.6} />
+      <Pastille n={favorites.length} />
+    </Link>
   )
 }
 
@@ -145,95 +356,57 @@ function AccountLinksMobile({ onNavigate }: { onNavigate: () => void }) {
  * rend le panneau atteignable au clavier — le lien déclencheur est lui-même
  * dans le groupe, le tabulation l’ouvre avant d’y entrer.
  */
-/** Cœur de l’en-tête : mène aux favoris de l’espace compte, avec leur nombre. */
-function FavoritesLink() {
-  const favorites = useFavorites()
-  return (
-    <Link
-      to={`${ROUTES.account}?onglet=favoris`}
-      className="relative shrink-0 text-[#4c4c54]"
-      aria-label={`Favoris, ${favorites.length} article${favorites.length === 1 ? '' : 's'}`}
-    >
-      <Heart size={21} strokeWidth={1.5} />
-      {favorites.length > 0 && (
-        <span className="absolute -right-2 -top-2 grid h-[17px] min-w-[17px] place-items-center rounded-full bg-[#a68d68] px-1 text-[10px] text-white">
-          {favorites.length}
-        </span>
-      )}
-    </Link>
-  )
-}
-
 function AccountMenu() {
   const { account, etat, signout } = useAccount()
   const connectee = etat === 'connectee'
+  const principal = 'mt-6 block rounded-full bg-[#111113] py-3.5 text-center text-xs font-semibold uppercase tracking-[.12em] text-white transition-colors hover:bg-[#2a2a2e]'
+  const secondaire = 'mt-2.5 block rounded-full border border-[#d9d9de] py-3.5 text-center text-xs font-semibold uppercase tracking-[.12em] text-[#111113] transition-colors hover:border-[#111113]'
+
   return (
     <div className="group relative hidden shrink-0 md:block">
       <Link
         to={connectee ? ROUTES.account : ROUTES.login}
-        className="relative grid h-8 place-items-center text-[#4c4c54]"
+        className={ICONE}
         aria-label={connectee ? 'Mon compte' : 'Se connecter'}
       >
-        <UserRound size={21} strokeWidth={1.5} />
-        {/* Trait sous le pictogramme : relie visuellement la flèche au bouton. */}
-        <span className="absolute -bottom-1 left-0 right-0 h-px scale-x-0 bg-[#a68d68] transition-transform duration-200 group-hover:scale-x-100 group-focus-within:scale-x-100" />
+        <UserRound size={20} strokeWidth={1.6} />
       </Link>
 
-      {/* pt-4 plutôt qu’une marge : la zone de survol touche le pictogramme,
+      {/* pt-3 plutôt qu’une marge : la zone de survol touche le pictogramme,
           sinon le panneau se refermerait en traversant l’espace vide. */}
-      <div className="invisible absolute -right-15 top-full z-50 w-[420px] pt-4 opacity-0 transition-[opacity,visibility] duration-200 group-hover:visible group-hover:opacity-100 group-focus-within:visible group-focus-within:opacity-100">
-        <div className="relative border border-[#e6e5e3] bg-white px-10 py-9 shadow-[0_18px_40px_rgba(0,0,0,.08)]">
+      <div className="invisible absolute -right-2 top-full z-50 w-[340px] pt-3 opacity-0 transition-[opacity,visibility] duration-200 group-hover:visible group-hover:opacity-100 group-focus-within:visible group-focus-within:opacity-100">
+        <div className="relative rounded-2xl border border-[#ebebee] bg-white p-7 shadow-[0_18px_44px_rgba(17,17,19,.10)]">
           {/* Flèche : un carré pivoté dont le bord bas est masqué par le panneau. */}
-          <span className="absolute -top-[7px] right-16 h-3 w-3 rotate-45 border-l border-t border-[#e6e5e3] bg-white" />
+          <span className="absolute -top-[6px] right-6 h-3 w-3 rotate-45 rounded-tl-[3px] border-l border-t border-[#ebebee] bg-white" />
 
-          <p className="zeyada text-center text-[42px] leading-[1.1] text-[#3f3f45]">
+          <p className="text-[19px] font-semibold leading-tight tracking-[-.01em] text-[#111113]">
             {connectee && account?.firstName ? `Bonjour ${account.firstName}` : 'Les Amis de la Rosera'}
           </p>
-          <p className="mt-3 text-center text-sm leading-relaxed text-[#6a6b72]">
+          <p className="mt-2 text-[13px] leading-relaxed text-[#6b6b73]">
             {connectee
               ? 'Retrouvez vos commandes, vos favoris et vos informations.'
-              : 'Découvrez les privilèges exclusifs et les avantages réservés à nos membres'}
+              : 'Découvrez les privilèges exclusifs et les avantages réservés à nos membres.'}
           </p>
 
           {connectee ? (
             <>
-              <Link
-                to={ROUTES.account}
-                className="mt-7 block bg-[#55555c] py-4 text-center text-xs uppercase tracking-[.12em] text-white transition-colors hover:bg-[#3c3c44]"
-              >
-                Mon espace
-              </Link>
-              <Link
-                to={ROUTES.trackOrder}
-                className="mx-auto mt-6 block w-fit text-xs text-[#9a9aa2] transition-colors hover:text-[#55565d]"
-              >
-                Suivre une commande
-              </Link>
+              <Link to={ROUTES.account} className={principal}>Mon espace</Link>
+              <Link to={ROUTES.trackOrder} className={secondaire}>Suivre une commande</Link>
               <button
                 type="button"
                 onClick={() => void signout()}
-                className="mx-auto mt-3 block w-fit border-b border-[#c9c8c6] pb-0.5 text-xs text-[#9a9aa2] transition-colors hover:border-[#55565d] hover:text-[#55565d]"
+                className="mx-auto mt-4 block w-fit text-xs text-[#6b6b73] underline underline-offset-4 transition-colors hover:text-[#111113]"
               >
                 Se déconnecter
               </button>
             </>
           ) : (
             <>
-              <Link
-                to={ROUTES.login}
-                className="mt-7 block bg-[#55555c] py-4 text-center text-xs uppercase tracking-[.12em] text-white transition-colors hover:bg-[#3c3c44]"
-              >
-                Connexion
-              </Link>
-              <Link
-                to={signupPath}
-                className="mt-3 block border border-[#d9d8d6] py-4 text-center text-xs uppercase tracking-[.12em] text-[#4c4c54] transition-colors hover:border-[#55555c]"
-              >
-                Créez votre compte
-              </Link>
+              <Link to={ROUTES.login} className={principal}>Connexion</Link>
+              <Link to={signupPath} className={secondaire}>Créez votre compte</Link>
               <Link
                 to={ROUTES.trackOrder}
-                className="mx-auto mt-6 block w-fit text-xs text-[#9a9aa2] transition-colors hover:text-[#55565d]"
+                className="mx-auto mt-4 block w-fit text-xs text-[#6b6b73] underline underline-offset-4 transition-colors hover:text-[#111113]"
               >
                 Suivre une commande
               </Link>
@@ -247,28 +420,41 @@ function AccountMenu() {
 
 export default function Header() {
   const { count } = useCart()
-  const { pathname } = useLocation()
+  const { pathname, search } = useLocation()
   const [open, setOpen] = useState(false)
   const [navigation, setNavigation] = useState(DEFAULT_CATEGORIES)
-  /**
-   * L’accueil garde son en-tête en permanence.
-   *
-   * Partout ailleurs il s’escamote vers le bas pour rendre de la hauteur à
-   * la lecture — 163 px repris sur une fiche produit ou une page d’aide,
-   * c’est beaucoup. L’accueil ne se lit pas, il se parcourt : on y saute
-   * d’un rayon à l’autre, et la navigation doit rester sous la main sans
-   * avoir à remonter d’un geste pour la rappeler.
-   */
-  const colleToujours = pathname === ROUTES.home
+  /** L’en-tête reste visible sur l’accueil; ailleurs, il se replie en lecture. */
+  const colleToujours = pathname === ROUTES.catalog
+  const pageAccueil = colleToujours && search === ''
   const headerRef = useRef<HTMLElement>(null)
   // L’en-tête s’efface quand on descend, revient dès qu’on remonte.
   const [hidden, setHidden] = useState(false)
+  // Sur l’accueil, les liens centraux se replient au défilement.
+  const [compact, setCompact] = useState(false)
+
+  useEffect(() => {
+    setOpen(false)
+  }, [pathname, search])
+
+  /** Le lien mène-t-il là où l’on est déjà ? Comparaison adresse + requête. */
+  const actif = (href: string) => {
+    const [chemin, requete = ''] = href.split('?')
+    if (chemin !== pathname) return false
+    // `/` ne vaut comme rayon courant que si la requête correspond : sans
+    // cela, chaque entrée du catalogue s’allumerait sur l’accueil nu.
+    return requete ? search === `?${requete}` : search === ''
+  }
 
   useEffect(() => {
     let active = true
     apiRequest<{ items?: CategoryLink[] }>('/v1/catalog/home-navigation')
       .then(({ items }) => {
-        if (active && Array.isArray(items) && items.length > 0) setNavigation(items)
+        if (active && Array.isArray(items) && items.length > 0) {
+          const hasMaquillage = items.some((item) =>
+            item.id === 'maquillage' || item.label.trim().toLowerCase() === 'maquillage',
+          )
+          setNavigation(hasMaquillage ? items : [DEFAULT_CATEGORIES[0], ...items])
+        }
       })
       .catch((error: unknown) => {
         console.error('Impossible de charger le menu de la boutique.', error)
@@ -279,10 +465,7 @@ export default function Header() {
   /**
    * Publie la hauteur réelle de l’en-tête dans `--header-h`.
    *
-   * Un en-tête collant recouvre le haut de la page : tout ce qui se cale
-   * dessous (galerie produit, ancres) a besoin de cette hauteur. L’écrire en
-   * dur serait faux dès que la barre promo est fermée ou que l’écran change
-   * de taille — d’où la mesure, tenue à jour par ResizeObserver.
+   * Les contenus sous l’en-tête collant ont besoin de sa hauteur réelle.
    */
   useEffect(() => {
     const node = headerRef.current
@@ -298,16 +481,13 @@ export default function Header() {
   /**
    * Masquage au défilement.
    *
-   * Il ne disparaît qu’après 120 px : plus tôt, un simple à-coup en haut de
-   * page le ferait clignoter. Jamais quand le menu mobile est ouvert —
-   * l’escamoter emporterait le menu avec lui — ni sur l’accueil.
+   * Rien ne bouge avant 120 px : plus tôt, un simple à-coup en haut de page
+   * ferait clignoter la barre. Jamais non plus quand le tiroir est ouvert.
    *
-   * Dans ces deux cas on n’installe pas l’écouteur du tout : un écouteur
-   * qui tourne à chaque pixel pour ne jamais rien changer est du travail
-   * payé par la batterie du visiteur.
+   * Sur l’accueil on replie le menu central ; ailleurs on escamote tout.
    */
   useEffect(() => {
-    if (open || colleToujours) {
+    if (open) {
       setHidden(false)
       return
     }
@@ -320,7 +500,9 @@ export default function Header() {
       const delta = y - dernier
       // Seuil de 6 px : en deçà, c’est du bruit (trackpad, rebond iOS).
       if (Math.abs(delta) < 6) return
-      setHidden(delta > 0 && y > 120)
+      const descend = delta > 0 && y > 120
+      if (colleToujours) setCompact(descend)
+      else setHidden(descend)
       dernier = y
     }
 
@@ -337,49 +519,48 @@ export default function Header() {
   return (
     <header
       ref={headerRef}
-      className={`sticky top-0 z-40 border-b border-[#ecebed] bg-white text-[#414147] transition-transform duration-300 ${
+      className={`sticky top-0 z-40 ${pageAccueil ? 'border-b-0' : 'border-b border-[#f1e7eb]'} bg-white text-[#66002C] transition-transform duration-300 ${
         hidden ? '-translate-y-full' : 'translate-y-0'
       }`}
     >
-      <div className="relative">
-        <div className="relative mx-auto flex h-24 max-w-[1600px] items-center gap-10 px-8 max-lg:gap-5 max-md:h-[72px] max-md:gap-3 max-md:px-4">
-          <button
-            className="grid shrink-0 place-items-center md:hidden"
-            onClick={() => setOpen(!open)}
-            aria-label={open ? 'Fermer le menu' : 'Ouvrir le menu'}
-            aria-expanded={open}
-            type="button"
+      <div className="relative mx-auto flex h-[76px] max-w-[1800px] items-center gap-6 px-10 max-xl:gap-4 max-xl:px-6 max-md:h-[62px] max-md:px-3">
+        <button
+          className={`${ICONE} xl:hidden`}
+          onClick={() => setOpen(true)}
+          aria-label="Ouvrir le menu"
+          aria-expanded={open}
+          aria-controls="rosera-mobile-navigation"
+          type="button"
+        >
+          <Menu size={22} />
+        </button>
+
+        <Link
+          to={ROUTES.catalog}
+          aria-label="ROSERA, accueil"
+          className="shrink-0 max-xl:absolute max-xl:left-1/2 max-xl:-translate-x-1/2"
+        >
+          <Logo asLink={false} variant="wordmark" tone="rose" size={48} mobileSize={32} priority />
+        </Link>
+
+        <CategoryNav items={navigation} actif={actif} compact={compact} />
+
+        <div className="ml-auto flex shrink-0 items-center gap-1 max-md:gap-0">
+          <SearchBar />
+          <FavoritesLink />
+          <AccountMenu />
+          <Link
+            to={ROUTES.cart}
+            className={ICONE}
+            aria-label={`Panier, ${count} article${count === 1 ? '' : 's'}`}
           >
-            {open ? <X size={23} /> : <Menu size={23} />}
-          </button>
-          <Logo size={52} priority className="max-md:[--logo-size:42px]" />
-          <CategoryNav open={open} onNavigate={() => setOpen(false)} items={navigation} />
-          <div className="flex shrink-0 items-center gap-[19px] max-md:ml-auto max-md:gap-3">
-            {/* `?country=ci` n’était lu par personne : le lien rouvrait le
-                catalogue entier. Il mène à la seule page qui dit vraiment où
-                la maison livre et dans quelle monnaie elle encaisse. */}
-            <Link
-              to={`${ROUTES.help}#livraison`}
-              className="whitespace-nowrap text-xs max-lg:hidden"
-              aria-label="Pays et devise : Côte d’Ivoire, franc CFA"
-            >
-              🇨🇮 / FCFA
-            </Link>
-            <SearchBar />
-            <FavoritesLink />
-            <AccountMenu />
-            <Link to={ROUTES.cart} className="relative hidden shrink-0 text-[#4c4c54] md:block" aria-label={`Panier, ${count} article${count === 1 ? '' : 's'}`}>
-              <ShoppingBag size={18} strokeWidth={1.5} />
-              {count > 0 && <span className="absolute -right-2 -top-2 grid h-[17px] min-w-[17px] place-items-center rounded-full bg-[#a68d68] px-1 text-[10px] text-white">{count}</span>}
-            </Link>
-          </div>
-          <Link to={ROUTES.cart} className="relative grid shrink-0 place-items-center text-[#4c4c54] md:hidden" aria-label={`Panier, ${count} article${count === 1 ? '' : 's'}`}>
-            <ShoppingBag size={22} strokeWidth={1.6} />
-            {count > 0 && <span className="absolute -right-2 -top-2 grid h-[17px] min-w-[17px] place-items-center rounded-full bg-[#a68d68] px-1 text-[10px] text-white">{count}</span>}
+            <ShoppingBag size={20} strokeWidth={1.6} />
+            <Pastille n={count} />
           </Link>
         </div>
       </div>
-      {pathname !== ROUTES.account && <PromoBar />}
+
+      <DrawerMobile open={open} onClose={() => setOpen(false)} items={navigation} actif={actif} />
     </header>
   )
 }

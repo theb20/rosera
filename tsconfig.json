@@ -8,7 +8,10 @@
     "strict": true,
     "noEmit": true,
     "skipLibCheck": true,
-    "allowImportingTsExtensions": false,
+    /* Exigé par la chaîne chargée par `vite.config.ts` : son chargeur natif
+       ne résout pas les extensions implicites. Sans risque ici, le projet ne
+       compile rien (`noEmit`) — c’est Vite qui produit le JavaScript. */
+    "allowImportingTsExtensions": true,
     "isolatedModules": true,
     "types": ["vite/client"]
   },
