@@ -98,13 +98,18 @@ dépôt.
 ## Gestion des e-mails — `/emails`
 
 Cette page charge, depuis l’API administrateur protégée, l’inventaire des
-gabarits réellement embarqués par les services Go. Elle permet de rechercher
-et filtrer les modèles, puis d’exporter la sélection en classeur Excel.
-Chaque message possède actuellement ses fichiers HTML, texte et mise en
-page propres. Les gabarits restent en lecture seule : ils sont compilés
-dans les services et ne sont pas encore modifiables depuis l’interface.
-L’action **Envoyer un test** rend le vrai gabarit avec des données d’exemple,
-puis le met dans la file partagée ; l’écran attend la confirmation du
-fournisseur avant d’annoncer un envoi réussi. Elle requiert `RESEND_API_KEY`.
-Le test du gabarit de réinitialisation exige aussi `MAIL_SECRET` (au moins
+gabarits réellement embarqués par les services Go, ainsi que les brouillons
+personnalisés enregistrés dans la base du backend. La recherche, le filtre et
+l’export Excel couvrent les deux sources. Les modèles personnalisés peuvent
+être créés, modifiés, dupliqués, supprimés et prévisualisés ; chaque
+modification ajoute une version restaurable à l’historique.
+
+Les gabarits intégrés restent en lecture seule. Les brouillons personnalisés
+ne remplacent pas automatiquement les e-mails transactionnels du site :
+ils peuvent être prévisualisés et envoyés en test uniquement. Le rendu HTML
+utilise un cadre contrôlé et échappe le texte fourni ; les liens sont limités
+à HTTPS ou aux chemins internes. L’action **Envoyer un test** met le rendu
+dans la file partagée et attend la confirmation du fournisseur avant
+d’annoncer un envoi réussi. Elle requiert `RESEND_API_KEY`. Le test du
+gabarit de réinitialisation intégré exige aussi `MAIL_SECRET` (au moins
 32 octets) et utilise un lien fictif inutilisable.

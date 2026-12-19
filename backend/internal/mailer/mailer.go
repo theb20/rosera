@@ -102,19 +102,32 @@ func delai(tentative int) time.Duration {
 // fidélité : l'e-mail est figé tel qu'il devait partir. Si un gabarit change
 // demain, les messages déjà en file ne s'en trouvent pas réécrits.
 func (e *Envoyeur) Enqueue(ctx context.Context, db Execer, message Message) (string, error) {
-	adresse := strings.TrimSpace(strings.ToLower(message.A))
-	if adresse == "" || !strings.Contains(adresse, "@") {
-		return "", fmt.Errorf("adresse destinataire invalide")
-	}
-	if strings.TrimSpace(message.Cle) == "" {
-		return "", fmt.Errorf("clé d'idempotence requise")
+	if err := validerMessage(message); err != nil {
+		return "", err
 	}
 
 	rendu, err := e.Rendre(message)
 	if err != nil {
 		return "", err
 	}
+	return e.EnqueueRendu(ctx, db, message, rendu)
+}
+
+// EnqueueRendu met en file un rendu produit par un générateur de confiance.
+// Les appels ordinaires passent par Enqueue et les gabarits embarqués.
+func (e *Envoyeur) EnqueueRendu(ctx context.Context, db Execer, message Message, rendu Rendu) (string, error) {
+	if err := validerMessage(message); err != nil {
+		return "", err
+	}
+	if strings.TrimSpace(rendu.HTML) == "" || strings.TrimSpace(rendu.Texte) == "" {
+		return "", fmt.Errorf("rendu HTML et texte requis")
+	}
+	if rendu.Objet == "" {
+		rendu.Objet = message.Objet
+	}
+
 	if message.Confidentiel {
+		var err error
 		rendu.HTML, err = e.chiffrer(rendu.HTML)
 		if err != nil {
 			return "", fmt.Errorf("chiffrer le HTML confidentiel: %w", err)
@@ -137,8 +150,8 @@ func (e *Envoyeur) Enqueue(ctx context.Context, db Execer, message Message) (str
 	result, err := db.ExecContext(ctx, `INSERT OR IGNORE INTO email_outbox
 		(id,idempotency_key,template,recipient,recipient_name,subject,html,text,transactional,status,next_attempt_at)
 		VALUES(?,?,?,?,?,?,?,?,?,?,?)`,
-		id, message.Cle, message.Gabarit, adresse, message.Nom, rendu.Objet,
-		rendu.HTML, rendu.Texte, message.Transactionnel, StatutEnAttente, quand.Format(time.RFC3339))
+		id, message.Cle, message.Gabarit, strings.ToLower(strings.TrimSpace(message.A)), message.Nom,
+		rendu.Objet, rendu.HTML, rendu.Texte, message.Transactionnel, StatutEnAttente, quand.Format(time.RFC3339))
 	if err != nil {
 		return "", err
 	}
@@ -146,6 +159,17 @@ func (e *Envoyeur) Enqueue(ctx context.Context, db Execer, message Message) (str
 		return "", ErrDejaEnFile
 	}
 	return id, nil
+}
+
+func validerMessage(message Message) error {
+	adresse := strings.TrimSpace(strings.ToLower(message.A))
+	if adresse == "" || !strings.Contains(adresse, "@") {
+		return fmt.Errorf("adresse destinataire invalide")
+	}
+	if strings.TrimSpace(message.Cle) == "" {
+		return fmt.Errorf("clé d'idempotence requise")
+	}
+	return nil
 }
 
 func (e *Envoyeur) chiffrer(texte string) (string, error) {

@@ -86,17 +86,84 @@ export const fetchAdminProducts = () =>
 
 export interface AdminEmailTemplate {
   id: string
+  name: string
+  description?: string
   category: string
-  trigger: string
-  recipient: string
+  trigger?: string
+  recipient?: string
   subject: string
-  htmlFile: string
-  textFile: string
-  layoutFile: string
+  htmlFile?: string
+  textFile?: string
+  layoutFile?: string
+  source: 'embedded' | 'custom'
+  status: string
+  version?: number
+  design?: AdminEmailDesign
+}
+
+export interface AdminEmailDesign {
+  subject: string
+  preheader: string
+  title: string
+  body: string
+  actionLabel: string
+  actionUrl: string
+  primaryColor: string
+  backgroundColor: string
+}
+
+export interface AdminEmailTemplateInput {
+  name: string
+  description: string
+  category: string
+  version?: number
+  design: AdminEmailDesign
+}
+
+export interface AdminEmailTemplateVersion {
+  id: string
+  version: number
+  design: AdminEmailDesign
+  createdBy: string
+  createdAt: string
 }
 
 export const fetchAdminEmailTemplates = () =>
   adminApi<{ items: AdminEmailTemplate[]; total: number }>('/v1/admin/email-templates')
+
+export const createAdminEmailTemplate = (input: AdminEmailTemplateInput) =>
+  adminApi<AdminEmailTemplate>('/v1/admin/email-templates', { method: 'POST', body: JSON.stringify(input) })
+
+export const updateAdminEmailTemplate = (id: string, input: AdminEmailTemplateInput) =>
+  adminApi<AdminEmailTemplate>(`/v1/admin/email-templates/${encodeURIComponent(id)}`, {
+    method: 'PUT',
+    body: JSON.stringify(input),
+  })
+
+export const deleteAdminEmailTemplate = (id: string) =>
+  adminApi<void>(`/v1/admin/email-templates/${encodeURIComponent(id)}`, { method: 'DELETE' })
+
+export const duplicateAdminEmailTemplate = (id: string) =>
+  adminApi<AdminEmailTemplate>(`/v1/admin/email-templates/${encodeURIComponent(id)}/duplicate`, {
+    method: 'POST',
+  })
+
+export const fetchAdminEmailTemplateVersions = (id: string) =>
+  adminApi<{ items: AdminEmailTemplateVersion[] }>(
+    `/v1/admin/email-templates/${encodeURIComponent(id)}/versions`,
+  )
+
+export const restoreAdminEmailTemplateVersion = (id: string, versionId: string) =>
+  adminApi<AdminEmailTemplate>(
+    `/v1/admin/email-templates/${encodeURIComponent(id)}/versions/${encodeURIComponent(versionId)}/restore`,
+    { method: 'POST' },
+  )
+
+export const previewAdminEmailTemplate = (design: AdminEmailDesign) =>
+  adminApi<{ subject: string; html: string; text: string }>('/v1/admin/email-templates/preview', {
+    method: 'POST',
+    body: JSON.stringify(design),
+  })
 
 export interface AdminEmailTest {
   id: string

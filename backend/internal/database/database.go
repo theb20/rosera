@@ -217,7 +217,10 @@ func (db *DB) migrate(ctx context.Context) error {
 	if err := db.migrateVersion18(ctx); err != nil {
 		return err
 	}
-	return db.migrateVersion19(ctx)
+	if err := db.migrateVersion19(ctx); err != nil {
+		return err
+	}
+	return db.migrateVersion20(ctx)
 }
 
 func (db *DB) migrateVersion2(ctx context.Context) error {
@@ -1178,6 +1181,59 @@ func (db *DB) migrateVersion19(ctx context.Context) error {
 	}
 	if err := tx.Commit(); err != nil {
 		return fmt.Errorf("commit schema migration 19: %w", err)
+	}
+	return nil
+}
+
+// migrateVersion20 stocke les modèles e-mail personnalisés sans remplacer
+// les gabarits Go embarqués ; chaque sauvegarde crée une version immuable.
+func (db *DB) migrateVersion20(ctx context.Context) error {
+	var version int
+	if err := db.QueryRowContext(ctx, `SELECT COALESCE(MAX(version), 0) FROM schema_migrations`).Scan(&version); err != nil {
+		return fmt.Errorf("read schema version: %w", err)
+	}
+	if version >= 20 {
+		return nil
+	}
+
+	tx, err := db.BeginTx(ctx, nil)
+	if err != nil {
+		return fmt.Errorf("begin schema migration 20: %w", err)
+	}
+	defer tx.Rollback()
+
+	for _, statement := range []string{
+		`CREATE TABLE IF NOT EXISTS email_templates (
+			id TEXT PRIMARY KEY,
+			name TEXT NOT NULL CHECK(length(trim(name)) BETWEEN 1 AND 120),
+			description TEXT NOT NULL DEFAULT '',
+			category TEXT NOT NULL,
+			design_json TEXT NOT NULL CHECK(json_valid(design_json)),
+			version INTEGER NOT NULL DEFAULT 1 CHECK(version > 0),
+			status TEXT NOT NULL DEFAULT 'brouillon' CHECK(status IN ('brouillon','archive')),
+			created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+			updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+		)`,
+		`CREATE INDEX IF NOT EXISTS idx_email_templates_updated ON email_templates(updated_at DESC)`,
+		`CREATE TABLE IF NOT EXISTS email_template_versions (
+			id TEXT PRIMARY KEY,
+			template_id TEXT NOT NULL REFERENCES email_templates(id) ON DELETE CASCADE,
+			version INTEGER NOT NULL CHECK(version > 0),
+			design_json TEXT NOT NULL CHECK(json_valid(design_json)),
+			created_by TEXT NOT NULL DEFAULT '',
+			created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+			UNIQUE(template_id,version)
+		)`,
+		`CREATE INDEX IF NOT EXISTS idx_email_template_versions_template
+			ON email_template_versions(template_id,version DESC)`,
+		`INSERT OR IGNORE INTO schema_migrations(version) VALUES (20)`,
+	} {
+		if _, err := tx.ExecContext(ctx, statement); err != nil {
+			return fmt.Errorf("apply database schema migration 20: %w", err)
+		}
+	}
+	if err := tx.Commit(); err != nil {
+		return fmt.Errorf("commit schema migration 20: %w", err)
 	}
 	return nil
 }

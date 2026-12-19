@@ -16,7 +16,7 @@ func TestOpenAppliesRelationalSchema(t *testing.T) {
 	}
 	defer db.Close()
 
-	for _, table := range []string{"products", "brands", "categories", "customers", "orders", "order_items", "payments", "stock_movements", "order_status_history", "audit_events", "operations_records", "admin_sessions", "notifications", "expenses", "site_content", "carts"} {
+	for _, table := range []string{"products", "brands", "categories", "customers", "orders", "order_items", "payments", "stock_movements", "order_status_history", "audit_events", "operations_records", "admin_sessions", "notifications", "expenses", "site_content", "carts", "email_templates", "email_template_versions"} {
 		var count int
 		if err := db.QueryRow(`SELECT count(*) FROM sqlite_master WHERE type='table' AND name=?`, table).Scan(&count); err != nil {
 			t.Fatal(err)
@@ -62,6 +62,12 @@ func TestOpenAppliesRelationalSchema(t *testing.T) {
 	}
 	if migrations != 1 {
 		t.Fatalf("expected migration 10 to be recorded, got %d", migrations)
+	}
+	if err := db.QueryRow(`SELECT count(*) FROM schema_migrations WHERE version=20`).Scan(&migrations); err != nil {
+		t.Fatal(err)
+	}
+	if migrations != 1 {
+		t.Fatalf("expected migration 20 to be recorded, got %d", migrations)
 	}
 }
 

@@ -25,7 +25,7 @@ const (
 	emailTestWindow         = time.Hour
 )
 
-func emailTemplatesHandler() http.HandlerFunc {
+func emailTemplatesHandler(db *database.DB) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		if !httpx.Method(w, r, http.MethodGet) {
 			return
@@ -40,7 +40,22 @@ func emailTemplatesHandler() http.HandlerFunc {
 			httpx.Error(w, http.StatusInternalServerError, "could not load email template catalogue")
 			return
 		}
-		httpx.JSON(w, http.StatusOK, map[string]any{"items": items, "total": len(items)})
+		records := make([]EmailTemplateRecord, 0, len(items))
+		for _, item := range items {
+			records = append(records, EmailTemplateRecord{
+				ID: item.ID, Name: item.ID, Category: item.Categorie, Trigger: item.Declencheur,
+				Recipient: item.Destinataire, Subject: item.Objet, HTMLFile: item.FichierHTML,
+				TextFile: item.FichierTexte, LayoutFile: item.MiseEnPage, Source: "embedded", Status: "intégré",
+			})
+		}
+		custom, err := listEmailTemplates(r.Context(), db)
+		if err != nil {
+			log.Printf("load custom email templates: %v", err)
+			httpx.Error(w, http.StatusInternalServerError, "could not load custom email templates")
+			return
+		}
+		records = append(records, custom...)
+		httpx.JSON(w, http.StatusOK, map[string]any{"items": records, "total": len(records)})
 	}
 }
 
@@ -92,13 +107,32 @@ func emailTemplateTestHandler(db *database.DB) http.HandlerFunc {
 			return
 		}
 		var selected *mailer.GabaritCatalogue
-		for i := range catalogue {
-			if catalogue[i].ID == templateID {
-				selected = &catalogue[i]
-				break
+		var custom *EmailTemplateRecord
+		if strings.HasPrefix(templateID, "custom-") {
+			record, loadErr := loadEmailTemplate(r.Context(), db.DB, templateID)
+			if errors.Is(loadErr, sql.ErrNoRows) {
+				httpx.Error(w, http.StatusNotFound, "modèle d’e-mail inconnu")
+				return
+			}
+			if loadErr != nil {
+				log.Printf("load custom email template %q: %v", templateID, loadErr)
+				httpx.Error(w, http.StatusInternalServerError, "could not load email template")
+				return
+			}
+			if record.Status != "brouillon" {
+				httpx.Error(w, http.StatusConflict, "ce modèle n’est pas disponible pour les tests")
+				return
+			}
+			custom = &record
+		} else {
+			for i := range catalogue {
+				if catalogue[i].ID == templateID {
+					selected = &catalogue[i]
+					break
+				}
 			}
 		}
-		if selected == nil {
+		if selected == nil && custom == nil {
 			httpx.Error(w, http.StatusNotFound, "modèle d’e-mail inconnu")
 			return
 		}
@@ -143,19 +177,35 @@ func emailTemplateTestHandler(db *database.DB) http.HandlerFunc {
 			return
 		}
 
-		message, err := exempleMessage(*selected, mailer.BoutiqueDepuisEnv())
-		if err != nil {
-			log.Printf("build sample email for %q: %v", templateID, err)
-			httpx.Error(w, http.StatusUnprocessableEntity, "impossible de préparer ce modèle pour le test")
-			return
-		}
-		message.Cle = "email-test:" + uuid.NewString()
-		message.A = recipient
-		message.Transactionnel = true
-		message.Confidentiel = templateID == "mot-de-passe-oublie"
-
 		envoyeur := mailer.Nouveau(db.DB, mailer.BoutiqueDepuisEnv(), transport, mailer.SecretDepuisEnv())
-		id, err := envoyeur.Enqueue(ctx, tx, message)
+		var id string
+		if custom != nil {
+			rendered, renderErr := renderCustomEmail(*custom.Design, mailer.BoutiqueDepuisEnv())
+			if renderErr != nil {
+				log.Printf("render sample for custom template %q: %v", templateID, renderErr)
+				httpx.Error(w, http.StatusUnprocessableEntity, "le modèle n’a pas pu être rendu pour l’envoi")
+				return
+			}
+			message := mailer.Message{
+				Gabarit: templateID, Nom: "Awa", A: recipient,
+				Cle: "email-test:" + uuid.NewString(), Objet: "[TEST] " + rendered.Objet,
+				Transactionnel: true,
+			}
+			rendered.Objet = message.Objet
+			id, err = envoyeur.EnqueueRendu(ctx, tx, message, rendered)
+		} else {
+			message, buildErr := exempleMessage(*selected, mailer.BoutiqueDepuisEnv())
+			if buildErr != nil {
+				log.Printf("build sample email for %q: %v", templateID, buildErr)
+				httpx.Error(w, http.StatusUnprocessableEntity, "impossible de préparer ce modèle pour le test")
+				return
+			}
+			message.Cle = "email-test:" + uuid.NewString()
+			message.A = recipient
+			message.Transactionnel = true
+			message.Confidentiel = templateID == "mot-de-passe-oublie"
+			id, err = envoyeur.Enqueue(ctx, tx, message)
+		}
 		if err != nil {
 			log.Printf("enqueue test email %q: %v", templateID, err)
 			httpx.Error(w, http.StatusUnprocessableEntity, "le modèle n’a pas pu être rendu pour l’envoi")

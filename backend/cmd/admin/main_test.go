@@ -15,7 +15,12 @@ import (
 
 func TestEmailTemplateCatalogueRequiresAdminAndListsEmbeddedTemplates(t *testing.T) {
 	testAdminAuth(t)
-	handler := emailTemplatesHandler()
+	db, err := database.Open(filepath.Join(t.TempDir(), "rosera.sqlite"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	handler := emailTemplatesHandler(db)
 
 	unauthorized := httptest.NewRecorder()
 	handler.ServeHTTP(unauthorized, httptest.NewRequest(http.MethodGet, "/v1/admin/email-templates", nil))
@@ -234,6 +239,199 @@ func emailTemplateTestRequest(handler http.Handler, templateID, body string) *ht
 	response := httptest.NewRecorder()
 	handler.ServeHTTP(response, request)
 	return response
+}
+
+func TestCustomEmailTemplateLifecycleVersionsPreviewAndAuthorization(t *testing.T) {
+	testAdminAuth(t)
+	t.Setenv("RESEND_API_KEY", "configured-for-test")
+	db, err := database.Open(filepath.Join(t.TempDir(), "rosera.sqlite"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+
+	input := emailTemplateInput{
+		Name: "Campagne bienvenue", Description: "Message de bienvenue", Category: "Marketing",
+		Design: EmailDesign{
+			Subject: "Bonjour {{.FirstName}}", Preheader: "Bienvenue chez ROSERA",
+			Title: "Bienvenue", Body: "Texte avec <script>alert(1)</script>",
+			ActionLabel: "Visiter la boutique", ActionURL: "/boutique",
+			PrimaryColor: "#430608", BackgroundColor: "#FCE4E3",
+		},
+	}
+	body, err := json.Marshal(input)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	unauthorized := httptest.NewRecorder()
+	emailTemplateCreateHandler(db).ServeHTTP(unauthorized,
+		httptest.NewRequest(http.MethodPost, "/v1/admin/email-templates", strings.NewReader(string(body))))
+	if unauthorized.Code != http.StatusUnauthorized {
+		t.Fatalf("unauthorized create status = %d, want %d", unauthorized.Code, http.StatusUnauthorized)
+	}
+
+	createRequest := httptest.NewRequest(http.MethodPost, "/v1/admin/email-templates", strings.NewReader(string(body)))
+	createRequest.Header.Set("Authorization", "Bearer valid-test-token")
+	createdResponse := httptest.NewRecorder()
+	emailTemplateCreateHandler(db).ServeHTTP(createdResponse, createRequest)
+	if createdResponse.Code != http.StatusCreated {
+		t.Fatalf("create status = %d, response %s", createdResponse.Code, createdResponse.Body.String())
+	}
+	var created EmailTemplateRecord
+	if err := json.Unmarshal(createdResponse.Body.Bytes(), &created); err != nil {
+		t.Fatal(err)
+	}
+	if created.ID == "" || created.Source != "custom" || created.Version != 1 || created.Status != "brouillon" {
+		t.Fatalf("unexpected created template: %+v", created)
+	}
+	testResponse := emailTemplateTestRequest(emailTemplateTestHandler(db), created.ID,
+		`{"recipient":"awa@example.test"}`)
+	if testResponse.Code != http.StatusAccepted {
+		t.Fatalf("custom test-send status = %d, response %s", testResponse.Code, testResponse.Body.String())
+	}
+	var queued emailTestResult
+	if err := json.Unmarshal(testResponse.Body.Bytes(), &queued); err != nil {
+		t.Fatal(err)
+	}
+	var queuedHTML, queuedSubject string
+	if err := db.QueryRow(`SELECT html,subject FROM email_outbox WHERE id=?`, queued.ID).
+		Scan(&queuedHTML, &queuedSubject); err != nil {
+		t.Fatal(err)
+	}
+	if !strings.HasPrefix(queuedSubject, "[TEST]") || !strings.Contains(queuedHTML, "&lt;script&gt;") {
+		t.Fatalf("custom test did not queue escaped rendered content: subject=%q html=%q", queuedSubject, queuedHTML)
+	}
+
+	listResponse := httptest.NewRecorder()
+	listRequest := httptest.NewRequest(http.MethodGet, "/v1/admin/email-templates", nil)
+	listRequest.Header.Set("Authorization", "Bearer valid-test-token")
+	emailTemplatesHandler(db).ServeHTTP(listResponse, listRequest)
+	if listResponse.Code != http.StatusOK || !strings.Contains(listResponse.Body.String(), created.ID) {
+		t.Fatalf("custom template missing from catalogue: status=%d body=%s", listResponse.Code, listResponse.Body.String())
+	}
+
+	input.Name = "Campagne mise à jour"
+	input.Version = created.Version
+	input.Design.Subject = "Nouvel objet"
+	updatedBody, _ := json.Marshal(input)
+	updateRequest := httptest.NewRequest(http.MethodPut, "/v1/admin/email-templates/"+created.ID, strings.NewReader(string(updatedBody)))
+	updateRequest.Header.Set("Authorization", "Bearer valid-test-token")
+	updateRequest.SetPathValue("id", created.ID)
+	updateResponse := httptest.NewRecorder()
+	emailTemplateUpdateHandler(db).ServeHTTP(updateResponse, updateRequest)
+	if updateResponse.Code != http.StatusOK {
+		t.Fatalf("update status = %d, response %s", updateResponse.Code, updateResponse.Body.String())
+	}
+	var updated EmailTemplateRecord
+	if err := json.Unmarshal(updateResponse.Body.Bytes(), &updated); err != nil {
+		t.Fatal(err)
+	}
+	if updated.Version != 2 || updated.Subject != "Nouvel objet" {
+		t.Fatalf("update did not create a version: %+v", updated)
+	}
+
+	staleRequest := httptest.NewRequest(http.MethodPut, "/v1/admin/email-templates/"+created.ID, strings.NewReader(string(updatedBody)))
+	staleRequest.Header.Set("Authorization", "Bearer valid-test-token")
+	staleRequest.SetPathValue("id", created.ID)
+	staleResponse := httptest.NewRecorder()
+	emailTemplateUpdateHandler(db).ServeHTTP(staleResponse, staleRequest)
+	if staleResponse.Code != http.StatusConflict {
+		t.Fatalf("stale update status = %d, want %d", staleResponse.Code, http.StatusConflict)
+	}
+
+	versionsRequest := httptest.NewRequest(http.MethodGet, "/v1/admin/email-templates/"+created.ID+"/versions", nil)
+	versionsRequest.Header.Set("Authorization", "Bearer valid-test-token")
+	versionsRequest.SetPathValue("id", created.ID)
+	versionsResponse := httptest.NewRecorder()
+	emailTemplateVersionsHandler(db).ServeHTTP(versionsResponse, versionsRequest)
+	var versions struct {
+		Items []emailTemplateVersion `json:"items"`
+	}
+	if versionsResponse.Code != http.StatusOK || json.Unmarshal(versionsResponse.Body.Bytes(), &versions) != nil ||
+		len(versions.Items) != 2 {
+		t.Fatalf("unexpected version history: status=%d body=%s", versionsResponse.Code, versionsResponse.Body.String())
+	}
+
+	restoreRequest := httptest.NewRequest(http.MethodPost,
+		"/v1/admin/email-templates/"+created.ID+"/versions/"+versions.Items[1].ID+"/restore", nil)
+	restoreRequest.Header.Set("Authorization", "Bearer valid-test-token")
+	restoreRequest.SetPathValue("id", created.ID)
+	restoreRequest.SetPathValue("versionId", versions.Items[1].ID)
+	restoreResponse := httptest.NewRecorder()
+	emailTemplateRestoreHandler(db).ServeHTTP(restoreResponse, restoreRequest)
+	var restored EmailTemplateRecord
+	if restoreResponse.Code != http.StatusOK || json.Unmarshal(restoreResponse.Body.Bytes(), &restored) != nil ||
+		restored.Version != 3 || restored.Subject != "Bonjour {{.FirstName}}" {
+		t.Fatalf("restore did not preserve history: status=%d body=%s", restoreResponse.Code, restoreResponse.Body.String())
+	}
+
+	duplicateRequest := httptest.NewRequest(http.MethodPost, "/v1/admin/email-templates/"+created.ID+"/duplicate", nil)
+	duplicateRequest.Header.Set("Authorization", "Bearer valid-test-token")
+	duplicateRequest.SetPathValue("id", created.ID)
+	duplicateResponse := httptest.NewRecorder()
+	emailTemplateDuplicateHandler(db).ServeHTTP(duplicateResponse, duplicateRequest)
+	var duplicate EmailTemplateRecord
+	if duplicateResponse.Code != http.StatusCreated || json.Unmarshal(duplicateResponse.Body.Bytes(), &duplicate) != nil ||
+		duplicate.ID == created.ID || duplicate.Version != 1 {
+		t.Fatalf("duplicate failed: status=%d body=%s", duplicateResponse.Code, duplicateResponse.Body.String())
+	}
+
+	deleteRequest := httptest.NewRequest(http.MethodDelete, "/v1/admin/email-templates/"+duplicate.ID, nil)
+	deleteRequest.Header.Set("Authorization", "Bearer valid-test-token")
+	deleteRequest.SetPathValue("id", duplicate.ID)
+	deleteResponse := httptest.NewRecorder()
+	emailTemplateDeleteHandler(db).ServeHTTP(deleteResponse, deleteRequest)
+	if deleteResponse.Code != http.StatusNoContent {
+		t.Fatalf("delete status = %d, response %s", deleteResponse.Code, deleteResponse.Body.String())
+	}
+	var remaining int
+	if err := db.QueryRow(`SELECT COUNT(*) FROM email_template_versions WHERE template_id=?`, duplicate.ID).Scan(&remaining); err != nil {
+		t.Fatal(err)
+	}
+	if remaining != 0 {
+		t.Fatalf("deleting a template left %d orphaned versions", remaining)
+	}
+
+	builtinRequest := httptest.NewRequest(http.MethodDelete, "/v1/admin/email-templates/bienvenue", nil)
+	builtinRequest.Header.Set("Authorization", "Bearer valid-test-token")
+	builtinRequest.SetPathValue("id", "bienvenue")
+	builtinResponse := httptest.NewRecorder()
+	emailTemplateDeleteHandler(db).ServeHTTP(builtinResponse, builtinRequest)
+	if builtinResponse.Code != http.StatusForbidden {
+		t.Fatalf("built-in delete status = %d, want %d", builtinResponse.Code, http.StatusForbidden)
+	}
+}
+
+func TestCustomEmailPreviewEscapesBodyAndRejectsUnsafeLinks(t *testing.T) {
+	testAdminAuth(t)
+	design := EmailDesign{
+		Subject: "Essai", Title: "Titre", Body: "<script>alert(1)</script>",
+		PrimaryColor: "#430608", BackgroundColor: "#FCE4E3",
+	}
+	body, _ := json.Marshal(design)
+	request := httptest.NewRequest(http.MethodPost, "/v1/admin/email-templates/preview", strings.NewReader(string(body)))
+	request.Header.Set("Authorization", "Bearer valid-test-token")
+	response := httptest.NewRecorder()
+	emailTemplatePreviewHandler().ServeHTTP(response, request)
+	var preview struct {
+		HTML string `json:"html"`
+	}
+	if response.Code != http.StatusOK || json.Unmarshal(response.Body.Bytes(), &preview) != nil ||
+		strings.Contains(preview.HTML, "<script>") || !strings.Contains(preview.HTML, "&lt;script&gt;") {
+		t.Fatalf("preview did not safely escape user content: status=%d body=%s", response.Code, response.Body.String())
+	}
+
+	design.ActionLabel = "Ouvrir"
+	design.ActionURL = "javascript:alert(1)"
+	unsafeBody, _ := json.Marshal(design)
+	unsafeRequest := httptest.NewRequest(http.MethodPost, "/v1/admin/email-templates/preview", strings.NewReader(string(unsafeBody)))
+	unsafeRequest.Header.Set("Authorization", "Bearer valid-test-token")
+	unsafeResponse := httptest.NewRecorder()
+	emailTemplatePreviewHandler().ServeHTTP(unsafeResponse, unsafeRequest)
+	if unsafeResponse.Code != http.StatusBadRequest {
+		t.Fatalf("unsafe link status = %d, want %d", unsafeResponse.Code, http.StatusBadRequest)
+	}
 }
 
 func testAdminAuth(t *testing.T) {
