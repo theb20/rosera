@@ -1,0 +1,82 @@
+{{- /*
+Enveloppe du message « commande confirmée ».
+
+C'est le message qu'une cliente garde : il porte le montant définitif. Son
+enveloppe est donc la plus posée de la famille — logo centré, fond clair,
+pied qui invite à conserver le message plutôt qu'à retourner acheter.
+
+Le numéro de commande est répété sous le logo. Une boîte de courrier se
+cherche par mot-clé des mois plus tard, et c'est ce numéro qu'on tape.
+*/ -}}
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="x-apple-disable-message-reformatting">
+<meta name="color-scheme" content="light">
+<meta name="supported-color-schemes" content="light">
+<title>{{ .Subject }}</title>
+<style>
+body { margin:0; padding:0; background-color:#f7f2e9; -webkit-text-size-adjust:100%; }
+table { border-collapse:collapse; border-spacing:0; }
+img { border:0; -ms-interpolation-mode:bicubic; }
+a { text-decoration:none; }
+@media only screen and (max-width:620px) {
+  .outer { padding:12px 8px !important; }
+  .main { width:100% !important; }
+  .pad { padding-left:22px !important; padding-right:22px !important; }
+  .hero { width:100% !important; height:auto !important; }
+  .stack { display:block !important; width:100% !important; }
+}
+</style>
+</head>
+<body>
+<div style="display:none;max-height:0;overflow:hidden;mso-hide:all;">{{ .Preheader }}</div>
+
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" bgcolor="#f7f2e9">
+<tr>
+<td align="center" class="outer" style="padding:30px 12px;">
+<table role="presentation" class="main" width="520" cellpadding="0" cellspacing="0" border="0" bgcolor="#ffffff" style="width:100%;max-width:520px;">
+
+<!-- EN-TÊTE : logo centré, numéro dessous -->
+<tr>
+<td align="center" class="pad" style="padding:26px 30px 18px;" bgcolor="#ffffff">
+<a href="{{ .SiteURL }}" style="font-family:Arial,sans-serif;font-size:14px;font-weight:bold;letter-spacing:2.6px;text-transform:uppercase;color:#321a13;display:inline-block;line-height:1;">
+{{ if .LogoURL }}<img src="{{ .LogoURL }}" width="46" height="46" alt="{{ if .ShopName }}{{ .ShopName }}{{ else }}ROSERA{{ end }}" style="width:46px;height:46px;display:block;margin:0 auto;border:0;font-family:Arial,sans-serif;font-size:9px;font-weight:bold;letter-spacing:0;line-height:46px;color:#321a13;text-align:center;">{{ else }}{{ if .ShopName }}{{ .ShopName }}{{ else }}ROSERA{{ end }}{{ end }}
+</a>
+<p style="margin:12px 0 0;font-family:Arial,sans-serif;font-size:9px;font-weight:bold;letter-spacing:2.2px;text-transform:uppercase;color:#9a7d63;">
+Commande {{ .Data.Numero }}
+</p>
+</td>
+</tr>
+
+{{ template "contenu" . }}
+
+<!-- PIED : garder le message, puis l'aide -->
+<tr>
+<td align="center" class="pad" style="padding:24px 30px 28px;border-top:1px solid #ece3d4;" bgcolor="#fbf7f0">
+<p style="margin:0 0 10px;font-family:Georgia,'Times New Roman',serif;font-size:13px;font-style:italic;line-height:1.6;color:#59372b;">
+Conservez ce message : il récapitule ce que vous avez commandé et le montant arrêté.
+</p>
+<p style="margin:0 0 12px;font-family:Arial,sans-serif;font-size:10.5px;line-height:1.7;color:#6e5a4d;">
+Un doute&nbsp;? Répondez à ce message{{ if .ContactEmail }} ou écrivez-nous à <a href="mailto:{{ .ContactEmail }}" style="color:#59372b;text-decoration:underline;">{{ .ContactEmail }}</a>{{ end }}{{ if .ContactPhone }} · {{ .ContactPhone }}{{ end }}.
+</p>
+<p style="margin:0;font-family:Arial,sans-serif;font-size:8px;line-height:1.6;color:#9a7d63;">
+<a href="{{ .SiteURL }}/suivre-une-commande" style="color:#9a7d63;text-decoration:underline;">Suivi de commande</a>
+&nbsp;·&nbsp;
+<a href="{{ .SiteURL }}/aide" style="color:#9a7d63;text-decoration:underline;">Aide</a>
+&nbsp;·&nbsp;
+<a href="{{ .SiteURL }}/confidentialite" style="color:#9a7d63;text-decoration:underline;">Confidentialité</a>
+{{ if .PostalAddress }}<br>{{ .PostalAddress }}{{ end }}
+<br>&copy; {{ if .ShopName }}{{ .ShopName }}{{ else }}ROSERA{{ end }}. Tous droits réservés.
+</p>
+</td>
+</tr>
+
+</table>
+</td>
+</tr>
+</table>
+</body>
+</html>

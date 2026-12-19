@@ -1,8 +1,36 @@
-{{ .Data.Titre }}
-Commande {{ .Data.Numero }}
-
-{{ if .Data.SousTitre }}{{ .Data.SousTitre }}
-
-{{ end }}{{ if .Data.Message }}{{ if .FirstName }}{{ .FirstName }}, {{ end }}{{ .Data.Message }}
+{{ .Data.Titre }} — commande {{ .Data.Numero }}
+{{ if .Data.SousTitre }}
+{{ .Data.SousTitre }}
 {{ end }}
-{{- template "recapitulatif-texte" . -}}
+{{- if .Data.Message }}
+{{ if .FirstName }}{{ .FirstName }}, {{ end }}{{ .Data.Message }}
+{{ end }}
+CE QUE NOUS VERIFIONS
+- La disponibilite de chaque article de votre demande.
+- Le cout de la livraison jusqu'a l'adresse indiquee.
+- Le montant definitif, que vous recevrez par un second message.
+Rien ne vous est demande avant.
+{{ if .Data.Lignes }}
+CE QUE VOUS AVEZ DEMANDE
+{{ range .Data.Lignes }}- {{ .Nom }}{{ if .Variante }} ({{ .Variante }}){{ end }} — {{ .Quantite }} x {{ .PrixUnitaire }} = {{ .Total }}
+{{ end }}{{ if .Data.Totaux }}{{ range .Data.Totaux }}{{ .Libelle }} : {{ .Valeur }}
+{{ end }}{{ else }}Le total vous sera communique une fois la disponibilite et la livraison verifiees.
+{{ end }}{{ end }}
+{{- if .Data.Adresse }}
+ADRESSE INDIQUEE
+{{ range .Data.Adresse }}{{ . }}
+{{ end }}{{ end }}
+{{- if .Data.ModeLivraison }}Livraison souhaitee : {{ .Data.ModeLivraison }}
+{{ end }}
+{{- if .Data.ModePaiement }}Paiement prevu : {{ .Data.ModePaiement }}
+{{ end }}
+{{- if .Data.Motif }}
+{{ .Data.Motif }}
+{{ end }}
+{{- if .Data.ActionURL }}
+{{ if .Data.ActionLabel }}{{ .Data.ActionLabel }}{{ else }}Suivre ma commande{{ end }} : {{ .Data.ActionURL }}
+{{ end }}
+Une question ? Repondez a ce message{{ if .ContactEmail }} ou ecrivez a {{ .ContactEmail }}{{ end }}{{ if .ContactPhone }}, ou appelez le {{ .ContactPhone }}{{ end }}.
+Gardez le numero {{ .Data.Numero }} sous la main.
+
+{{ .ShopName }} — {{ .SiteURL }}

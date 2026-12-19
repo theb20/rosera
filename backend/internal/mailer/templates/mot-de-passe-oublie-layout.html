@@ -1,0 +1,67 @@
+{{- /*
+Enveloppe du lien de réinitialisation.
+
+La plus stricte de toutes, et c'est tout son objet. Elle ne porte ni rayon,
+ni lien vers la boutique, ni visuel, ni désabonnement : un message qui
+transporte une clé ne doit offrir qu'une seule destination cliquable, celle
+du corps. Tout lien supplémentaire est un lien de plus qu'un hameçonneur
+peut imiter, et une habitude de plus prise par la destinataire.
+
+Colonne étroite : le message doit tenir sous le pli, sans défilement.
+*/ -}}
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="x-apple-disable-message-reformatting">
+<meta name="color-scheme" content="light">
+<meta name="supported-color-schemes" content="light">
+<title>{{ .Subject }}</title>
+<style>
+body { margin:0; padding:0; background-color:#f5f3ef; -webkit-text-size-adjust:100%; }
+table { border-collapse:collapse; border-spacing:0; }
+img { border:0; -ms-interpolation-mode:bicubic; }
+a { text-decoration:none; }
+@media only screen and (max-width:620px) {
+  .outer { padding:12px 8px !important; }
+  .main { width:100% !important; }
+  .pad { padding-left:22px !important; padding-right:22px !important; }
+}
+</style>
+</head>
+<body>
+<div style="display:none;max-height:0;overflow:hidden;mso-hide:all;">{{ .Preheader }}</div>
+
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" bgcolor="#f5f3ef">
+<tr>
+<td align="center" class="outer" style="padding:34px 12px;">
+<table role="presentation" class="main" width="460" cellpadding="0" cellspacing="0" border="0" bgcolor="#ffffff" style="width:100%;max-width:460px;">
+
+<!-- Le logo n'est pas cliquable ici : un seul lien dans tout le message. -->
+<tr>
+<td class="pad" style="padding:26px 30px 0;" bgcolor="#ffffff">
+{{ if .LogoURL }}<img src="{{ .LogoURL }}" width="36" height="36" alt="{{ if .ShopName }}{{ .ShopName }}{{ else }}ROSERA{{ end }}" style="width:36px;height:36px;display:block;border:0;font-family:Arial,sans-serif;font-size:8px;font-weight:bold;letter-spacing:0;line-height:36px;color:#321a13;text-align:center;">{{ else }}<span style="font-family:Arial,sans-serif;font-size:12px;font-weight:bold;letter-spacing:2.6px;text-transform:uppercase;color:#321a13;">{{ if .ShopName }}{{ .ShopName }}{{ else }}ROSERA{{ end }}</span>{{ end }}
+</td>
+</tr>
+
+{{ template "contenu" . }}
+
+<tr>
+<td class="pad" style="padding:22px 30px 28px;border-top:1px solid #ece8e2;" bgcolor="#ffffff">
+<p style="margin:0;font-family:Arial,sans-serif;font-size:9px;line-height:1.7;color:#9a938a;">
+{{ if .ShopName }}{{ .ShopName }}{{ else }}ROSERA{{ end }} ne vous demandera jamais votre mot de passe par courrier électronique.
+Ce message est lié à votre compte ; nous ne l'avons envoyé qu'à l'adresse qui l'a reçu.
+<br>{{ .SiteURL }}
+{{ if .PostalAddress }}<br>{{ .PostalAddress }}{{ end }}
+<br>&copy; {{ if .ShopName }}{{ .ShopName }}{{ else }}ROSERA{{ end }}.
+</p>
+</td>
+</tr>
+
+</table>
+</td>
+</tr>
+</table>
+</body>
+</html>

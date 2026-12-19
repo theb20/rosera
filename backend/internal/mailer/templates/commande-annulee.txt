@@ -1,8 +1,31 @@
-{{ .Data.Titre }}
-Commande {{ .Data.Numero }}
-
-{{ if .Data.SousTitre }}{{ .Data.SousTitre }}
-
-{{ end }}{{ if .Data.Message }}{{ if .FirstName }}{{ .FirstName }}, {{ end }}{{ .Data.Message }}
+{{ .Data.Titre }} — commande {{ .Data.Numero }}
+{{ if .Data.SousTitre }}
+{{ .Data.SousTitre }}
 {{ end }}
-{{- template "recapitulatif-texte" . -}}
+{{- if .Data.Motif }}
+MOTIF
+{{ .Data.Motif }}
+{{ end }}
+{{- if .Data.Message }}
+{{ if .FirstName }}{{ .FirstName }}, {{ end }}{{ .Data.Message }}
+{{ end }}
+{{- if .Data.Lignes }}
+CE QUI NE SERA PAS LIVRE
+{{ range .Data.Lignes }}- {{ .Nom }}{{ if .Variante }} ({{ .Variante }}){{ end }} x {{ .Quantite }}
+{{ end }}{{ range .Data.Totaux }}{{ if .Fort }}{{ .Libelle }} annule : {{ .Valeur }}
+{{ end }}{{ end }}{{ end }}
+{{- if .Data.Adresse }}
+ADRESSE PREVUE
+{{ range .Data.Adresse }}{{ . }}
+{{ end }}{{ end }}
+{{- if .Data.ModeLivraison }}Livraison prevue : {{ .Data.ModeLivraison }}
+{{ end }}
+{{- if .Data.ModePaiement }}Paiement prevu : {{ .Data.ModePaiement }}
+{{ end }}
+{{- if .Data.ActionURL }}
+{{ if .Data.ActionLabel }}{{ .Data.ActionLabel }}{{ else }}Retourner a la boutique{{ end }} : {{ .Data.ActionURL }}
+{{ end }}
+Si cette annulation vous surprend, repondez a ce message{{ if .ContactEmail }} ou ecrivez a {{ .ContactEmail }}{{ end }}{{ if .ContactPhone }}, ou appelez le {{ .ContactPhone }}{{ end }}.
+Gardez le numero {{ .Data.Numero }} sous la main.
+
+{{ .ShopName }} — {{ .SiteURL }}

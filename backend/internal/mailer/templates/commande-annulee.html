@@ -1,18 +1,130 @@
 {{- /*
-Étape de commande.
+Corps du message « commande annulée ».
 
-Le gabarit ne porte aucune phrase : tout le propos (titre, sous-titre,
-paragraphe, motif, bouton) vient des données bâties par le service, où il
-se teste. Ce fichier n'est que l'ordre des blocs, partagés avec les autres
-étapes dans partiels.html.
+Le motif vient juste après le titre, et non en fin de message : c'est la
+seule chose que l'on cherche en ouvrant un tel courrier. Ce qui suit est
+un constat — ce qui ne sera pas livré, et ce qu'il advient de l'argent.
+
+Pas de bouton foncé, pas d'image, pas de total mis en avant. On annonce
+une annulation ; la mise en page ne doit pas avoir l'air de vendre.
 */ -}}
 {{ define "contenu" }}
-{{ template "entete-commande" . }}
-{{ template "message-commande" . }}
-{{ template "motif-commande" . }}
-{{ template "suivi-commande" . }}
-{{ template "bouton-commande" . }}
-{{ template "recapitulatif-commande" . }}
-{{ template "livraison-commande" . }}
-{{ template "aide-commande" . }}
+
+<tr>
+<td class="pad" style="padding:24px 28px 0;" bgcolor="#ffffff">
+<p style="margin:0;font-family:Arial,sans-serif;font-size:9px;font-weight:bold;letter-spacing:2px;text-transform:uppercase;color:#9a9087;">
+Commande {{ .Data.Numero }}
+</p>
+<h1 style="margin:8px 0 0;font-family:Georgia,'Times New Roman',serif;font-size:34px;line-height:1.1;font-style:italic;font-weight:normal;color:#3a332d;">
+{{ .Data.Titre }}
+</h1>
+{{ if .Data.SousTitre }}
+<p style="margin:10px 0 0;font-family:Arial,sans-serif;font-size:12.5px;line-height:1.65;color:#5a524b;">
+{{ .Data.SousTitre }}
+</p>
+{{ end }}
+</td>
+</tr>
+
+<!-- LE MOTIF, TOUT DE SUITE -->
+{{ if .Data.Motif }}
+<tr>
+<td class="pad" style="padding:18px 28px 0;" bgcolor="#ffffff">
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="width:100%;background:#f6f4f1;">
+<tr>
+<td style="padding:14px 16px;font-family:Arial,sans-serif;">
+<p style="margin:0 0 5px;font-size:9px;font-weight:bold;letter-spacing:2px;text-transform:uppercase;color:#9a9087;">Motif</p>
+<p style="margin:0;font-size:11.5px;line-height:1.7;color:#4a443e;">{{ .Data.Motif }}</p>
+</td>
+</tr>
+</table>
+</td>
+</tr>
+{{ end }}
+
+{{ if .Data.Message }}
+<tr>
+<td class="pad" style="padding:18px 28px 0;" bgcolor="#ffffff">
+<p style="margin:0;font-family:Arial,sans-serif;font-size:12.5px;line-height:1.75;color:#5a524b;">
+{{ if .FirstName }}{{ .FirstName }}, {{ end }}{{ .Data.Message }}
+</p>
+</td>
+</tr>
+{{ end }}
+
+<!-- CE QUI NE SERA PAS LIVRÉ -->
+{{ if .Data.Lignes }}
+<tr>
+<td class="pad" style="padding:24px 28px 0;" bgcolor="#ffffff">
+<p style="margin:0 0 8px;font-family:Arial,sans-serif;font-size:9px;font-weight:bold;letter-spacing:2px;text-transform:uppercase;color:#9a9087;">
+Ce qui ne sera pas livré
+</p>
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="width:100%;border-top:1px solid #eae7e3;">
+{{ range .Data.Lignes }}
+<tr>
+<td style="padding:9px 0;border-bottom:1px solid #f0eeea;font-family:Arial,sans-serif;font-size:11.5px;line-height:1.5;color:#7a736c;">
+{{ .Nom }}{{ if .Variante }} · {{ .Variante }}{{ end }}
+</td>
+<td align="right" valign="top" style="padding:9px 0;border-bottom:1px solid #f0eeea;font-family:Arial,sans-serif;font-size:11.5px;color:#9a9087;white-space:nowrap;">
+× {{ .Quantite }}
+</td>
+</tr>
+{{ end }}
+</table>
+</td>
+</tr>
+{{ end }}
+
+<!-- POUR MÉMOIRE : ce que la commande portait.
+     En gris et sans mise en avant — ces informations servent à retrouver le
+     dossier, pas à faire regretter l'achat. Mais elles restent présentes :
+     une annulation sans montant ni adresse ne se vérifie pas, et c'est
+     précisément ce qu'on demande à un commerçant quand on conteste. -->
+{{ if or .Data.Totaux .Data.Adresse .Data.ModeLivraison .Data.ModePaiement }}
+<tr>
+<td class="pad" style="padding:20px 28px 0;" bgcolor="#ffffff">
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="width:100%;border-top:1px solid #eae7e3;">
+{{ range .Data.Totaux }}
+{{ if .Fort }}
+<tr>
+<td style="padding:13px 0 0;font-family:Arial,sans-serif;font-size:11.5px;color:#7a736c;">{{ .Libelle }} annulé</td>
+<td align="right" style="padding:13px 0 0;font-family:Arial,sans-serif;font-size:11.5px;color:#7a736c;white-space:nowrap;">{{ .Valeur }}</td>
+</tr>
+{{ end }}
+{{ end }}
+<tr>
+{{ if .Data.Adresse }}
+<td class="stack" valign="top" width="50%" style="padding:13px 10px 0 0;font-family:Arial,sans-serif;font-size:11px;line-height:1.6;color:#7a736c;">
+<span style="display:block;font-size:9px;font-weight:bold;letter-spacing:2px;text-transform:uppercase;color:#9a9087;padding-bottom:5px;">Adresse prévue</span>
+{{ range .Data.Adresse }}{{ . }}<br>{{ end }}
+</td>
+{{ end }}
+<td class="stack" valign="top" width="50%" style="padding:13px 0 0;font-family:Arial,sans-serif;font-size:11px;line-height:1.6;color:#7a736c;">
+{{ if .Data.ModeLivraison }}
+<span style="display:block;font-size:9px;font-weight:bold;letter-spacing:2px;text-transform:uppercase;color:#9a9087;padding-bottom:5px;">Livraison prévue</span>
+{{ .Data.ModeLivraison }}<br>
+{{ end }}
+{{ if .Data.ModePaiement }}
+<span style="display:block;font-size:9px;font-weight:bold;letter-spacing:2px;text-transform:uppercase;color:#9a9087;padding:10px 0 5px;">Paiement prévu</span>
+{{ .Data.ModePaiement }}
+{{ end }}
+</td>
+</tr>
+</table>
+</td>
+</tr>
+{{ end }}
+
+{{ if .Data.ActionURL }}
+<tr>
+<td class="pad" style="padding:22px 28px 26px;" bgcolor="#ffffff">
+<p style="margin:0;font-family:Arial,sans-serif;font-size:11.5px;line-height:1.7;">
+<a href="{{ .Data.ActionURL }}" style="color:#4a443e;text-decoration:underline;">
+{{ if .Data.ActionLabel }}{{ .Data.ActionLabel }}{{ else }}Retourner à la boutique{{ end }}
+</a>
+</p>
+</td>
+</tr>
+{{ end }}
+
 {{ end }}

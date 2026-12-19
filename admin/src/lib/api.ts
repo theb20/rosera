@@ -84,6 +84,38 @@ export const verifyAdminSession = () => adminApi<{ email: string; name: string }
 export const fetchAdminProducts = () =>
   adminApi<{ items: import('../domain/data/products').Product[] }>('/v1/catalog/products?all=true')
 
+export interface AdminEmailTemplate {
+  id: string
+  category: string
+  trigger: string
+  recipient: string
+  subject: string
+  htmlFile: string
+  textFile: string
+  layoutFile: string
+}
+
+export const fetchAdminEmailTemplates = () =>
+  adminApi<{ items: AdminEmailTemplate[]; total: number }>('/v1/admin/email-templates')
+
+export interface AdminEmailTest {
+  id: string
+  status: 'en-attente' | 'envoye' | 'abandonne'
+  recipient: string
+  template: string
+  createdAt: string
+  lastError?: string
+}
+
+export const enqueueAdminEmailTest = (templateId: string, recipient: string) =>
+  adminApi<AdminEmailTest>(`/v1/admin/email-templates/${encodeURIComponent(templateId)}/test`, {
+    method: 'POST',
+    body: JSON.stringify({ recipient }),
+  })
+
+export const fetchAdminEmailTestStatus = (id: string) =>
+  adminApi<AdminEmailTest>(`/v1/admin/email-tests/${encodeURIComponent(id)}`)
+
 export interface AdminBrand {
   id: string
   name: string

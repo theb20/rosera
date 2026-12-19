@@ -2,13 +2,14 @@ import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'reac
 import { createPortal } from 'react-dom'
 import { useLocation, useNavigate } from 'react-router-dom'
 import { Search, X } from 'lucide-react'
+import { useLenis } from '../motion'
 import { CATEGORIES, catalogVersion, getCatalogProducts, subscribeCatalog } from '../data/products'
 import type { Product } from '../data/products'
 import { formatPrice } from '../config'
 import { ROUTES, productPath } from '../routes'
 import { slugify } from '../lib/slug'
 
-const MAX_PRODUCTS = 6
+const MAX_PRODUCTS = 8
 
 function SuggestionImage({ product }: { product: Product }) {
   const images = useMemo(
@@ -64,6 +65,7 @@ export default function SearchBar() {
   const [portalTarget, setPortalTarget] = useState<HTMLElement | null>(null)
   const navigate = useNavigate()
   const location = useLocation()
+  const lenis = useLenis()
   const rootRef = useRef<HTMLDivElement>(null)
   const panelRef = useRef<HTMLDivElement>(null)
   const inputRef = useRef<HTMLInputElement>(null)
@@ -115,6 +117,12 @@ export default function SearchBar() {
     setOpen(false)
     setActive(-1)
   }, [location.pathname, location.search])
+
+  useEffect(() => {
+    if (!open) return
+    lenis?.stop()
+    return () => lenis?.start()
+  }, [open, lenis])
 
   useEffect(() => {
     if (open) {
@@ -203,7 +211,7 @@ export default function SearchBar() {
           aria-hidden={!open}
           inert={!open}
           onKeyDown={onKeyDown}
-          className={`absolute inset-x-0 top-full z-[55] max-h-[calc(100dvh-var(--header-h,64px))] overflow-y-auto bg-gradient-to-b from-white via-white/85 to-transparent sm:border-y sm:border-[#f1e7eb] sm:bg-white sm:bg-none sm:shadow-[0_20px_40px_rgba(17,17,19,.14)] transition-[opacity,transform] duration-200 ease-out ${
+          className={`absolute inset-x-0 top-full z-[55] max-h-[calc(100dvh-var(--header-h,64px))] overflow-y-auto bg-white sm:border-y sm:border-[#f1e7eb] sm:bg-white sm:bg-none sm:shadow-[0_20px_40px_rgba(17,17,19,.14)] transition-[opacity,transform] duration-200 ease-out ${
             shown ? 'translate-y-0 opacity-100' : '-translate-y-3 pointer-events-none opacity-0'
           }`}
         >
@@ -264,7 +272,7 @@ export default function SearchBar() {
             <div className="pt-4">
               {term.length < 2 ? (
                 <div className="hidden sm:block">
-                  <p className="mb-3 text-[10px] font-semibold uppercase tracking-[.16em] text-[#6b6b73]">
+                  <p className="mb-3 text-[10px] font-semibold  text-[#6b6b73]">
                     Explorer les univers
                   </p>
                   <div className="flex flex-wrap gap-2">
@@ -276,7 +284,7 @@ export default function SearchBar() {
                           navigate(`${ROUTES.catalog}?cat=${category.id}`)
                           setOpen(false)
                         }}
-                        className="rounded-full border border-[#e5d7dc] px-3.5 py-2 text-xs text-[#4c4146] transition-colors hover:border-[#66002C] hover:text-[#66002C]"
+                        className=" px-3.5 py-2 text-xs text-[#4c4146] transition-colors hover:border-[#66002C] hover:text-[#66002C]"
                       >
                         {category.label}
                       </button>
@@ -285,7 +293,7 @@ export default function SearchBar() {
                 </div>
               ) : (
                 <div className="max-h-[min(42dvh,360px)] overflow-y-auto overscroll-contain">
-                  <p className="mb-2 text-[10px] font-semibold uppercase tracking-[.16em] text-[#6b6b73]">
+                  <p className="mb-2 text-[10px] font-semibold text-[#6b6b73]">
                     {suggestions.length ? `${total} résultat${total === 1 ? '' : 's'}` : 'Aucun produit trouvé'}
                   </p>
                   {suggestions.length > 0 && (
@@ -325,13 +333,13 @@ export default function SearchBar() {
                   )}
 
                   {suggestions.length === 0 && (
-                    <p className="rounded-xl bg-[#faf8f8] px-4 py-5 text-center text-sm text-[#6b6b73]">
+                    <p className="g-[#faf8f8] px-4 py-5 text-center text-sm text-[#6b6b73]">
                       Aucun produit pour « {query.trim()} ».
                     </p>
                   )}
 
                   {categoryHits.length > 0 && (
-                    <div className="mt-4 hidden border-t border-[#f1e7eb] pt-4 sm:block">
+                    <div className=" pt-4 sm:block">
                       <p className="mb-2 text-[10px] font-semibold uppercase tracking-[.16em] text-[#6b6b73]">Univers correspondants</p>
                       <div className="flex flex-wrap gap-2">
                         {categoryHits.map((category) => (
@@ -342,7 +350,7 @@ export default function SearchBar() {
                               navigate(`${ROUTES.catalog}?cat=${category.id}`)
                               setOpen(false)
                             }}
-                            className="rounded-full border border-[#e5d7dc] px-3.5 py-2 text-xs text-[#4c4146] transition-colors hover:border-[#66002C] hover:text-[#66002C]"
+                            className=" px-3.5 py-2 text-xs text-[#4c4146] transition-colors hover:border-[#66002C] hover:text-[#66002C]"
                           >
                             {category.label}
                           </button>

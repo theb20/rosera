@@ -151,15 +151,19 @@ func (e *Envoyeur) Rendre(message Message) (Rendu, error) {
 		ctx.Preheader = message.Objet
 	}
 
-	// Les blocs partagés sont toujours chargés: un gabarit qui ne s'en sert
-	// pas n'en porte pas le poids, et celui qui s'en sert n'a pas à les
-	// recopier.
-	enveloppe := "layout.html"
-	if message.Gabarit == "commande-confirmee" {
-		enveloppe = "layout-commande.html"
-	}
+	// Chaque gabarit porte son enveloppe et son corps, et rien d'autre :
+	// « <gabarit>-layout.html » et « <gabarit>.html ». Aucun fichier n'est
+	// partagé entre deux messages.
+	//
+	// C'est un choix, et il se paie en répétitions : l'en-tête et le pied
+	// sont réécrits dix-huit fois. En échange, retoucher le reçu de paiement
+	// ne peut pas déplacer une ligne dans l'avis de suspension, et chaque
+	// message peut avoir la mise en page que son propos demande — une frise
+	// de livraison ici, un double filet de reçu là, rien du tout dans un
+	// message qui porte un lien de réinitialisation.
+	enveloppe := message.Gabarit + "-layout.html"
 	html, err := htmltemplate.New(enveloppe).ParseFS(gabarits,
-		"templates/"+enveloppe, "templates/partiels.html", "templates/"+message.Gabarit+".html")
+		"templates/"+enveloppe, "templates/"+message.Gabarit+".html")
 	if err != nil {
 		return Rendu{}, fmt.Errorf("gabarit HTML %q: %w", message.Gabarit, err)
 	}
@@ -168,10 +172,12 @@ func (e *Envoyeur) Rendre(message Message) (Rendu, error) {
 		return Rendu{}, fmt.Errorf("rendu HTML %q: %w", message.Gabarit, err)
 	}
 
-	// Même principe côté texte: le récapitulatif y est un bloc partagé, pour
-	// qu'une retouche du HTML ne laisse pas la version texte derrière.
+	// Même principe côté texte : un seul fichier, propre au gabarit. La
+	// version texte n'est pas un sous-produit du HTML — elle porte les
+	// mêmes informations dans un autre ordre, celui qui se lit sans mise
+	// en forme — et elle vit donc à côté de lui, pas dedans.
 	texte, err := texttemplate.New(message.Gabarit+".txt").ParseFS(gabarits,
-		"templates/"+message.Gabarit+".txt", "templates/partiels.txt")
+		"templates/"+message.Gabarit+".txt")
 	if err != nil {
 		return Rendu{}, fmt.Errorf("gabarit texte %q: %w", message.Gabarit, err)
 	}

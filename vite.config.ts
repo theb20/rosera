@@ -16,23 +16,19 @@ const __dirname = path.dirname(fileURLToPath(import.meta.url))
  * JavaScript. Les tracés viennent de `src/data/splashMarkup.ts`, les mêmes
  * que ceux du composant : un seul endroit à corriger si le logo change.
  */
-function splash() {
+function splash(allowLocalDisable: boolean) {
   return {
     name: 'rosera-splash',
     transformIndexHtml: {
       order: 'pre' as const,
       handler: (html: string) =>
-        html.replace('<div id="root"></div>', `${splashHtml()}<div id="root"></div>`),
+        html.replace('<div id="root"></div>', `${splashHtml(allowLocalDisable)}<div id="root"></div>`),
     },
   }
 }
 
-export default defineConfig({
-  plugins: [
-    react(),
-    tailwindcss(),
-    splash(),
-  ],
+export default defineConfig(({ command }) => ({
+  plugins: [react(), tailwindcss(), splash(command === 'serve')],
 
   // Alias de chemins
   resolve: {
@@ -87,4 +83,4 @@ export default defineConfig({
   },
 
   clearScreen: false,
-})
+}))

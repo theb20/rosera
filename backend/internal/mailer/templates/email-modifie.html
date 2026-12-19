@@ -1,23 +1,23 @@
 {{- /*
-Gabarit des messages de sécurité du compte.
+Corps de l'avis « adresse modifiée ».
 
-Sobre à dessein : un seul lien, aucune image, aucune mise en avant de
-produit. Tout ce qui distrait dans un message qui porte une clé sert
-l'hameçonneur. La phrase « si ce n'est pas vous » est en bas, toujours.
+Aucun bouton, et c'est le point de ce gabarit. Qui lit ce message sans
+avoir demandé le changement ne doit pas cliquer : il doit répondre. Un
+bouton « Mon espace » l'enverrait sur un compte auquel il n'a plus accès,
+et l'habituerait à suivre un lien dans un message d'alerte.
+
+La consigne de secours occupe le dernier bloc, avec un filet marqué :
+c'est la seule chose utile à qui découvre ici qu'on lui a pris son compte.
 */ -}}
 {{ define "contenu" }}
+
 <tr>
-<td class="section-padding" style="padding:30px 34px 0;" bgcolor="#f4ead8">
-<p style="margin:0;font-family:Arial,sans-serif;font-size:9px;font-weight:bold;
-letter-spacing:2.2px;text-transform:uppercase;color:#9a7d63;">
-Sécurité du compte
-</p>
-<h1 class="headline" style="margin:8px 0 0;font-family:Georgia,'Times New Roman',serif;
-font-size:40px;line-height:1.04;font-style:italic;font-weight:normal;color:#321a13;">
+<td class="pad" style="padding:20px 28px 0;" bgcolor="#ffffff">
+<h1 style="margin:0;font-family:Arial,sans-serif;font-size:23px;line-height:1.2;font-weight:bold;color:#2d2623;">
 {{ .Data.Titre }}
 </h1>
 {{ if .Data.SousTitre }}
-<p style="margin:12px 0 0;font-family:Arial,sans-serif;font-size:12px;line-height:1.65;color:#59372b;">
+<p style="margin:9px 0 0;font-family:Arial,sans-serif;font-size:12.5px;line-height:1.65;color:#5a524e;">
 {{ .Data.SousTitre }}
 </p>
 {{ end }}
@@ -26,52 +26,29 @@ font-size:40px;line-height:1.04;font-style:italic;font-weight:normal;color:#321a
 
 {{ if .Data.Message }}
 <tr>
-<td class="section-padding" style="padding:18px 34px 0;" bgcolor="#f4ead8">
-<p style="margin:0;font-family:Arial,sans-serif;font-size:12.5px;line-height:1.7;color:#59372b;">
+<td class="pad" style="padding:16px 28px 0;" bgcolor="#ffffff">
+<p style="margin:0;font-family:Arial,sans-serif;font-size:12.5px;line-height:1.75;color:#5a524e;">
 {{ if .FirstName }}{{ .FirstName }}, {{ end }}{{ .Data.Message }}
 </p>
 </td>
 </tr>
 {{ end }}
 
-{{ if .Data.ActionURL }}
 <tr>
-<td class="section-padding" align="left" style="padding:22px 34px 0;" bgcolor="#f4ead8">
-<table role="presentation" cellpadding="0" cellspacing="0" border="0">
-<tr>
-<td bgcolor="#321a13" style="border-radius:20px;padding:10px 26px;">
-<a href="{{ .Data.ActionURL }}"
-style="font-family:Arial,sans-serif;font-size:9px;font-weight:bold;letter-spacing:0.6px;
-color:#f4ead8;display:inline-block;text-transform:uppercase;">
-{{ .Data.ActionLabel }}
-</a>
-</td>
-</tr>
-</table>
-{{ if .Data.Validite }}
-<p style="margin:12px 0 0;font-family:Arial,sans-serif;font-size:11px;line-height:1.6;color:#9a7d63;">
-Ce lien est valable {{ .Data.Validite }}, et une seule fois.
-</p>
-{{ end }}
-<!-- L'adresse en clair : un lien dont on ne voit pas la destination est
-     exactement ce qu'on apprend aux gens à ne pas suivre. -->
-<p style="margin:10px 0 0;font-family:Arial,sans-serif;font-size:10.5px;line-height:1.6;
-color:#9a7d63;word-break:break-all;">
-Si le bouton ne fonctionne pas, copiez cette adresse dans votre navigateur :<br>
-{{ .Data.ActionURL }}
+<td class="pad" style="padding:20px 28px 0;" bgcolor="#ffffff">
+<p style="margin:0;font-family:Arial,sans-serif;font-size:11px;line-height:1.7;color:#8a7f7a;background:#f7f4f2;padding:13px 15px;">
+Ce message est le dernier que vous recevrez à cette adresse. Les suivants — commandes, sécurité, reçus — partiront vers la nouvelle. Nous n'y joignons volontairement aucun bouton&nbsp;: s'il y a un problème, c'est à nous qu'il faut écrire, pas à un lien qu'il faut cliquer.
 </p>
 </td>
 </tr>
-{{ end }}
 
 {{ if .Data.SiCeNestPasVous }}
 <tr>
-<td class="section-padding" style="padding:24px 34px 32px;" bgcolor="#f4ead8">
-<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0"
-style="width:100%;border-top:1px solid #dfd2c3;">
+<td class="pad" style="padding:22px 28px 26px;" bgcolor="#ffffff">
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="width:100%;border-top:2px solid #8c3b2c;">
 <tr>
-<td style="padding:14px 0 0;font-family:Arial,sans-serif;font-size:11.5px;
-line-height:1.7;color:#59372b;">
+<td style="padding:13px 0 0;font-family:Arial,sans-serif;font-size:12px;line-height:1.75;color:#2d2623;">
+<span style="display:block;padding-bottom:5px;font-size:9px;font-weight:bold;letter-spacing:2px;text-transform:uppercase;color:#8c3b2c;">Si ce n'est pas vous</span>
 {{ .Data.SiCeNestPasVous }}
 </td>
 </tr>
@@ -79,4 +56,5 @@ line-height:1.7;color:#59372b;">
 </td>
 </tr>
 {{ end }}
+
 {{ end }}

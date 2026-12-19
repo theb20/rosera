@@ -62,12 +62,15 @@ function logoSvg(): string {
  * Il tient en quelques lignes et s’exécute avant le corps de page : c’est le
  * seul JavaScript que l’on s’autorise ici.
  */
-function scriptReprise(): string {
+function scriptReprise(allowLocalDisable: boolean): string {
   return [
     '<script>',
     '(function(){try{',
-    `if(sessionStorage.getItem(${JSON.stringify(SPLASH_CLE)})==="vu"){`,
     `var e=document.getElementById(${JSON.stringify(SPLASH_ID)});`,
+    ...(allowLocalDisable
+      ? ['if(new URLSearchParams(location.search).get("sans-chargement")==="1"){if(e)e.remove();return;}']
+      : []),
+    `if(sessionStorage.getItem(${JSON.stringify(SPLASH_CLE)})==="vu"){`,
     'if(e){e.dataset.dejaVu="true";e.classList.add("ecran-chargement--deja-vu");}}',
     '}catch(_){}})()',
     '</script>',
@@ -75,12 +78,12 @@ function scriptReprise(): string {
 }
 
 /** Le balisage complet, script de reprise compris. */
-export function splashHtml(): string {
+export function splashHtml(allowLocalDisable = false): string {
   return (
     `<div id="${SPLASH_ID}" class="ecran-chargement" role="status" aria-live="polite">` +
     '<span class="sr-only">Chargement</span>' +
     logoSvg() +
     '</div>' +
-    scriptReprise()
+    scriptReprise(allowLocalDisable)
   )
 }

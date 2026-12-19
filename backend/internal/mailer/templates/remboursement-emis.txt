@@ -1,8 +1,23 @@
-{{ .Data.Titre }}
-Commande {{ .Data.Numero }}
-
-{{ if .Data.SousTitre }}{{ .Data.SousTitre }}
-
-{{ end }}{{ if .Data.Message }}{{ if .FirstName }}{{ .FirstName }}, {{ end }}{{ .Data.Message }}
+{{ .Data.Titre }} — commande {{ .Data.Numero }}
+{{ if .Data.SousTitre }}
+{{ .Data.SousTitre }}
 {{ end }}
-{{- template "recapitulatif-texte" . -}}
+{{- if .Data.Motif }}
+MONTANT RENDU
+{{ .Data.Motif }}
+{{ end }}
+{{- if .Data.Message }}
+{{ if .FirstName }}{{ .FirstName }}, {{ end }}{{ .Data.Message }}
+{{ end }}
+QUAND LE RECEVREZ-VOUS
+Le remboursement est parti de chez nous. Le delai qui reste depend de votre
+moyen de paiement{{ if .Data.ModePaiement }} ({{ .Data.ModePaiement }}){{ end }}. Si rien n'arrive, ecrivez-nous : nous ouvrons le dossier.
+{{ if .Data.Lignes }}
+COMMANDE CONCERNEE
+{{ range .Data.Lignes }}- {{ .Nom }}{{ if .Variante }} ({{ .Variante }}){{ end }} x {{ .Quantite }}
+{{ end }}{{ range .Data.Totaux }}{{ if .Fort }}{{ .Libelle }} initial : {{ .Valeur }}
+{{ end }}{{ end }}{{ end }}
+Repondez a ce message{{ if .ContactEmail }} ou ecrivez a {{ .ContactEmail }}{{ end }}{{ if .ContactPhone }}, ou appelez le {{ .ContactPhone }}{{ end }}.
+Gardez le numero {{ .Data.Numero }} sous la main.
+
+{{ .ShopName }} — {{ .SiteURL }}

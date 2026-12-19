@@ -1,77 +1,83 @@
 {{- /*
-Gabarit des messages d'avis produit.
+Corps du message « avis non publié ».
 
-Même sobriété que les messages de compte, mais pour une autre raison : une
-décision de modération se lit en deux lignes, et la noyer dans une mise en
-avant de produits donnerait au refus des airs de démarchage.
+Le motif n'est pas une note de bas de page : il occupe le premier encart,
+parce que c'est l'unique raison pour laquelle ce message est lu. Vient
+ensuite ce qu'il est possible de faire — déposer un autre avis, ou nous
+répondre — car une décision sans recours est une porte fermée.
 
-Deux mécaniques du gabarit de sécurité sont volontairement absentes : la
-durée de validité et l'adresse recopiée en clair. Le lien d'un avis mène à
-une fiche produit publique — il ne périme pas, il ne s'use pas, et il n'y a
-rien à vérifier avant de le suivre.
-
-Le dernier bloc porte le motif du refus. Il est vide pour une publication.
+Ni durée de validité, ni adresse recopiée en clair, ni grand bouton
+foncé : ce n'est pas un message de sécurité, et il ne faut pas qu'il
+en prenne les habitudes visuelles.
 */ -}}
 {{ define "contenu" }}
+
 <tr>
-<td class="section-padding" style="padding:30px 34px 0;" bgcolor="#f4ead8">
-<p style="margin:0;font-family:Arial,sans-serif;font-size:9px;font-weight:bold;
-letter-spacing:2.2px;text-transform:uppercase;color:#9a7d63;">
-Votre avis
-</p>
-<h1 class="headline" style="margin:8px 0 0;font-family:Georgia,'Times New Roman',serif;
-font-size:40px;line-height:1.04;font-style:italic;font-weight:normal;color:#321a13;">
+<td class="pad" style="padding:22px 28px 0;" bgcolor="#ffffff">
+<h1 style="margin:0;font-family:Arial,sans-serif;font-size:23px;line-height:1.2;font-weight:bold;color:#3a352f;">
 {{ .Data.Titre }}
 </h1>
 {{ if .Data.SousTitre }}
-<p style="margin:12px 0 0;font-family:Arial,sans-serif;font-size:12px;line-height:1.65;color:#59372b;">
+<p style="margin:9px 0 0;font-family:Arial,sans-serif;font-size:12.5px;line-height:1.65;color:#5a524b;">
 {{ .Data.SousTitre }}
 </p>
 {{ end }}
 </td>
 </tr>
 
+<!-- LE MOTIF, EN PREMIER -->
+{{ if .Data.Motif }}
+<tr>
+<td class="pad" style="padding:18px 28px 0;" bgcolor="#ffffff">
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="width:100%;background:#f6f5f3;">
+<tr>
+<td style="padding:15px 17px;font-family:Arial,sans-serif;">
+<p style="margin:0 0 6px;font-size:9px;font-weight:bold;letter-spacing:2px;text-transform:uppercase;color:#9a9087;">
+Ce qui a bloqué
+</p>
+<p style="margin:0;font-size:12px;line-height:1.7;color:#4a443e;">{{ .Data.Motif }}</p>
+</td>
+</tr>
+</table>
+</td>
+</tr>
+{{ end }}
+
 {{ if .Data.Message }}
 <tr>
-<td class="section-padding" style="padding:18px 34px 0;" bgcolor="#f4ead8">
-<p style="margin:0;font-family:Arial,sans-serif;font-size:12.5px;line-height:1.7;color:#59372b;">
+<td class="pad" style="padding:18px 28px 0;" bgcolor="#ffffff">
+<p style="margin:0;font-family:Arial,sans-serif;font-size:12.5px;line-height:1.75;color:#5a524b;">
 {{ if .FirstName }}{{ .FirstName }}, {{ end }}{{ .Data.Message }}
 </p>
 </td>
 </tr>
 {{ end }}
 
-{{ if .Data.Motif }}
+<!-- LE RECOURS -->
 <tr>
-<td class="section-padding" style="padding:20px 34px 0;" bgcolor="#f4ead8">
-<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0"
-style="width:100%;border-left:3px solid #cbb8a4;">
-<tr>
-<td style="padding:4px 0 4px 14px;font-family:Arial,sans-serif;font-size:11.5px;
-line-height:1.65;color:#59372b;">
-{{ .Data.Motif }}
+<td class="pad" style="padding:20px 28px 0;" bgcolor="#ffffff">
+<p style="margin:0 0 8px;font-family:Arial,sans-serif;font-size:9px;font-weight:bold;letter-spacing:2px;text-transform:uppercase;color:#9a9087;">
+Ce que vous pouvez faire
+</p>
+<p style="margin:0 0 7px;font-family:Arial,sans-serif;font-size:11.5px;line-height:1.7;color:#5a524b;">
+<strong style="color:#3a352f;">En déposer un autre</strong>, à tout moment, sur la même fiche produit. Votre achat vous y donne droit autant de fois qu'il le faut.
+</p>
+<p style="margin:0;font-family:Arial,sans-serif;font-size:11.5px;line-height:1.7;color:#5a524b;">
+<strong style="color:#3a352f;">Nous répondre</strong> si le motif vous paraît être une erreur. Un humain relit, et nous publions si nous nous sommes trompés.
+</p>
 </td>
 </tr>
-</table>
+
+{{ if .Data.ActionURL }}
+<tr>
+<td class="pad" style="padding:20px 28px 26px;" bgcolor="#ffffff">
+<p style="margin:0;font-family:Arial,sans-serif;font-size:11.5px;line-height:1.7;">
+<a href="{{ .Data.ActionURL }}" style="color:#4a443e;text-decoration:underline;">
+{{ if .Data.ActionLabel }}{{ .Data.ActionLabel }}{{ else }}Déposer un autre avis{{ end }}
+</a>
+</p>
 </td>
 </tr>
 {{ end }}
 
-{{ if .Data.ActionURL }}
-<tr>
-<td class="section-padding" align="left" style="padding:22px 34px 32px;" bgcolor="#f4ead8">
-<table role="presentation" cellpadding="0" cellspacing="0" border="0">
-<tr>
-<td bgcolor="#321a13" style="border-radius:20px;padding:10px 26px;">
-<a href="{{ .Data.ActionURL }}"
-style="font-family:Arial,sans-serif;font-size:9px;font-weight:bold;letter-spacing:0.6px;
-color:#f4ead8;display:inline-block;text-transform:uppercase;">
-{{ .Data.ActionLabel }}
-</a>
-</td>
-</tr>
-</table>
-</td>
-</tr>
-{{ end }}
 {{ end }}

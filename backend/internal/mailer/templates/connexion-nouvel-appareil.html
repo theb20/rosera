@@ -1,23 +1,23 @@
 {{- /*
-Gabarit des messages de sécurité du compte.
+Corps de l'avis de connexion.
 
-Sobre à dessein : un seul lien, aucune image, aucune mise en avant de
-produit. Tout ce qui distrait dans un message qui porte une clé sert
-l'hameçonneur. La phrase « si ce n'est pas vous » est en bas, toujours.
+Présenté comme un relevé : deux lignes de constat alignées, puis la phrase
+du service, puis la consigne. Le ton doit rester celui d'une information,
+car neuf destinataires sur dix viennent simplement de changer de téléphone.
+
+Aucune adresse réseau, aucune ville. Elles n'apprennent rien à une cliente,
+désignent un lieu souvent faux, et renseignent en revanche quiconque lit sa
+boîte par-dessus son épaule.
 */ -}}
 {{ define "contenu" }}
+
 <tr>
-<td class="section-padding" style="padding:30px 34px 0;" bgcolor="#f4ead8">
-<p style="margin:0;font-family:Arial,sans-serif;font-size:9px;font-weight:bold;
-letter-spacing:2.2px;text-transform:uppercase;color:#9a7d63;">
-Sécurité du compte
-</p>
-<h1 class="headline" style="margin:8px 0 0;font-family:Georgia,'Times New Roman',serif;
-font-size:40px;line-height:1.04;font-style:italic;font-weight:normal;color:#321a13;">
+<td class="pad" style="padding:20px 28px 0;" bgcolor="#ffffff">
+<h1 style="margin:0;font-family:Arial,sans-serif;font-size:22px;line-height:1.22;font-weight:bold;color:#24282b;">
 {{ .Data.Titre }}
 </h1>
 {{ if .Data.SousTitre }}
-<p style="margin:12px 0 0;font-family:Arial,sans-serif;font-size:12px;line-height:1.65;color:#59372b;">
+<p style="margin:9px 0 0;font-family:Arial,sans-serif;font-size:12.5px;line-height:1.65;color:#55595c;">
 {{ .Data.SousTitre }}
 </p>
 {{ end }}
@@ -26,52 +26,53 @@ font-size:40px;line-height:1.04;font-style:italic;font-weight:normal;color:#321a
 
 {{ if .Data.Message }}
 <tr>
-<td class="section-padding" style="padding:18px 34px 0;" bgcolor="#f4ead8">
-<p style="margin:0;font-family:Arial,sans-serif;font-size:12.5px;line-height:1.7;color:#59372b;">
+<td class="pad" style="padding:16px 28px 0;" bgcolor="#ffffff">
+<p style="margin:0;font-family:Arial,sans-serif;font-size:12.5px;line-height:1.75;color:#55595c;">
 {{ if .FirstName }}{{ .FirstName }}, {{ end }}{{ .Data.Message }}
 </p>
 </td>
 </tr>
 {{ end }}
 
+<!-- LE RELEVÉ -->
+<tr>
+<td class="pad" style="padding:20px 28px 0;" bgcolor="#ffffff">
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="width:100%;border-top:1px solid #e8e9ea;">
+<tr>
+<td width="45%" style="padding:10px 0;border-bottom:1px solid #f0f1f2;font-family:Arial,sans-serif;font-size:9px;font-weight:bold;letter-spacing:1.4px;text-transform:uppercase;color:#8d9296;">Compte concerné</td>
+<td style="padding:10px 0;border-bottom:1px solid #f0f1f2;font-family:Arial,sans-serif;font-size:11.5px;color:#24282b;">L'adresse qui a reçu ce message</td>
+</tr>
+<tr>
+<td width="45%" style="padding:10px 0;border-bottom:1px solid #f0f1f2;font-family:Arial,sans-serif;font-size:9px;font-weight:bold;letter-spacing:1.4px;text-transform:uppercase;color:#8d9296;">Action à prévoir</td>
+<td style="padding:10px 0;border-bottom:1px solid #f0f1f2;font-family:Arial,sans-serif;font-size:11.5px;color:#24282b;">Aucune, si cette connexion est la vôtre</td>
+</tr>
+</table>
+</td>
+</tr>
+
 {{ if .Data.ActionURL }}
 <tr>
-<td class="section-padding" align="left" style="padding:22px 34px 0;" bgcolor="#f4ead8">
+<td class="pad" style="padding:20px 28px 0;" bgcolor="#ffffff">
 <table role="presentation" cellpadding="0" cellspacing="0" border="0">
 <tr>
-<td bgcolor="#321a13" style="border-radius:20px;padding:10px 26px;">
-<a href="{{ .Data.ActionURL }}"
-style="font-family:Arial,sans-serif;font-size:9px;font-weight:bold;letter-spacing:0.6px;
-color:#f4ead8;display:inline-block;text-transform:uppercase;">
+<td style="border:1px solid #24282b;border-radius:20px;padding:9px 24px;">
+<a href="{{ .Data.ActionURL }}" style="font-family:Arial,sans-serif;font-size:9px;font-weight:bold;letter-spacing:0.8px;text-transform:uppercase;color:#24282b;display:inline-block;">
 {{ .Data.ActionLabel }}
 </a>
 </td>
 </tr>
 </table>
-{{ if .Data.Validite }}
-<p style="margin:12px 0 0;font-family:Arial,sans-serif;font-size:11px;line-height:1.6;color:#9a7d63;">
-Ce lien est valable {{ .Data.Validite }}, et une seule fois.
-</p>
-{{ end }}
-<!-- L'adresse en clair : un lien dont on ne voit pas la destination est
-     exactement ce qu'on apprend aux gens à ne pas suivre. -->
-<p style="margin:10px 0 0;font-family:Arial,sans-serif;font-size:10.5px;line-height:1.6;
-color:#9a7d63;word-break:break-all;">
-Si le bouton ne fonctionne pas, copiez cette adresse dans votre navigateur :<br>
-{{ .Data.ActionURL }}
-</p>
 </td>
 </tr>
 {{ end }}
 
 {{ if .Data.SiCeNestPasVous }}
 <tr>
-<td class="section-padding" style="padding:24px 34px 32px;" bgcolor="#f4ead8">
-<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0"
-style="width:100%;border-top:1px solid #dfd2c3;">
+<td class="pad" style="padding:22px 28px 26px;" bgcolor="#ffffff">
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="width:100%;border-top:2px solid #24282b;">
 <tr>
-<td style="padding:14px 0 0;font-family:Arial,sans-serif;font-size:11.5px;
-line-height:1.7;color:#59372b;">
+<td style="padding:13px 0 0;font-family:Arial,sans-serif;font-size:11.5px;line-height:1.75;color:#24282b;">
+<span style="display:block;padding-bottom:5px;font-size:9px;font-weight:bold;letter-spacing:2px;text-transform:uppercase;color:#8d9296;">Si ce n'est pas vous</span>
 {{ .Data.SiCeNestPasVous }}
 </td>
 </tr>
@@ -79,4 +80,5 @@ line-height:1.7;color:#59372b;">
 </td>
 </tr>
 {{ end }}
+
 {{ end }}

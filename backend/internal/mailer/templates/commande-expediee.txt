@@ -1,8 +1,35 @@
-{{ .Data.Titre }}
-Commande {{ .Data.Numero }}
-
-{{ if .Data.SousTitre }}{{ .Data.SousTitre }}
-
-{{ end }}{{ if .Data.Message }}{{ if .FirstName }}{{ .FirstName }}, {{ end }}{{ .Data.Message }}
+{{ .Data.Titre }} — commande {{ .Data.Numero }}
+{{ if .Data.SousTitre }}
+{{ .Data.SousTitre }}
 {{ end }}
-{{- template "recapitulatif-texte" . -}}
+{{- if .Data.NumeroSuivi }}
+SUIVI DU COLIS
+{{ if .Data.Transporteur }}{{ .Data.Transporteur }} — {{ end }}{{ .Data.NumeroSuivi }}
+{{ if .Data.SuiviURL }}{{ .Data.SuiviURL }}
+{{ end }}{{ end }}
+{{- if .Data.Message }}
+{{ if .FirstName }}{{ .FirstName }}, {{ end }}{{ .Data.Message }}
+{{ end }}
+{{- if .Data.Motif }}
+{{ .Data.Motif }}
+{{ end }}
+{{- if .Data.ActionURL }}
+{{ if .Data.ActionLabel }}{{ .Data.ActionLabel }}{{ else }}Suivre ma commande{{ end }} : {{ .Data.ActionURL }}
+{{ end }}
+{{- if .Data.Lignes }}
+DANS CE COLIS
+{{ range .Data.Lignes }}- {{ .Nom }}{{ if .Variante }} ({{ .Variante }}){{ end }} x {{ .Quantite }}
+{{ end }}{{ range .Data.Totaux }}{{ if .Fort }}{{ .Libelle }} de la commande : {{ .Valeur }}
+{{ end }}{{ end }}{{ end }}
+{{- if .Data.Adresse }}
+LIVRE A
+{{ range .Data.Adresse }}{{ . }}
+{{ end }}{{ end }}
+{{- if .Data.ModeLivraison }}Mode de livraison : {{ .Data.ModeLivraison }}
+{{ end }}
+{{- if .Data.ModePaiement }}Paiement : {{ .Data.ModePaiement }}
+{{ end }}
+Le colis tarde, ou le suivi ne bouge plus ? Repondez a ce message{{ if .ContactEmail }} ou ecrivez a {{ .ContactEmail }}{{ end }}{{ if .ContactPhone }}, ou appelez le {{ .ContactPhone }}{{ end }} : nous appelons le transporteur pour vous.
+Gardez le numero {{ .Data.Numero }} sous la main.
+
+{{ .ShopName }} — {{ .SiteURL }}

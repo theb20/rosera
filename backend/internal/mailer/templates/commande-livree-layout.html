@@ -1,0 +1,94 @@
+{{- /*
+Enveloppe du message « commande livrée ».
+
+La seule enveloppe de la famille à en-tête foncé : c'est la fin du parcours,
+et le message doit se distinguer au premier coup d'œil de ceux qui l'ont
+précédé. La frise y est complète, les quatre jalons allumés.
+
+Le pied ouvre sur la suite — un avis, la boutique —, ce que les enveloppes
+des étapes antérieures évitent soigneusement de faire.
+*/ -}}
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="x-apple-disable-message-reformatting">
+<meta name="color-scheme" content="light">
+<meta name="supported-color-schemes" content="light">
+<title>{{ .Subject }}</title>
+<style>
+body { margin:0; padding:0; background-color:#efe9e2; -webkit-text-size-adjust:100%; }
+table { border-collapse:collapse; border-spacing:0; }
+img { border:0; -ms-interpolation-mode:bicubic; }
+a { text-decoration:none; }
+@media only screen and (max-width:620px) {
+  .outer { padding:12px 8px !important; }
+  .main { width:100% !important; }
+  .pad { padding-left:20px !important; padding-right:20px !important; }
+  .frise td { font-size:7.5px !important; }
+}
+</style>
+</head>
+<body>
+<div style="display:none;max-height:0;overflow:hidden;mso-hide:all;">{{ .Preheader }}</div>
+
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" bgcolor="#efe9e2">
+<tr>
+<td align="center" class="outer" style="padding:30px 12px;">
+<table role="presentation" class="main" width="560" cellpadding="0" cellspacing="0" border="0" bgcolor="#ffffff" style="width:100%;max-width:560px;">
+
+<!-- EN-TÊTE FONCÉ -->
+<tr>
+<td align="center" class="pad" style="padding:24px 28px 20px;" bgcolor="#321a13">
+<a href="{{ .SiteURL }}" style="font-family:Arial,sans-serif;font-size:14px;font-weight:bold;letter-spacing:2.6px;text-transform:uppercase;color:#f4ead8;display:inline-block;line-height:1;">
+{{ if .LogoURL }}<img src="{{ .LogoURL }}" width="42" height="42" alt="{{ if .ShopName }}{{ .ShopName }}{{ else }}ROSERA{{ end }}" style="width:42px;height:42px;display:block;margin:0 auto;border:0;font-family:Arial,sans-serif;font-size:9px;font-weight:bold;letter-spacing:0;line-height:42px;color:#f4ead8;text-align:center;">{{ else }}{{ if .ShopName }}{{ .ShopName }}{{ else }}ROSERA{{ end }}{{ end }}
+</a>
+<p style="margin:12px 0 0;font-family:Arial,sans-serif;font-size:9px;font-weight:bold;letter-spacing:2.2px;text-transform:uppercase;color:#cbb8a4;">
+Commande {{ .Data.Numero }}
+</p>
+</td>
+</tr>
+
+<!-- FRISE COMPLÈTE -->
+<tr>
+<td class="pad" style="padding:16px 28px 0;" bgcolor="#ffffff">
+<table role="presentation" class="frise" width="100%" cellpadding="0" cellspacing="0" border="0" style="width:100%;">
+<tr>
+<td width="25%" align="center" style="border-top:3px solid #321a13;padding:8px 2px 0;font-family:Arial,sans-serif;font-size:8px;font-weight:bold;letter-spacing:1px;text-transform:uppercase;color:#9a7d63;">Reçue</td>
+<td width="25%" align="center" style="border-top:3px solid #321a13;padding:8px 2px 0;font-family:Arial,sans-serif;font-size:8px;font-weight:bold;letter-spacing:1px;text-transform:uppercase;color:#9a7d63;">Confirmée</td>
+<td width="25%" align="center" style="border-top:3px solid #321a13;padding:8px 2px 0;font-family:Arial,sans-serif;font-size:8px;font-weight:bold;letter-spacing:1px;text-transform:uppercase;color:#9a7d63;">Expédiée</td>
+<td width="25%" align="center" style="border-top:3px solid #321a13;padding:8px 2px 0;font-family:Arial,sans-serif;font-size:8px;font-weight:bold;letter-spacing:1px;text-transform:uppercase;color:#321a13;">Livrée</td>
+</tr>
+</table>
+</td>
+</tr>
+
+{{ template "contenu" . }}
+
+<!-- PIED : la suite est permise ici, et nulle part avant -->
+<tr>
+<td align="center" class="pad" style="padding:22px 28px 26px;border-top:1px solid #ece7de;" bgcolor="#f4ead8">
+<p style="margin:0 0 12px;font-family:Arial,sans-serif;font-size:11px;line-height:1.7;color:#59372b;">
+Un article manquant, abîmé, ou qui n'est pas celui attendu&nbsp;? Répondez à ce message{{ if .ContactEmail }} ou écrivez à <a href="mailto:{{ .ContactEmail }}" style="color:#59372b;text-decoration:underline;">{{ .ContactEmail }}</a>{{ end }}{{ if .ContactPhone }} · {{ .ContactPhone }}{{ end }} : nous le reprenons.
+</p>
+<p style="margin:0;font-family:Arial,sans-serif;font-size:8px;line-height:1.6;color:#8a6f58;">
+<a href="{{ .SiteURL }}/catalogue" style="color:#8a6f58;text-decoration:underline;">Boutique</a>
+&nbsp;·&nbsp;
+<a href="{{ .SiteURL }}/compte" style="color:#8a6f58;text-decoration:underline;">Mon espace</a>
+&nbsp;·&nbsp;
+<a href="{{ .SiteURL }}/aide" style="color:#8a6f58;text-decoration:underline;">Aide</a>
+&nbsp;·&nbsp;
+<a href="{{ .SiteURL }}/confidentialite" style="color:#8a6f58;text-decoration:underline;">Confidentialité</a>
+{{ if .PostalAddress }}<br>{{ .PostalAddress }}{{ end }}
+<br>&copy; {{ if .ShopName }}{{ .ShopName }}{{ else }}ROSERA{{ end }}. Ce message est lié à votre commande.
+</p>
+</td>
+</tr>
+
+</table>
+</td>
+</tr>
+</table>
+</body>
+</html>

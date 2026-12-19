@@ -1,15 +1,34 @@
-{{ .Data.Titre }}
-Commande {{ .Data.Numero }}
-
-{{ if .Data.SousTitre }}{{ .Data.SousTitre }}
-
-{{ end }}{{ if .Data.Message }}{{ if .FirstName }}{{ .FirstName }}, {{ end }}{{ .Data.Message }}
+{{ .Data.Titre }} — commande {{ .Data.Numero }}
+{{ if .Data.SousTitre }}
+{{ .Data.SousTitre }}
+{{ end }}
+{{- if .Data.Message }}
+{{ if .FirstName }}{{ .FirstName }}, {{ end }}{{ .Data.Message }}
 {{ end }}
 LES PROCHAINES ETAPES
 1. Commande confirmee : vos articles sont reserves sous le numero {{ .Data.Numero }}.
-2. Preparation avec soin : notre equipe prepare votre selection avant son expedition.
-3. Suivi du colis : consultez l'avancement depuis le suivi de commande.
-
-{{ if .Data.ActionURL }}{{ if .Data.ActionLabel }}{{ .Data.ActionLabel }}{{ else }}Suivre ma commande{{ end }} : {{ .Data.ActionURL }}
+2. Preparation avec soin : notre equipe rassemble votre selection avant son expedition.
+3. Expedition et suivi : un message vous previendra du depart du colis.
+{{ if .Data.ActionURL }}
+{{ if .Data.ActionLabel }}{{ .Data.ActionLabel }}{{ else }}Suivre ma commande{{ end }} : {{ .Data.ActionURL }}
 {{ end }}
-{{- template "recapitulatif-texte" . -}}
+{{- if .Data.Lignes }}
+VOTRE RECAPITULATIF
+{{ range .Data.Lignes }}- {{ .Nom }}{{ if .Variante }} ({{ .Variante }}){{ end }} — {{ .Quantite }} x {{ .PrixUnitaire }} = {{ .Total }}
+{{ end }}{{ range .Data.Totaux }}{{ .Libelle }} : {{ .Valeur }}
+{{ end }}{{ end }}
+{{- if .Data.Motif }}
+{{ .Data.Motif }}
+{{ end }}
+{{- if .Data.Adresse }}
+ADRESSE DE LIVRAISON
+{{ range .Data.Adresse }}{{ . }}
+{{ end }}{{ end }}
+{{- if .Data.ModeLivraison }}Livraison : {{ .Data.ModeLivraison }}
+{{ end }}
+{{- if .Data.ModePaiement }}Paiement : {{ .Data.ModePaiement }}
+{{ end }}
+Conservez ce message : il recapitule votre commande et le montant arrete.
+Une question ? Repondez-y{{ if .ContactEmail }} ou ecrivez a {{ .ContactEmail }}{{ end }}{{ if .ContactPhone }}, ou appelez le {{ .ContactPhone }}{{ end }}.
+
+{{ .ShopName }} — {{ .SiteURL }}

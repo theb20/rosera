@@ -2,16 +2,17 @@
 {{ if .Data.SousTitre }}
 {{ .Data.SousTitre }}
 {{ end }}
-{{ if .Data.Message }}{{ if .FirstName }}{{ .FirstName }}, {{ end }}{{ .Data.Message }}
+{{- if .Data.Message }}
+{{ if .FirstName }}{{ .FirstName }}, {{ end }}{{ .Data.Message }}
 {{ end }}
-{{- if .Data.ActionURL }}
-{{ .Data.ActionLabel }} :
-{{ .Data.ActionURL }}
-{{ if .Data.Validite }}
-Ce lien est valable {{ .Data.Validite }}, et une seule fois.
-{{ end }}{{ end }}
+Vous recevez ce message parce que le changement a bien eu lieu. Nous
+l'envoyons systematiquement : c'est la seule facon de reperer un changement
+que vous n'auriez pas demande.
+{{ if .Data.ActionURL }}
+{{ .Data.ActionLabel }} : {{ .Data.ActionURL }}
+{{ end }}
 {{- if .Data.SiCeNestPasVous }}
+SI CE N'EST PAS VOUS
 {{ .Data.SiCeNestPasVous }}
 {{ end }}
-{{ .ShopName }}
-{{ .SiteURL }}
+{{ .ShopName }} — {{ .SiteURL }}

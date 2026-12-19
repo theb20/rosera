@@ -2,16 +2,20 @@
 {{ if .Data.SousTitre }}
 {{ .Data.SousTitre }}
 {{ end }}
-{{ if .Data.Message }}{{ if .FirstName }}{{ .FirstName }}, {{ end }}{{ .Data.Message }}
+{{- if .Data.Message }}
+{{ if .FirstName }}{{ .FirstName }}, {{ end }}{{ .Data.Message }}
 {{ end }}
-{{- if .Data.ActionURL }}
-{{ .Data.ActionLabel }} :
-{{ .Data.ActionURL }}
-{{ if .Data.Validite }}
-Ce lien est valable {{ .Data.Validite }}, et une seule fois.
-{{ end }}{{ end }}
+RELEVE
+Compte concerne : l'adresse qui a recu ce message.
+Action a prevoir : aucune, si cette connexion est la votre.
+{{ if .Data.ActionURL }}
+{{ .Data.ActionLabel }} : {{ .Data.ActionURL }}
+{{ end }}
 {{- if .Data.SiCeNestPasVous }}
+SI CE N'EST PAS VOUS
 {{ .Data.SiCeNestPasVous }}
 {{ end }}
-{{ .ShopName }}
-{{ .SiteURL }}
+Nous n'indiquons volontairement ni lieu ni adresse reseau : ils se trompent
+souvent, et renseignent quiconque lirait votre boite par-dessus votre epaule.
+
+{{ .ShopName }} — {{ .SiteURL }}

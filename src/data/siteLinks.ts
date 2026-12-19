@@ -84,7 +84,7 @@ export const EDITORIAL_LINKS = {
   Accessibilité: ROUTES.accessibility,
 
   /* ── Contact et paiement ───────────────────────────────────────── */
-  'Nous contacter': `${ROUTES.help}#contact`,
+  'Nous contacter': ROUTES.contact,
   'Paiement et taxes': `${ROUTES.help}#paiement`,
   // Les points se lisent sur la carte de fidélité, dans l’espace compte.
   'Mes points': ROUTES.account,

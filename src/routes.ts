@@ -29,6 +29,7 @@ export const ROUTES = {
   orderConfirmation: '/commande/confirmation',
   /* Pages éditoriales : destinations des liens du pied de page. */
   help: '/aide',
+  contact: '/contact',
   about: '/a-propos',
   legal: '/mentions-legales',
   privacy: '/confidentialite',

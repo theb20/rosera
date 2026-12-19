@@ -1,8 +1,28 @@
-{{ .Data.Titre }}
-Commande {{ .Data.Numero }}
-
-{{ if .Data.SousTitre }}{{ .Data.SousTitre }}
-
-{{ end }}{{ if .Data.Message }}{{ if .FirstName }}{{ .FirstName }}, {{ end }}{{ .Data.Message }}
+{{ .Data.Titre }} — commande {{ .Data.Numero }}
+{{ if .Data.SousTitre }}
+{{ .Data.SousTitre }}
 {{ end }}
-{{- template "recapitulatif-texte" . -}}
+{{- if .Data.Message }}
+{{ if .FirstName }}{{ .FirstName }}, {{ end }}{{ .Data.Message }}
+{{ end }}
+CE QUE VOUS POUVEZ FAIRE
+- Reessayer depuis le suivi de commande, avec le meme moyen de paiement ou un autre.
+- Verifier aupres de votre banque ou de votre operateur : un plafond ou une
+  confirmation en attente suffit a bloquer un reglement.
+- Nous repondre pour convenir d'un autre moyen. Nous gardons votre commande
+  en l'etat le temps qu'il faut.
+{{ if .Data.Motif }}
+{{ .Data.Motif }}
+{{ end }}
+{{- if .Data.ActionURL }}
+{{ if .Data.ActionLabel }}{{ .Data.ActionLabel }}{{ else }}Reprendre ma commande{{ end }} : {{ .Data.ActionURL }}
+{{ end }}
+{{- if .Data.Lignes }}
+VOTRE COMMANDE, CONSERVEE
+{{ range .Data.Lignes }}- {{ .Nom }}{{ if .Variante }} ({{ .Variante }}){{ end }} x {{ .Quantite }}
+{{ end }}{{ range .Data.Totaux }}{{ if .Fort }}{{ .Libelle }} : {{ .Valeur }}
+{{ end }}{{ end }}{{ end }}
+Rien ne vous a ete debite. Repondez a ce message{{ if .ContactEmail }} ou ecrivez a {{ .ContactEmail }}{{ end }}{{ if .ContactPhone }}, ou appelez le {{ .ContactPhone }}{{ end }}.
+Gardez le numero {{ .Data.Numero }} sous la main.
+
+{{ .ShopName }} — {{ .SiteURL }}

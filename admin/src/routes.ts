@@ -10,6 +10,7 @@ import {
   FileText,
   Headphones,
   Megaphone,
+  Mail,
   Layers,
   LayoutDashboard,
   Paintbrush,
@@ -88,6 +89,12 @@ export const GROUPES: Array<{ titre: string | null; items: AdminRoute[] }> = [
     titre: 'Approvisionnement',
     items: [
       { path: 'fournisseurs', label: 'Fournisseurs', icon: Building2, hint: 'Fournisseurs, commandes, réceptions et coûts.' },
+    ],
+  },
+  {
+    titre: 'Marketing & Communication',
+    items: [
+      { path: 'emails', label: 'Gestion des e-mails', icon: Mail, hint: 'Inventaire des modèles transactionnels et export Excel.' },
     ],
   },
   {

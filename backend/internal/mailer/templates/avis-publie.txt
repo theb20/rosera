@@ -2,14 +2,12 @@
 {{ if .Data.SousTitre }}
 {{ .Data.SousTitre }}
 {{ end }}
-{{ if .Data.Message }}{{ if .FirstName }}{{ .FirstName }}, {{ end }}{{ .Data.Message }}
+{{- if .Data.Message }}
+{{ if .FirstName }}{{ .FirstName }}, {{ end }}{{ .Data.Message }}
 {{ end }}
-{{- if .Data.Motif }}
-{{ .Data.Motif }}
+Votre avis reste en ligne tant que le produit est au catalogue. Pour le
+modifier ou le retirer, ecrivez-nous : nous le faisons a la main.
+{{ if .Data.ActionURL }}
+{{ if .Data.ActionLabel }}{{ .Data.ActionLabel }}{{ else }}Voir le produit{{ end }} : {{ .Data.ActionURL }}
 {{ end }}
-{{- if .Data.ActionURL }}
-{{ .Data.ActionLabel }} :
-{{ .Data.ActionURL }}
-{{ end }}
-{{ .ShopName }}
-{{ .SiteURL }}
+{{ .ShopName }} — {{ .SiteURL }}

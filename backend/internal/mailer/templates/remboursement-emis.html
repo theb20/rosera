@@ -1,18 +1,99 @@
 {{- /*
-Étape de commande.
+Corps de l'avis de remboursement total.
 
-Le gabarit ne porte aucune phrase : tout le propos (titre, sous-titre,
-paragraphe, motif, bouton) vient des données bâties par le service, où il
-se teste. Ce fichier n'est que l'ordre des blocs, partagés avec les autres
-étapes dans partiels.html.
+Un seul chiffre importe, et il est seul dans son encart : la somme rendue.
+Le reste du message explique quand elle arrivera — c'est la question
+suivante, posée par tout le monde — et rappelle ce qui était commandé, en
+gris, pour mémoire.
+
+Aucune invitation à racheter. Le pied de l'enveloppe n'en porte pas non
+plus, et c'est délibéré.
 */ -}}
 {{ define "contenu" }}
-{{ template "entete-commande" . }}
-{{ template "message-commande" . }}
-{{ template "motif-commande" . }}
-{{ template "suivi-commande" . }}
-{{ template "bouton-commande" . }}
-{{ template "recapitulatif-commande" . }}
-{{ template "livraison-commande" . }}
-{{ template "aide-commande" . }}
+
+<tr>
+<td class="pad" style="padding:20px 28px 0;" bgcolor="#ffffff">
+<h1 style="margin:0;font-family:Arial,sans-serif;font-size:25px;line-height:1.18;font-weight:bold;color:#2f3f31;">
+{{ .Data.Titre }}
+</h1>
+{{ if .Data.SousTitre }}
+<p style="margin:9px 0 0;font-family:Arial,sans-serif;font-size:12.5px;line-height:1.65;color:#3d463e;">
+{{ .Data.SousTitre }}
+</p>
+{{ end }}
+</td>
+</tr>
+
+<!-- LA SOMME RENDUE -->
+{{ if .Data.Motif }}
+<tr>
+<td class="pad" style="padding:18px 28px 0;" bgcolor="#ffffff">
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="width:100%;background:#eef2ee;">
+<tr>
+<td style="padding:16px 18px;font-family:Arial,sans-serif;">
+<p style="margin:0 0 6px;font-size:9px;font-weight:bold;letter-spacing:2px;text-transform:uppercase;color:#7d8f7f;">
+Montant rendu
+</p>
+<p style="margin:0;font-size:14px;line-height:1.6;font-weight:bold;color:#2f3f31;">
+{{ .Data.Motif }}
+</p>
+</td>
+</tr>
+</table>
+</td>
+</tr>
+{{ end }}
+
+{{ if .Data.Message }}
+<tr>
+<td class="pad" style="padding:18px 28px 0;" bgcolor="#ffffff">
+<p style="margin:0;font-family:Arial,sans-serif;font-size:12.5px;line-height:1.75;color:#3d463e;">
+{{ if .FirstName }}{{ .FirstName }}, {{ end }}{{ .Data.Message }}
+</p>
+</td>
+</tr>
+{{ end }}
+
+<!-- QUAND L'ARGENT ARRIVE -->
+<tr>
+<td class="pad" style="padding:20px 28px 0;" bgcolor="#ffffff">
+<p style="margin:0 0 7px;font-family:Arial,sans-serif;font-size:9px;font-weight:bold;letter-spacing:2px;text-transform:uppercase;color:#7d8f7f;">
+Quand le recevrez-vous
+</p>
+<p style="margin:0;font-family:Arial,sans-serif;font-size:11.5px;line-height:1.7;color:#3d463e;">
+Le remboursement est parti de chez nous. Le délai qui reste dépend entièrement de votre moyen de paiement
+{{- if .Data.ModePaiement }} ({{ .Data.ModePaiement }}){{ end }} : nous n'en avons pas la main, et nous préférons ne pas vous promettre une date que nous ne tenons pas. Si rien n'arrive, écrivez-nous et nous ouvrons le dossier.
+</p>
+</td>
+</tr>
+
+<!-- POUR MÉMOIRE -->
+{{ if .Data.Lignes }}
+<tr>
+<td class="pad" style="padding:24px 28px 26px;" bgcolor="#ffffff">
+<p style="margin:0 0 8px;font-family:Arial,sans-serif;font-size:9px;font-weight:bold;letter-spacing:2px;text-transform:uppercase;color:#8a9a8c;">
+Commande concernée
+</p>
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="width:100%;border-top:1px solid #e3e7e2;">
+{{ range .Data.Lignes }}
+<tr>
+<td style="padding:9px 0;border-bottom:1px solid #eef1ee;font-family:Arial,sans-serif;font-size:11.5px;line-height:1.5;color:#5c6b5e;">
+{{ .Nom }}{{ if .Variante }} · {{ .Variante }}{{ end }}
+</td>
+<td align="right" valign="top" style="padding:9px 0;border-bottom:1px solid #eef1ee;font-family:Arial,sans-serif;font-size:11.5px;color:#8a9a8c;white-space:nowrap;">× {{ .Quantite }}</td>
+</tr>
+{{ end }}
+{{ range .Data.Totaux }}
+{{ if .Fort }}
+<tr>
+<td style="padding:11px 0 0;font-family:Arial,sans-serif;font-size:12px;color:#5c6b5e;">{{ .Libelle }} initial</td>
+<td align="right" style="padding:11px 0 0;font-family:Arial,sans-serif;font-size:12px;color:#5c6b5e;white-space:nowrap;">{{ .Valeur }}</td>
+</tr>
+{{ end }}
+{{ end }}
+</table>
+</td>
+</tr>
+{{ end }}
+
 {{ end }}

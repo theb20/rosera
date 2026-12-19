@@ -1,8 +1,32 @@
-{{ .Data.Titre }}
-Commande {{ .Data.Numero }}
-
-{{ if .Data.SousTitre }}{{ .Data.SousTitre }}
-
-{{ end }}{{ if .Data.Message }}{{ if .FirstName }}{{ .FirstName }}, {{ end }}{{ .Data.Message }}
+{{ .Data.Titre }} — commande {{ .Data.Numero }}
+{{ if .Data.SousTitre }}
+{{ .Data.SousTitre }}
 {{ end }}
-{{- template "recapitulatif-texte" . -}}
+{{- if .Data.Message }}
+{{ if .FirstName }}{{ .FirstName }}, {{ end }}{{ .Data.Message }}
+{{ end }}
+SI QUELQUE CHOSE NE VA PAS
+Un article manquant, abime, ou qui n'est pas celui attendu : repondez a ce
+message en citant le numero {{ .Data.Numero }}. Nous le reprenons.
+{{ if .Data.Motif }}
+{{ .Data.Motif }}
+{{ end }}
+{{- if .Data.Lignes }}
+CE QUI VOUS A ETE REMIS
+{{ range .Data.Lignes }}- {{ .Nom }}{{ if .Variante }} ({{ .Variante }}){{ end }} — {{ .Quantite }} x {{ .PrixUnitaire }} = {{ .Total }}
+{{ end }}{{ range .Data.Totaux }}{{ if .Fort }}{{ .Libelle }} : {{ .Valeur }}
+{{ end }}{{ end }}{{ end }}
+{{- if .Data.Adresse }}
+REMIS A
+{{ range .Data.Adresse }}{{ . }}
+{{ end }}{{ end }}
+{{- if .Data.ModeLivraison }}Livraison : {{ .Data.ModeLivraison }}
+{{ end }}
+{{- if .Data.ModePaiement }}Paiement : {{ .Data.ModePaiement }}
+{{ end }}
+{{- if .Data.ActionURL }}
+{{ if .Data.ActionLabel }}{{ .Data.ActionLabel }}{{ else }}Voir ma commande{{ end }} : {{ .Data.ActionURL }}
+{{ end }}
+Une question ? Repondez a ce message{{ if .ContactEmail }} ou ecrivez a {{ .ContactEmail }}{{ end }}{{ if .ContactPhone }}, ou appelez le {{ .ContactPhone }}{{ end }}.
+
+{{ .ShopName }} — {{ .SiteURL }}

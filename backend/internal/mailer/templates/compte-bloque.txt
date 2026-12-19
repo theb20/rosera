@@ -2,16 +2,16 @@
 {{ if .Data.SousTitre }}
 {{ .Data.SousTitre }}
 {{ end }}
-{{ if .Data.Message }}{{ if .FirstName }}{{ .FirstName }}, {{ end }}{{ .Data.Message }}
+{{- if .Data.Message }}
+{{ if .FirstName }}{{ .FirstName }}, {{ end }}{{ .Data.Message }}
 {{ end }}
-{{- if .Data.ActionURL }}
-{{ .Data.ActionLabel }} :
-{{ .Data.ActionURL }}
-{{ if .Data.Validite }}
-Ce lien est valable {{ .Data.Validite }}, et une seule fois.
-{{ end }}{{ end }}
-{{- if .Data.SiCeNestPasVous }}
+CE QUI EST SUSPENDU
+La connexion a votre espace, et les sessions qui etaient ouvertes.
+
+CE QUI NE L'EST PAS
+Vos commandes passees, leurs livraisons et leurs recus.
+{{ if .Data.SiCeNestPasVous }}
+MOTIF ET RECOURS
 {{ .Data.SiCeNestPasVous }}
 {{ end }}
-{{ .ShopName }}
-{{ .SiteURL }}
+{{ .ShopName }} — {{ .SiteURL }}

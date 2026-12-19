@@ -1,8 +1,26 @@
-{{ .Data.Titre }}
+RECU — {{ .Data.Titre }}
 Commande {{ .Data.Numero }}
-
-{{ if .Data.SousTitre }}{{ .Data.SousTitre }}
-
-{{ end }}{{ if .Data.Message }}{{ if .FirstName }}{{ .FirstName }}, {{ end }}{{ .Data.Message }}
+{{ if .Data.SousTitre }}
+{{ .Data.SousTitre }}
 {{ end }}
-{{- template "recapitulatif-texte" . -}}
+{{- if .Data.Motif }}
+DETAIL DU REGLEMENT
+{{ .Data.Motif }}
+{{ end }}
+{{- if .Data.Message }}
+{{ if .FirstName }}{{ .FirstName }}, {{ end }}{{ .Data.Message }}
+{{ end }}
+{{- if .Data.Lignes }}
+OBJET DU REGLEMENT
+{{ range .Data.Lignes }}- {{ .Nom }}{{ if .Variante }} ({{ .Variante }}){{ end }} — {{ .Quantite }} x {{ .PrixUnitaire }} = {{ .Total }}
+{{ end }}{{ range .Data.Totaux }}{{ .Libelle }} : {{ .Valeur }}
+{{ end }}{{ end }}
+{{- if .Data.ModePaiement }}Moyen de paiement : {{ .Data.ModePaiement }}
+{{ end }}
+{{- if .Data.ActionURL }}
+{{ if .Data.ActionLabel }}{{ .Data.ActionLabel }}{{ else }}Suivre ma commande{{ end }} : {{ .Data.ActionURL }}
+{{ end }}
+Ce message vaut recu : conservez-le.
+Pour toute question sur ce reglement, repondez-y{{ if .ContactEmail }} ou ecrivez a {{ .ContactEmail }}{{ end }}{{ if .ContactPhone }}, ou appelez le {{ .ContactPhone }}{{ end }}.
+
+{{ .ShopName }} — {{ .SiteURL }}

@@ -17,8 +17,11 @@ import (
 // rendu le jour où une cliente le déclenchera, et personne ne le saura
 // avant qu'elle s'en plaigne.
 
-// gabaritsDuDisque rend les noms des gabarits livrés, hors enveloppe et
-// blocs partagés, qui ne sont pas des messages.
+// gabaritsDuDisque rend les noms des gabarits livrés, hors enveloppes.
+//
+// Chaque message est désormais un trio « <nom>-layout.html », « <nom>.html »
+// et « <nom>.txt » : seul le corps nomme le gabarit, et les fichiers en
+// « -layout » sont écartés.
 func gabaritsDuDisque(t *testing.T) []string {
 	t.Helper()
 	entrees, err := fs.Glob(gabarits, "templates/*.html")
@@ -28,7 +31,7 @@ func gabaritsDuDisque(t *testing.T) []string {
 	noms := make([]string, 0, len(entrees))
 	for _, chemin := range entrees {
 		nom := strings.TrimSuffix(strings.TrimPrefix(chemin, "templates/"), ".html")
-		if strings.HasPrefix(nom, "layout") || nom == "partiels" {
+		if strings.HasSuffix(nom, "-layout") {
 			continue
 		}
 		noms = append(noms, nom)
@@ -164,6 +167,22 @@ func TestEveryTemplateSurvivesTheWholeChain(t *testing.T) {
 		}
 		if !strings.Contains(envoi.Texte, "https://rosera.test") {
 			t.Errorf("%s: la version texte ne porte aucun lien vers la boutique", nom)
+		}
+
+		// Chaque gabarit porte sa propre enveloppe : le rendu doit donc être
+		// un document complet à lui seul. Oublier le fichier « -layout » d'un
+		// message ne lèverait aucune erreur de rendu — il sortirait un
+		// fragment de lignes de tableau, qu'un client de messagerie afficherait
+		// en vrac.
+		for _, marque := range []string{"<!DOCTYPE html>", "<html", "</html>"} {
+			if !strings.Contains(envoi.HTML, marque) {
+				t.Errorf("%s: le HTML n'est pas un document complet, %q manque", nom, marque)
+			}
+		}
+		// Et son enveloppe est bien la sienne : un gabarit qui emprunterait
+		// celle d'un autre passerait les contrôles ci-dessus sans broncher.
+		if !strings.Contains(envoi.HTML, "<title>Essai "+nom+"</title>") {
+			t.Errorf("%s: le document ne porte pas l'objet du message en titre", nom)
 		}
 	}
 }

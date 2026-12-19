@@ -2,16 +2,15 @@
 {{ if .Data.SousTitre }}
 {{ .Data.SousTitre }}
 {{ end }}
-{{ if .Data.Message }}{{ if .FirstName }}{{ .FirstName }}, {{ end }}{{ .Data.Message }}
+{{- if .Data.Message }}
+{{ if .FirstName }}{{ .FirstName }}, {{ end }}{{ .Data.Message }}
 {{ end }}
-{{- if .Data.ActionURL }}
-{{ .Data.ActionLabel }} :
-{{ .Data.ActionURL }}
-{{ if .Data.Validite }}
-Ce lien est valable {{ .Data.Validite }}, et une seule fois.
-{{ end }}{{ end }}
+Vos commandes, vos adresses et vos favoris vous attendent tels que vous les
+aviez laisses : rien n'a ete efface pendant la suspension.
+{{ if .Data.ActionURL }}
+{{ .Data.ActionLabel }} : {{ .Data.ActionURL }}
+{{ end }}
 {{- if .Data.SiCeNestPasVous }}
 {{ .Data.SiCeNestPasVous }}
 {{ end }}
-{{ .ShopName }}
-{{ .SiteURL }}
+{{ .ShopName }} — {{ .SiteURL }}

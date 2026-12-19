@@ -1,0 +1,83 @@
+{{- /*
+Enveloppe de l'avis de remboursement total.
+
+De la famille des reçus — double filet, mention en capitales — mais en
+vert sourd plutôt qu'en brun : c'est de l'argent qui revient, et la
+distinction doit se voir avant même la première ligne lue.
+
+Aucun rayon dans le pied. Rembourser quelqu'un et lui proposer d'acheter
+dans le même message est le genre de détail qui se retient.
+*/ -}}
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="x-apple-disable-message-reformatting">
+<meta name="color-scheme" content="light">
+<meta name="supported-color-schemes" content="light">
+<title>{{ .Subject }}</title>
+<style>
+body { margin:0; padding:0; background-color:#f0f2ee; -webkit-text-size-adjust:100%; }
+table { border-collapse:collapse; border-spacing:0; }
+img { border:0; -ms-interpolation-mode:bicubic; }
+a { text-decoration:none; }
+@media only screen and (max-width:620px) {
+  .outer { padding:12px 8px !important; }
+  .main { width:100% !important; }
+  .pad { padding-left:20px !important; padding-right:20px !important; }
+  .stack { display:block !important; width:100% !important; text-align:left !important; }
+}
+</style>
+</head>
+<body>
+<div style="display:none;max-height:0;overflow:hidden;mso-hide:all;">{{ .Preheader }}</div>
+
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" bgcolor="#f0f2ee">
+<tr>
+<td align="center" class="outer" style="padding:30px 12px;">
+<table role="presentation" class="main" width="500" cellpadding="0" cellspacing="0" border="0" bgcolor="#ffffff" style="width:100%;max-width:500px;border-top:3px double #3f5742;border-bottom:3px double #3f5742;">
+
+<tr>
+<td class="pad" style="padding:20px 28px 16px;" bgcolor="#ffffff">
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0">
+<tr>
+<td align="left" valign="middle" class="stack">
+<a href="{{ .SiteURL }}" style="font-family:Arial,sans-serif;font-size:12px;font-weight:bold;letter-spacing:2.6px;text-transform:uppercase;color:#2f3f31;display:inline-block;line-height:1;">
+{{ if .LogoURL }}<img src="{{ .LogoURL }}" width="36" height="36" alt="{{ if .ShopName }}{{ .ShopName }}{{ else }}ROSERA{{ end }}" style="width:36px;height:36px;display:block;border:0;font-family:Arial,sans-serif;font-size:8px;font-weight:bold;letter-spacing:0;line-height:36px;color:#2f3f31;text-align:center;">{{ else }}{{ if .ShopName }}{{ .ShopName }}{{ else }}ROSERA{{ end }}{{ end }}
+</a>
+</td>
+<td align="right" valign="middle" class="stack">
+<span style="font-family:Arial,sans-serif;font-size:10px;font-weight:bold;letter-spacing:3px;text-transform:uppercase;color:#3f5742;">Remboursement</span>
+<span style="display:block;font-family:Arial,sans-serif;font-size:9px;letter-spacing:1.2px;color:#8a9a8c;padding-top:3px;">Commande {{ .Data.Numero }}</span>
+</td>
+</tr>
+</table>
+</td>
+</tr>
+
+<tr><td style="padding:0 28px;" bgcolor="#ffffff"><div style="border-top:1px dashed #c3cfc4;font-size:0;line-height:0;">&nbsp;</div></td></tr>
+
+{{ template "contenu" . }}
+
+<tr>
+<td class="pad" style="padding:20px 28px 26px;border-top:1px dashed #c3cfc4;" bgcolor="#ffffff">
+<p style="margin:0 0 10px;font-family:Arial,sans-serif;font-size:11px;line-height:1.7;color:#3d463e;">
+Le délai de réception dépend de votre moyen de paiement. Si rien n'arrive, répondez à ce message{{ if .ContactEmail }} ou écrivez à <a href="mailto:{{ .ContactEmail }}" style="color:#3f5742;text-decoration:underline;">{{ .ContactEmail }}</a>{{ end }}{{ if .ContactPhone }} · {{ .ContactPhone }}{{ end }} : nous suivons le dossier avec vous.
+</p>
+<p style="margin:0;font-family:Arial,sans-serif;font-size:8px;line-height:1.6;color:#8a9a8c;">
+<a href="{{ .SiteURL }}/aide" style="color:#8a9a8c;text-decoration:underline;">Aide</a>
+&nbsp;·&nbsp;
+<a href="{{ .SiteURL }}/confidentialite" style="color:#8a9a8c;text-decoration:underline;">Confidentialité</a>
+{{ if .PostalAddress }}<br>{{ .PostalAddress }}{{ end }}
+<br>&copy; {{ if .ShopName }}{{ .ShopName }}{{ else }}ROSERA{{ end }}. Ce message est lié à votre commande.
+</p>
+</td>
+</tr>
+
+</table>
+</td>
+</tr>
+</table>
+</body>
+</html>

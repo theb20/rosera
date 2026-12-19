@@ -2,16 +2,14 @@
 {{ if .Data.SousTitre }}
 {{ .Data.SousTitre }}
 {{ end }}
-{{ if .Data.Message }}{{ if .FirstName }}{{ .FirstName }}, {{ end }}{{ .Data.Message }}
+{{- if .Data.Message }}
+{{ if .FirstName }}{{ .FirstName }}, {{ end }}{{ .Data.Message }}
 {{ end }}
-{{- if .Data.ActionURL }}
-{{ .Data.ActionLabel }} :
-{{ .Data.ActionURL }}
-{{ if .Data.Validite }}
-Ce lien est valable {{ .Data.Validite }}, et une seule fois.
-{{ end }}{{ end }}
-{{- if .Data.SiCeNestPasVous }}
+Ce message est le dernier que vous recevrez a cette adresse. Les suivants
+partiront vers la nouvelle. Nous n'y joignons aucun lien : s'il y a un
+probleme, c'est a nous qu'il faut ecrire.
+{{ if .Data.SiCeNestPasVous }}
+SI CE N'EST PAS VOUS
 {{ .Data.SiCeNestPasVous }}
 {{ end }}
-{{ .ShopName }}
-{{ .SiteURL }}
+{{ .ShopName }} — {{ .SiteURL }}

@@ -1,0 +1,84 @@
+{{- /*
+Enveloppe de l'avis de connexion.
+
+Présentée comme un relevé, pas comme une alerte : en-tête discret, filet
+fin, aucune couleur d'avertissement. Quelqu'un qui change de téléphone
+recevra exactement ce message, et il ne faut pas qu'il l'inquiète.
+
+La consigne — que faire si ce n'est pas vous — vit dans le corps, en
+dernier bloc, et non dans le bandeau : à sa place, elle serait lue par
+tout le monde, y compris par les neuf personnes sur dix qui n'en ont que
+faire.
+*/ -}}
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="x-apple-disable-message-reformatting">
+<meta name="color-scheme" content="light">
+<meta name="supported-color-schemes" content="light">
+<title>{{ .Subject }}</title>
+<style>
+body { margin:0; padding:0; background-color:#f2f3f4; -webkit-text-size-adjust:100%; }
+table { border-collapse:collapse; border-spacing:0; }
+img { border:0; -ms-interpolation-mode:bicubic; }
+a { text-decoration:none; }
+@media only screen and (max-width:620px) {
+  .outer { padding:12px 8px !important; }
+  .main { width:100% !important; }
+  .pad { padding-left:22px !important; padding-right:22px !important; }
+  .stack { display:block !important; width:100% !important; text-align:left !important; }
+}
+</style>
+</head>
+<body>
+<div style="display:none;max-height:0;overflow:hidden;mso-hide:all;">{{ .Preheader }}</div>
+
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" bgcolor="#f2f3f4">
+<tr>
+<td align="center" class="outer" style="padding:32px 12px;">
+<table role="presentation" class="main" width="480" cellpadding="0" cellspacing="0" border="0" bgcolor="#ffffff" style="width:100%;max-width:480px;">
+
+<tr>
+<td class="pad" style="padding:20px 28px 14px;border-bottom:1px solid #e8e9ea;" bgcolor="#ffffff">
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0">
+<tr>
+<td align="left" valign="middle" class="stack">
+<a href="{{ .SiteURL }}" style="font-family:Arial,sans-serif;font-size:12px;font-weight:bold;letter-spacing:2.6px;text-transform:uppercase;color:#321a13;display:inline-block;line-height:1;">
+{{ if .LogoURL }}<img src="{{ .LogoURL }}" width="34" height="34" alt="{{ if .ShopName }}{{ .ShopName }}{{ else }}ROSERA{{ end }}" style="width:34px;height:34px;display:block;border:0;font-family:Arial,sans-serif;font-size:8px;font-weight:bold;letter-spacing:0;line-height:34px;color:#321a13;text-align:center;">{{ else }}{{ if .ShopName }}{{ .ShopName }}{{ else }}ROSERA{{ end }}{{ end }}
+</a>
+</td>
+<td align="right" valign="middle" class="stack">
+<span style="font-family:Arial,sans-serif;font-size:8.5px;font-weight:bold;letter-spacing:1.6px;text-transform:uppercase;color:#8d9296;">Relevé de connexion</span>
+</td>
+</tr>
+</table>
+</td>
+</tr>
+
+{{ template "contenu" . }}
+
+<tr>
+<td class="pad" style="padding:20px 28px 26px;border-top:1px solid #e8e9ea;" bgcolor="#fafbfb">
+<p style="margin:0 0 8px;font-family:Arial,sans-serif;font-size:10.5px;line-height:1.7;color:#55595c;">
+Nous n'indiquons volontairement ni lieu ni adresse réseau : ils se trompent souvent, et renseignent quiconque lirait votre boîte par-dessus votre épaule.
+</p>
+<p style="margin:0;font-family:Arial,sans-serif;font-size:8px;line-height:1.6;color:#92979a;">
+<a href="{{ .SiteURL }}/compte" style="color:#92979a;text-decoration:underline;">Mon espace</a>
+&nbsp;·&nbsp;
+<a href="{{ .SiteURL }}/aide" style="color:#92979a;text-decoration:underline;">Aide</a>
+&nbsp;·&nbsp;
+<a href="{{ .SiteURL }}/confidentialite" style="color:#92979a;text-decoration:underline;">Confidentialité</a>
+{{ if .PostalAddress }}<br>{{ .PostalAddress }}{{ end }}
+<br>&copy; {{ if .ShopName }}{{ .ShopName }}{{ else }}ROSERA{{ end }}. Ce message est lié à votre compte.
+</p>
+</td>
+</tr>
+
+</table>
+</td>
+</tr>
+</table>
+</body>
+</html>

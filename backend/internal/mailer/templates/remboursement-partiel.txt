@@ -1,8 +1,23 @@
-{{ .Data.Titre }}
-Commande {{ .Data.Numero }}
-
-{{ if .Data.SousTitre }}{{ .Data.SousTitre }}
-
-{{ end }}{{ if .Data.Message }}{{ if .FirstName }}{{ .FirstName }}, {{ end }}{{ .Data.Message }}
+{{ .Data.Titre }} — commande {{ .Data.Numero }}
+{{ if .Data.SousTitre }}
+{{ .Data.SousTitre }}
 {{ end }}
-{{- template "recapitulatif-texte" . -}}
+CE QUI VOUS EST RENDU
+{{ if .Data.Motif }}{{ .Data.Motif }}{{ else }}Une partie de votre reglement.{{ end }}
+
+CE QUI NE CHANGE PAS
+Le reste de la commande {{ .Data.Numero }} suit son cours normalement.
+{{ if .Data.Message }}
+{{ if .FirstName }}{{ .FirstName }}, {{ end }}{{ .Data.Message }}
+{{ end }}
+{{- if .Data.Lignes }}
+VOTRE COMMANDE
+{{ range .Data.Lignes }}- {{ .Nom }}{{ if .Variante }} ({{ .Variante }}){{ end }} — {{ .Quantite }} x {{ .PrixUnitaire }} = {{ .Total }}
+{{ end }}{{ range .Data.Totaux }}{{ .Libelle }} : {{ .Valeur }}
+{{ end }}{{ end }}
+{{- if .Data.ActionURL }}
+{{ if .Data.ActionLabel }}{{ .Data.ActionLabel }}{{ else }}Suivre ma commande{{ end }} : {{ .Data.ActionURL }}
+{{ end }}
+Une question sur ce calcul ? Repondez a ce message{{ if .ContactEmail }} ou ecrivez a {{ .ContactEmail }}{{ end }}{{ if .ContactPhone }}, ou appelez le {{ .ContactPhone }}{{ end }}.
+
+{{ .ShopName }} — {{ .SiteURL }}

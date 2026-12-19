@@ -94,3 +94,17 @@ lignes du même lot ne peuvent pas porter le même identifiant.
 Le bouton **Importer** ne feint rien : il compte les lignes valides et
 dit que rien n’a été enregistré, le catalogue vivant dans un fichier du
 dépôt.
+
+## Gestion des e-mails — `/emails`
+
+Cette page charge, depuis l’API administrateur protégée, l’inventaire des
+gabarits réellement embarqués par les services Go. Elle permet de rechercher
+et filtrer les modèles, puis d’exporter la sélection en classeur Excel.
+Chaque message possède actuellement ses fichiers HTML, texte et mise en
+page propres. Les gabarits restent en lecture seule : ils sont compilés
+dans les services et ne sont pas encore modifiables depuis l’interface.
+L’action **Envoyer un test** rend le vrai gabarit avec des données d’exemple,
+puis le met dans la file partagée ; l’écran attend la confirmation du
+fournisseur avant d’annoncer un envoi réussi. Elle requiert `RESEND_API_KEY`.
+Le test du gabarit de réinitialisation exige aussi `MAIL_SECRET` (au moins
+32 octets) et utilise un lien fictif inutilisable.

@@ -34,6 +34,7 @@ const OrderConfirmation = lazy(() => import('./pages/OrderConfirmation'))
 const NotFound = lazy(() => import('./pages/NotFound'))
 /* Pages éditoriales : destinations des liens du pied de page. */
 const Help = lazy(() => import('./pages/Help'))
+const Contact = lazy(() => import('./pages/Contact'))
 const About = lazy(() => import('./pages/About'))
 const Legal = lazy(() => import('./pages/Legal'))
 const Privacy = lazy(() => import('./pages/Privacy'))
@@ -108,8 +109,8 @@ export default function App() {
       </a>
       <ScrollToTop />
       {catalogError && (
-        <div role="alert" className="fixed inset-x-4 top-4 z-[200] mx-auto max-w-xl rounded border border-[#e8a9bb] bg-[#fbeef2] px-4 py-3 text-center text-sm text-[#b11c47] shadow">
-          Catalogue indisponible. Nouvelle tentative automatique en cours. {catalogError}
+        <div role="alert" className="fixed inset-x-4 top-4 z-[200] mx-auto max-w-xl  px-4 py-3 text-center text-sm text-white ">
+           {catalogError}
         </div>
       )}
       {!catalogError && catalogEmpty && (
@@ -156,6 +157,7 @@ export default function App() {
                 }
               />
               <Route path={ROUTES.help} element={<Help />} />
+              <Route path={ROUTES.contact} element={<Contact />} />
               <Route path={ROUTES.about} element={<About />} />
               <Route path={ROUTES.legal} element={<Legal />} />
               <Route path={ROUTES.privacy} element={<Privacy />} />

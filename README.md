@@ -21,6 +21,9 @@ back-office. Les adresses locales sont affichées au démarrage :
 - Back-office : `http://localhost:5174`
 - Backend (gateway) : `http://localhost:8080`
 
+Pour ouvrir la boutique depuis un autre appareil du même réseau, utilisez
+l'adresse réseau affichée par Vite, par exemple `http://192.168.1.79:5173`.
+
 Les services utilisent `backend/data` pour la base locale. Pour personnaliser
 les identifiants d’administration, exportez les variables de `backend/.env`
 avant de lancer `./play.sh`. Arrêtez tous les processus démarrés avec `Ctrl+C`.

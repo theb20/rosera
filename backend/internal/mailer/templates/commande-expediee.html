@@ -1,18 +1,151 @@
 {{- /*
-Étape de commande.
+Corps du message « commande expédiée ».
 
-Le gabarit ne porte aucune phrase : tout le propos (titre, sous-titre,
-paragraphe, motif, bouton) vient des données bâties par le service, où il
-se teste. Ce fichier n'est que l'ordre des blocs, partagés avec les autres
-étapes dans partiels.html.
+Le suivi passe avant tout le reste, y compris avant le récapitulatif : à
+cette étape, la seule question est « où est mon colis ». L'encart de suivi
+est donc le premier bloc après le titre, et il disparaît en entier si
+aucun numéro n'a été saisi — plutôt qu'un cadre vide promettant un suivi
+qui n'existe pas.
+
+Le récapitulatif, lui, est ramené à une ligne par article : la cliente l'a
+déjà reçu en entier à la confirmation.
 */ -}}
 {{ define "contenu" }}
-{{ template "entete-commande" . }}
-{{ template "message-commande" . }}
-{{ template "motif-commande" . }}
-{{ template "suivi-commande" . }}
-{{ template "bouton-commande" . }}
-{{ template "recapitulatif-commande" . }}
-{{ template "livraison-commande" . }}
-{{ template "aide-commande" . }}
+
+<tr>
+<td class="pad" style="padding:8px 28px 0;" bgcolor="#ffffff">
+<h1 style="margin:0;font-family:Georgia,'Times New Roman',serif;font-size:38px;line-height:1.06;font-style:italic;font-weight:normal;color:#321a13;">
+{{ .Data.Titre }}
+</h1>
+{{ if .Data.SousTitre }}
+<p style="margin:10px 0 0;font-family:Arial,sans-serif;font-size:12.5px;line-height:1.65;color:#59372b;">
+{{ .Data.SousTitre }}
+</p>
+{{ end }}
+</td>
+</tr>
+
+<!-- LE SUIVI, AVANT TOUT LE RESTE -->
+{{ if .Data.NumeroSuivi }}
+<tr>
+<td class="pad" style="padding:20px 28px 0;" bgcolor="#ffffff">
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="width:100%;background:#f4ead8;">
+<tr>
+<td style="padding:16px 18px;font-family:Arial,sans-serif;">
+<p style="margin:0 0 6px;font-size:9px;font-weight:bold;letter-spacing:2px;text-transform:uppercase;color:#9a7d63;">
+Suivi du colis
+</p>
+{{ if .Data.Transporteur }}
+<p style="margin:0 0 3px;font-size:11px;color:#7b5a3f;">{{ .Data.Transporteur }}</p>
+{{ end }}
+<p style="margin:0;font-size:17px;font-weight:bold;letter-spacing:1.4px;color:#321a13;word-break:break-all;">
+{{ .Data.NumeroSuivi }}
+</p>
+{{ if .Data.SuiviURL }}
+<p style="margin:10px 0 0;font-size:11px;line-height:1.6;">
+<a href="{{ .Data.SuiviURL }}" style="color:#59372b;text-decoration:underline;">Suivre le colis chez le transporteur</a>
+</p>
+{{ end }}
+</td>
+</tr>
+</table>
+</td>
+</tr>
+{{ end }}
+
+{{ if .Data.Message }}
+<tr>
+<td class="pad" style="padding:18px 28px 0;" bgcolor="#ffffff">
+<p style="margin:0;font-family:Arial,sans-serif;font-size:12.5px;line-height:1.75;color:#59372b;">
+{{ if .FirstName }}{{ .FirstName }}, {{ end }}{{ .Data.Message }}
+</p>
+</td>
+</tr>
+{{ end }}
+
+{{ if .Data.Motif }}
+<tr>
+<td class="pad" style="padding:18px 28px 0;" bgcolor="#ffffff">
+<p style="margin:0;font-family:Arial,sans-serif;font-size:11.5px;line-height:1.65;color:#59372b;border-left:3px solid #d8c7b0;padding:2px 0 2px 13px;">
+{{ .Data.Motif }}
+</p>
+</td>
+</tr>
+{{ end }}
+
+{{ if .Data.ActionURL }}
+<tr>
+<td class="pad" style="padding:22px 28px 0;" bgcolor="#ffffff">
+<table role="presentation" cellpadding="0" cellspacing="0" border="0">
+<tr>
+<td bgcolor="#321a13" style="border-radius:20px;padding:10px 26px;">
+<a href="{{ .Data.ActionURL }}" style="font-family:Arial,sans-serif;font-size:9px;font-weight:bold;letter-spacing:0.8px;text-transform:uppercase;color:#f4ead8;display:inline-block;">
+{{ if .Data.ActionLabel }}{{ .Data.ActionLabel }}{{ else }}Suivre ma commande{{ end }}
+</a>
+</td>
+</tr>
+</table>
+</td>
+</tr>
+{{ end }}
+
+<!-- CE QUI VOYAGE, EN BREF -->
+{{ if .Data.Lignes }}
+<tr>
+<td class="pad" style="padding:26px 28px 0;" bgcolor="#ffffff">
+<p style="margin:0 0 8px;font-family:Arial,sans-serif;font-size:9px;font-weight:bold;letter-spacing:2px;text-transform:uppercase;color:#9a7d63;">
+Dans ce colis
+</p>
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="width:100%;border-top:1px solid #ece7de;">
+{{ range .Data.Lignes }}
+<tr>
+<td style="padding:9px 0;border-bottom:1px solid #f1ede6;font-family:Arial,sans-serif;font-size:11.5px;line-height:1.5;color:#321a13;">
+{{ .Nom }}{{ if .Variante }} <span style="color:#9a7d63;">· {{ .Variante }}</span>{{ end }}
+</td>
+<td align="right" valign="top" style="padding:9px 0;border-bottom:1px solid #f1ede6;font-family:Arial,sans-serif;font-size:11.5px;color:#9a7d63;white-space:nowrap;">
+× {{ .Quantite }}
+</td>
+</tr>
+{{ end }}
+{{ range .Data.Totaux }}
+{{ if .Fort }}
+<tr>
+<td style="padding:11px 0 0;font-family:Arial,sans-serif;font-size:12px;color:#59372b;">{{ .Libelle }} de la commande</td>
+<td align="right" style="padding:11px 0 0;font-family:Arial,sans-serif;font-size:12px;font-weight:bold;color:#321a13;white-space:nowrap;">{{ .Valeur }}</td>
+</tr>
+{{ end }}
+{{ end }}
+</table>
+</td>
+</tr>
+{{ end }}
+
+<!-- OÙ IL VA -->
+{{ if or .Data.Adresse .Data.ModeLivraison .Data.ModePaiement }}
+<tr>
+<td class="pad" style="padding:20px 28px 26px;" bgcolor="#ffffff">
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="width:100%;">
+<tr>
+{{ if .Data.Adresse }}
+<td class="stack" width="50%" valign="top" style="padding-right:10px;font-family:Arial,sans-serif;font-size:11.5px;line-height:1.6;color:#59372b;">
+<span style="display:block;font-size:9px;font-weight:bold;letter-spacing:2px;text-transform:uppercase;color:#9a7d63;padding-bottom:6px;">Livré à</span>
+{{ range .Data.Adresse }}{{ . }}<br>{{ end }}
+</td>
+{{ end }}
+<td class="stack" width="50%" valign="top" style="font-family:Arial,sans-serif;font-size:11.5px;line-height:1.6;color:#59372b;">
+{{ if .Data.ModeLivraison }}
+<span style="display:block;font-size:9px;font-weight:bold;letter-spacing:2px;text-transform:uppercase;color:#9a7d63;padding-bottom:6px;">Mode de livraison</span>
+{{ .Data.ModeLivraison }}<br>
+{{ end }}
+{{ if .Data.ModePaiement }}
+<span style="display:block;font-size:9px;font-weight:bold;letter-spacing:2px;text-transform:uppercase;color:#9a7d63;padding:10px 0 6px;">Paiement</span>
+{{ .Data.ModePaiement }}
+{{ end }}
+</td>
+</tr>
+</table>
+</td>
+</tr>
+{{ end }}
+
 {{ end }}

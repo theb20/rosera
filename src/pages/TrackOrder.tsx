@@ -234,7 +234,7 @@ export default function TrackOrder() {
 
       <p className="mt-14 text-sm leading-[1.9] text-[#2a2a2e]">
         Une question sur une commande en cours ?{' '}
-        <Link to={`${ROUTES.help}#contact`} className="text-[#111113] underline underline-offset-4">
+        <Link to={ROUTES.contact} className="text-[#111113] underline underline-offset-4">
           Écrivez-nous
         </Link>{' '}
         en indiquant son numéro.

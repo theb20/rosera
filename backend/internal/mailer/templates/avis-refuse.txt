@@ -2,14 +2,17 @@
 {{ if .Data.SousTitre }}
 {{ .Data.SousTitre }}
 {{ end }}
-{{ if .Data.Message }}{{ if .FirstName }}{{ .FirstName }}, {{ end }}{{ .Data.Message }}
-{{ end }}
 {{- if .Data.Motif }}
+CE QUI A BLOQUE
 {{ .Data.Motif }}
 {{ end }}
-{{- if .Data.ActionURL }}
-{{ .Data.ActionLabel }} :
-{{ .Data.ActionURL }}
+{{- if .Data.Message }}
+{{ if .FirstName }}{{ .FirstName }}, {{ end }}{{ .Data.Message }}
 {{ end }}
-{{ .ShopName }}
-{{ .SiteURL }}
+CE QUE VOUS POUVEZ FAIRE
+- En deposer un autre, a tout moment, sur la meme fiche produit.
+- Nous repondre si le motif vous parait etre une erreur : un humain relit.
+{{ if .Data.ActionURL }}
+{{ if .Data.ActionLabel }}{{ .Data.ActionLabel }}{{ else }}Deposer un autre avis{{ end }} : {{ .Data.ActionURL }}
+{{ end }}
+{{ .ShopName }} — {{ .SiteURL }}

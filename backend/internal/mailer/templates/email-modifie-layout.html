@@ -1,0 +1,80 @@
+{{- /*
+Enveloppe de l'avis « adresse modifiée ».
+
+Ce message part à l'ANCIENNE adresse, et c'est la seule chose qui compte
+dans sa mise en page : un bandeau le dit en toutes lettres avant le corps.
+Sans cela, le lecteur suppose qu'il est écrit à l'adresse courante, et la
+gravité du message lui échappe.
+
+Aucun bouton d'action : celui qui vient de perdre son compte ne doit pas
+suivre un lien, il doit nous écrire. L'enveloppe ne lui en propose aucun.
+*/ -}}
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="x-apple-disable-message-reformatting">
+<meta name="color-scheme" content="light">
+<meta name="supported-color-schemes" content="light">
+<title>{{ .Subject }}</title>
+<style>
+body { margin:0; padding:0; background-color:#f5f3f0; -webkit-text-size-adjust:100%; }
+table { border-collapse:collapse; border-spacing:0; }
+img { border:0; -ms-interpolation-mode:bicubic; }
+a { text-decoration:none; }
+@media only screen and (max-width:620px) {
+  .outer { padding:12px 8px !important; }
+  .main { width:100% !important; }
+  .pad { padding-left:22px !important; padding-right:22px !important; }
+}
+</style>
+</head>
+<body>
+<div style="display:none;max-height:0;overflow:hidden;mso-hide:all;">{{ .Preheader }}</div>
+
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" bgcolor="#f5f3f0">
+<tr>
+<td align="center" class="outer" style="padding:32px 12px;">
+<table role="presentation" class="main" width="480" cellpadding="0" cellspacing="0" border="0" bgcolor="#ffffff" style="width:100%;max-width:480px;">
+
+<tr>
+<td align="center" class="pad" style="padding:10px 28px;" bgcolor="#8c3b2c">
+<p style="margin:0;font-family:Arial,sans-serif;font-size:9.5px;font-weight:bold;letter-spacing:1.6px;text-transform:uppercase;color:#f8ece8;">
+Envoyé à votre ancienne adresse
+</p>
+</td>
+</tr>
+
+<tr>
+<td class="pad" style="padding:22px 28px 0;" bgcolor="#ffffff">
+<a href="{{ .SiteURL }}" style="font-family:Arial,sans-serif;font-size:12px;font-weight:bold;letter-spacing:2.6px;text-transform:uppercase;color:#321a13;display:inline-block;line-height:1;">
+{{ if .LogoURL }}<img src="{{ .LogoURL }}" width="36" height="36" alt="{{ if .ShopName }}{{ .ShopName }}{{ else }}ROSERA{{ end }}" style="width:36px;height:36px;display:block;border:0;font-family:Arial,sans-serif;font-size:8px;font-weight:bold;letter-spacing:0;line-height:36px;color:#321a13;text-align:center;">{{ else }}{{ if .ShopName }}{{ .ShopName }}{{ else }}ROSERA{{ end }}{{ end }}
+</a>
+<span style="display:block;padding-top:8px;font-family:Arial,sans-serif;font-size:9px;font-weight:bold;letter-spacing:1.8px;text-transform:uppercase;color:#a07f76;">Sécurité du compte</span>
+</td>
+</tr>
+
+{{ template "contenu" . }}
+
+<tr>
+<td class="pad" style="padding:20px 28px 26px;border-top:1px solid #ece7e4;" bgcolor="#ffffff">
+<p style="margin:0 0 8px;font-family:Arial,sans-serif;font-size:10.5px;line-height:1.7;color:#5a524e;">
+Répondez simplement à ce message pour nous joindre{{ if .ContactEmail }}, ou écrivez à <a href="mailto:{{ .ContactEmail }}" style="color:#8c3b2c;text-decoration:underline;">{{ .ContactEmail }}</a>{{ end }}{{ if .ContactPhone }} · {{ .ContactPhone }}{{ end }}.
+</p>
+<p style="margin:0;font-family:Arial,sans-serif;font-size:8px;line-height:1.6;color:#9a918c;">
+{{ .SiteURL }}
+&nbsp;·&nbsp;
+<a href="{{ .SiteURL }}/confidentialite" style="color:#9a918c;text-decoration:underline;">Confidentialité</a>
+{{ if .PostalAddress }}<br>{{ .PostalAddress }}{{ end }}
+<br>&copy; {{ if .ShopName }}{{ .ShopName }}{{ else }}ROSERA{{ end }}. Ce message est lié à votre compte.
+</p>
+</td>
+</tr>
+
+</table>
+</td>
+</tr>
+</table>
+</body>
+</html>

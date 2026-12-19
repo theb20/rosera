@@ -10,7 +10,231 @@ import (
 	"testing"
 
 	"github.com/theb20/rosera/backend/internal/database"
+	"github.com/theb20/rosera/backend/internal/mailer"
 )
+
+func TestEmailTemplateCatalogueRequiresAdminAndListsEmbeddedTemplates(t *testing.T) {
+	testAdminAuth(t)
+	handler := emailTemplatesHandler()
+
+	unauthorized := httptest.NewRecorder()
+	handler.ServeHTTP(unauthorized, httptest.NewRequest(http.MethodGet, "/v1/admin/email-templates", nil))
+	if unauthorized.Code != http.StatusUnauthorized {
+		t.Fatalf("unauthorized status = %d, want %d", unauthorized.Code, http.StatusUnauthorized)
+	}
+
+	request := httptest.NewRequest(http.MethodGet, "/v1/admin/email-templates", nil)
+	request.Header.Set("Authorization", "Bearer valid-test-token")
+	response := httptest.NewRecorder()
+	handler.ServeHTTP(response, request)
+	if response.Code != http.StatusOK {
+		t.Fatalf("authorized status = %d, response %s", response.Code, response.Body.String())
+	}
+
+	var result struct {
+		Items []struct {
+			ID         string `json:"id"`
+			HTMLFile   string `json:"htmlFile"`
+			TextFile   string `json:"textFile"`
+			LayoutFile string `json:"layoutFile"`
+			Category   string `json:"category"`
+			Trigger    string `json:"trigger"`
+			Recipient  string `json:"recipient"`
+			Subject    string `json:"subject"`
+		} `json:"items"`
+		Total int `json:"total"`
+	}
+	if err := json.Unmarshal(response.Body.Bytes(), &result); err != nil {
+		t.Fatal(err)
+	}
+	if result.Total != 18 || len(result.Items) != 18 {
+		t.Fatalf("catalogue contains %d templates (total %d), want 18", len(result.Items), result.Total)
+	}
+	for _, item := range result.Items {
+		if item.ID == "" || item.HTMLFile != item.ID+".html" ||
+			item.TextFile != item.ID+".txt" || item.LayoutFile != item.ID+"-layout.html" ||
+			item.Category == "" || item.Trigger == "" || item.Recipient == "" || item.Subject == "" {
+			t.Errorf("incomplete or inconsistent template entry: %+v", item)
+		}
+	}
+
+	writeRequest := httptest.NewRequest(http.MethodPost, "/v1/admin/email-templates", nil)
+	writeRequest.Header.Set("Authorization", "Bearer valid-test-token")
+	writeResponse := httptest.NewRecorder()
+	handler.ServeHTTP(writeResponse, writeRequest)
+	if writeResponse.Code != http.StatusMethodNotAllowed {
+		t.Fatalf("write status = %d, want %d", writeResponse.Code, http.StatusMethodNotAllowed)
+	}
+}
+
+func TestEmailTemplateTestRequiresAdminAndQueuesRenderedSample(t *testing.T) {
+	testAdminAuth(t)
+	t.Setenv("RESEND_API_KEY", "not-used-by-the-queue")
+	t.Setenv("MAIL_SECRET", strings.Repeat("s", 32))
+	db, err := database.Open(filepath.Join(t.TempDir(), "rosera.sqlite"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	handler := emailTemplateTestHandler(db)
+
+	unauthorized := httptest.NewRecorder()
+	handler.ServeHTTP(unauthorized, httptest.NewRequest(http.MethodPost, "/v1/admin/email-templates/bienvenue/test",
+		strings.NewReader(`{"recipient":"awa@example.test"}`)))
+	if unauthorized.Code != http.StatusUnauthorized {
+		t.Fatalf("unauthorized test-send status = %d, want %d", unauthorized.Code, http.StatusUnauthorized)
+	}
+
+	invalid := emailTemplateTestRequest(handler, "bienvenue", `{"recipient":"Awa <awa@example.test>"}`)
+	if invalid.Code != http.StatusBadRequest {
+		t.Fatalf("display-name recipient status = %d, want %d", invalid.Code, http.StatusBadRequest)
+	}
+
+	response := emailTemplateTestRequest(handler, "bienvenue", `{"recipient":"Awa@Example.Test"}`)
+	if response.Code != http.StatusAccepted {
+		t.Fatalf("test-send status = %d, response %s", response.Code, response.Body.String())
+	}
+	var queued emailTestResult
+	if err := json.Unmarshal(response.Body.Bytes(), &queued); err != nil {
+		t.Fatal(err)
+	}
+	if queued.ID == "" || queued.Status != "en-attente" || queued.Recipient != "awa@example.test" ||
+		queued.Template != "bienvenue" {
+		t.Fatalf("unexpected queued test response: %+v", queued)
+	}
+
+	var recipient, subject, html, text, key string
+	if err := db.QueryRow(`SELECT recipient,subject,html,text,idempotency_key FROM email_outbox WHERE id=?`,
+		queued.ID).Scan(&recipient, &subject, &html, &text, &key); err != nil {
+		t.Fatal(err)
+	}
+	if recipient != "awa@example.test" || !strings.HasPrefix(subject, "[TEST]") ||
+		html == "" || text == "" || !strings.HasPrefix(key, "email-test:") {
+		t.Fatalf("unexpected stored test email: recipient=%q subject=%q key=%q", recipient, subject, key)
+	}
+
+	statusRequest := httptest.NewRequest(http.MethodGet, "/v1/admin/email-tests/"+queued.ID, nil)
+	statusRequest.Header.Set("Authorization", "Bearer valid-test-token")
+	statusRequest.SetPathValue("id", queued.ID)
+	statusResponse := httptest.NewRecorder()
+	emailTestStatusHandler(db).ServeHTTP(statusResponse, statusRequest)
+	if statusResponse.Code != http.StatusOK {
+		t.Fatalf("test status lookup = %d, response %s", statusResponse.Code, statusResponse.Body.String())
+	}
+	var status emailTestResult
+	if err := json.Unmarshal(statusResponse.Body.Bytes(), &status); err != nil {
+		t.Fatal(err)
+	}
+	if status.ID != queued.ID || status.Status != "en-attente" {
+		t.Fatalf("status endpoint reported an unconfirmed send as complete: %+v", status)
+	}
+
+	unauthorizedStatus := httptest.NewRecorder()
+	emailTestStatusHandler(db).ServeHTTP(unauthorizedStatus,
+		httptest.NewRequest(http.MethodGet, "/v1/admin/email-tests/"+queued.ID, nil))
+	if unauthorizedStatus.Code != http.StatusUnauthorized {
+		t.Fatalf("unauthorized test status = %d, want %d", unauthorizedStatus.Code, http.StatusUnauthorized)
+	}
+}
+
+func TestEmailTemplateTestRejectsMissingProviderSuppressedAddressAndRateLimit(t *testing.T) {
+	testAdminAuth(t)
+	db, err := database.Open(filepath.Join(t.TempDir(), "rosera.sqlite"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	handler := emailTemplateTestHandler(db)
+
+	t.Setenv("RESEND_API_KEY", "")
+	if response := emailTemplateTestRequest(handler, "bienvenue", `{"recipient":"awa@example.test"}`); response.Code != http.StatusServiceUnavailable {
+		t.Fatalf("missing provider status = %d, want %d", response.Code, http.StatusServiceUnavailable)
+	}
+	t.Setenv("RESEND_API_KEY", "configured-for-test")
+
+	t.Setenv("MAIL_SECRET", "")
+	if response := emailTemplateTestRequest(handler, "mot-de-passe-oublie", `{"recipient":"awa@example.test"}`); response.Code != http.StatusServiceUnavailable {
+		t.Fatalf("missing encryption secret status = %d, want %d", response.Code, http.StatusServiceUnavailable)
+	}
+
+	if _, err := db.Exec(`INSERT INTO email_suppressions(email,reason,detail)
+		VALUES('blocked@example.test','rebond','test')`); err != nil {
+		t.Fatal(err)
+	}
+	if response := emailTemplateTestRequest(handler, "bienvenue", `{"recipient":"blocked@example.test"}`); response.Code != http.StatusConflict {
+		t.Fatalf("suppressed recipient status = %d, want %d", response.Code, http.StatusConflict)
+	}
+
+	for range emailTestRecipientLimit {
+		if response := emailTemplateTestRequest(handler, "bienvenue", `{"recipient":"awa@example.test"}`); response.Code != http.StatusAccepted {
+			t.Fatalf("test-send before limit status = %d, response %s", response.Code, response.Body.String())
+		}
+	}
+	if response := emailTemplateTestRequest(handler, "avis-publie", `{"recipient":"AWA@example.test"}`); response.Code != http.StatusTooManyRequests {
+		t.Fatalf("rate-limited test-send status = %d, want %d", response.Code, http.StatusTooManyRequests)
+	}
+}
+
+func TestPasswordResetTestEmailIsConfidentialAndHasOnlyAnInertLink(t *testing.T) {
+	testAdminAuth(t)
+	t.Setenv("RESEND_API_KEY", "configured-for-test")
+	t.Setenv("MAIL_SECRET", strings.Repeat("s", 32))
+	db, err := database.Open(filepath.Join(t.TempDir(), "rosera.sqlite"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+
+	response := emailTemplateTestRequest(emailTemplateTestHandler(db), "mot-de-passe-oublie",
+		`{"recipient":"awa@example.test"}`)
+	if response.Code != http.StatusAccepted {
+		t.Fatalf("password-reset test-send status = %d, response %s", response.Code, response.Body.String())
+	}
+	var html, text string
+	if err := db.QueryRow(`SELECT html,text FROM email_outbox WHERE template='mot-de-passe-oublie'`).
+		Scan(&html, &text); err != nil {
+		t.Fatal(err)
+	}
+	if !strings.HasPrefix(html, "rosera-encrypted:v1:") || !strings.HasPrefix(text, "rosera-encrypted:v1:") {
+		t.Fatal("password-reset test email was not encrypted before entering the outbox")
+	}
+}
+
+func TestEmailTestSamplesRenderEveryEmbeddedTemplate(t *testing.T) {
+	templates, err := mailer.CatalogueGabarits()
+	if err != nil {
+		t.Fatal(err)
+	}
+	renderer := mailer.Nouveau(nil, mailer.Boutique{Nom: "ROSERA", SiteURL: "https://example.test"}, mailer.Journal{}, nil)
+	for _, template := range templates {
+		message, err := exempleMessage(template, mailer.Boutique{Nom: "ROSERA", SiteURL: "https://example.test"})
+		if err != nil {
+			t.Errorf("%s: build sample: %v", template.ID, err)
+			continue
+		}
+		rendered, err := renderer.Rendre(message)
+		if err != nil {
+			t.Errorf("%s: render sample: %v", template.ID, err)
+			continue
+		}
+		if rendered.HTML == "" || rendered.Texte == "" || !strings.Contains(rendered.Objet, "[TEST]") {
+			t.Errorf("%s: incomplete test render: %+v", template.ID, rendered)
+		}
+		if template.ID == "mot-de-passe-oublie" &&
+			!strings.Contains(rendered.HTML, "EXEMPLE-INUTILISABLE") {
+			t.Error("password-reset test email must only contain an inert example link")
+		}
+	}
+}
+
+func emailTemplateTestRequest(handler http.Handler, templateID, body string) *httptest.ResponseRecorder {
+	request := httptest.NewRequest(http.MethodPost, "/v1/admin/email-templates/"+templateID+"/test", strings.NewReader(body))
+	request.Header.Set("Authorization", "Bearer valid-test-token")
+	request.SetPathValue("id", templateID)
+	response := httptest.NewRecorder()
+	handler.ServeHTTP(response, request)
+	return response
+}
 
 func testAdminAuth(t *testing.T) {
 	t.Helper()

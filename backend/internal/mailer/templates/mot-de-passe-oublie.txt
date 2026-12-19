@@ -2,7 +2,8 @@
 {{ if .Data.SousTitre }}
 {{ .Data.SousTitre }}
 {{ end }}
-{{ if .Data.Message }}{{ if .FirstName }}{{ .FirstName }}, {{ end }}{{ .Data.Message }}
+{{- if .Data.Message }}
+{{ if .FirstName }}{{ .FirstName }}, {{ end }}{{ .Data.Message }}
 {{ end }}
 {{- if .Data.ActionURL }}
 {{ .Data.ActionLabel }} :
@@ -13,5 +14,7 @@ Ce lien est valable {{ .Data.Validite }}, et une seule fois.
 {{- if .Data.SiCeNestPasVous }}
 {{ .Data.SiCeNestPasVous }}
 {{ end }}
-{{ .ShopName }}
-{{ .SiteURL }}
+{{ .ShopName }} ne vous demandera jamais votre mot de passe par courrier
+electronique.
+
+{{ .ShopName }} — {{ .SiteURL }}

@@ -202,7 +202,7 @@ GATEWAY_PORT="$GATEWAY_PORT" \
 p_gateway=$!
 pids="$pids $p_gateway"
 
-(cd "$ROOT_DIR" && exec ./node_modules/.bin/vite --host 127.0.0.1 --port "$STOREFRONT_PORT" --strictPort) &
+(cd "$ROOT_DIR" && exec ./node_modules/.bin/vite --host 0.0.0.0 --port "$STOREFRONT_PORT" --strictPort) &
 p_storefront=$!
 pids="$pids $p_storefront"
 (cd "$ROOT_DIR/admin" && exec ./node_modules/.bin/vite --host 127.0.0.1 --port "$BACKOFFICE_PORT" --strictPort) &

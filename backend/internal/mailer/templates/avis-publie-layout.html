@@ -1,0 +1,78 @@
+{{- /*
+Enveloppe du message « avis publié ».
+
+Éditoriale, parce qu'il n'y a que de bonnes nouvelles à porter : fond crème,
+grande italique, guillemet typographique en filigrane dans le corps. Le pied
+ouvre sur la boutique — c'est le seul message de modération où c'est de bon
+goût, puisqu'on remercie.
+*/ -}}
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="x-apple-disable-message-reformatting">
+<meta name="color-scheme" content="light">
+<meta name="supported-color-schemes" content="light">
+<title>{{ .Subject }}</title>
+<style>
+body { margin:0; padding:0; background-color:#ffffff; -webkit-text-size-adjust:100%; }
+table { border-collapse:collapse; border-spacing:0; }
+img { border:0; -ms-interpolation-mode:bicubic; }
+a { text-decoration:none; }
+@media only screen and (max-width:620px) {
+  .outer { padding:12px 8px !important; }
+  .main { width:100% !important; }
+  .pad { padding-left:22px !important; padding-right:22px !important; }
+  .headline { font-size:34px !important; }
+}
+</style>
+</head>
+<body>
+<div style="display:none;max-height:0;overflow:hidden;mso-hide:all;">{{ .Preheader }}</div>
+
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" bgcolor="#ffffff">
+<tr>
+<td align="center" class="outer" style="padding:30px 12px;">
+<table role="presentation" class="main" width="520" cellpadding="0" cellspacing="0" border="0" bgcolor="#f4ead8" style="width:100%;max-width:520px;">
+
+<tr>
+<td align="center" class="pad" style="padding:24px 30px 6px;" bgcolor="#f4ead8">
+<a href="{{ .SiteURL }}" style="font-family:Arial,sans-serif;font-size:13px;font-weight:bold;letter-spacing:2.6px;text-transform:uppercase;color:#59372b;display:inline-block;line-height:1;">
+{{ if .LogoURL }}<img src="{{ .LogoURL }}" width="40" height="40" alt="{{ if .ShopName }}{{ .ShopName }}{{ else }}ROSERA{{ end }}" style="width:40px;height:40px;display:block;margin:0 auto;border:0;font-family:Arial,sans-serif;font-size:8px;font-weight:bold;letter-spacing:0;line-height:40px;color:#59372b;text-align:center;">{{ else }}{{ if .ShopName }}{{ .ShopName }}{{ else }}ROSERA{{ end }}{{ end }}
+</a>
+<p style="margin:12px 0 0;font-family:Georgia,'Times New Roman',serif;font-size:12px;font-style:italic;color:#9a7d63;">
+la parole des clientes
+</p>
+</td>
+</tr>
+
+{{ template "contenu" . }}
+
+<tr>
+<td align="center" class="pad" style="padding:18px 30px 22px;" bgcolor="#e7d9c6">
+<p style="margin:0 0 8px;font-family:Arial,sans-serif;font-size:8.5px;font-weight:bold;letter-spacing:1.2px;text-transform:uppercase;color:#4a3126;">
+Parfum | Soin | Maquillage
+</p>
+<p style="margin:0 0 10px;font-family:Arial,sans-serif;font-size:9px;font-weight:bold;color:#4a3126;">
+<a href="{{ .SiteURL }}/catalogue" style="color:#4a3126;">Boutique</a>
+&nbsp;&nbsp;
+<a href="{{ .SiteURL }}/compte" style="color:#4a3126;">Mon espace</a>
+&nbsp;&nbsp;
+<a href="{{ .SiteURL }}/aide" style="color:#4a3126;">Aide</a>
+</p>
+<p style="margin:0;font-family:Arial,sans-serif;font-size:7.5px;line-height:1.6;color:#6e5a4d;">
+&copy; {{ if .ShopName }}{{ .ShopName }}{{ else }}ROSERA{{ end }}. Ce message est lié à l'avis que vous avez déposé.
+&nbsp;|&nbsp;
+<a href="{{ .SiteURL }}/confidentialite" style="color:#6e5a4d;text-decoration:underline;">Politique de confidentialité</a>
+{{ if .PostalAddress }}<br>{{ .PostalAddress }}{{ end }}
+</p>
+</td>
+</tr>
+
+</table>
+</td>
+</tr>
+</table>
+</body>
+</html>
