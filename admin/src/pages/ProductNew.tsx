@@ -10,6 +10,7 @@ import { Chip } from '../ui/Badge'
 import { BTN, BTN_GHOST, BTN_TEXT, INPUT, MUTED } from '../ui/tokens'
 import { nombre } from '../lib/columns'
 import { adminApi, chargerCouts, chargerReglagesFinance, fetchAdminProducts } from '../lib/api'
+import { erreursVariantes, normaliserNombreEntier } from '../lib/productVariantValidation'
 import { useAdminConfig } from '../lib/useAdminConfig'
 import {
   PARITE_EUR_XOF,
@@ -359,18 +360,8 @@ export default function ProductNew() {
   const avisErreur = !/^\d+$/.test(v.reviews) || !Number.isSafeInteger(Number(v.reviews))
     ? 'Le nombre d’avis doit être un entier positif ou nul.'
     : ''
-  const variantesInvalides =
-    variantes.some(
-      (variant) =>
-        !variant.id.trim() ||
-        !variant.label.trim() ||
-        !/^\d+$/.test(variant.price) ||
-        !Number.isSafeInteger(Number(variant.price)) ||
-        (variant.oldPrice !== '' &&
-          (!/^\d+$/.test(variant.oldPrice) || !Number.isSafeInteger(Number(variant.oldPrice)))) ||
-        (variant.stock !== '' &&
-          (!/^\d+$/.test(variant.stock) || !Number.isSafeInteger(Number(variant.stock)))),
-    ) || new Set(variantes.map((variant) => variant.id.trim())).size !== variantes.length
+  const erreursDeVariantes = erreursVariantes(variantes)
+  const variantesInvalides = erreursDeVariantes.length > 0
   const storyIncomplet = story.some((block) => !block.image.trim() || !block.text.trim())
   const imageList = images.split(/\r?\n/).map((image) => image.trim()).filter(Boolean)
 
@@ -389,7 +380,7 @@ export default function ProductNew() {
       champ: 'Contenances multiples',
       etape: 2,
       message: variantesInvalides
-        ? 'Chaque contenance doit avoir un identifiant unique, un nom visible par le client et des valeurs numériques valides.'
+        ? erreursDeVariantes.join(' ')
         : '',
     },
     {
@@ -446,9 +437,13 @@ export default function ProductNew() {
             variants: variantes.map((variant) => ({
               id: variant.id.trim(),
               label: variant.label.trim(),
-              price: Number(variant.price),
-              ...(variant.oldPrice !== '' ? { oldPrice: Number(variant.oldPrice) } : {}),
-              ...(variant.stock !== '' ? { stock: Number(variant.stock) } : {}),
+              price: Number(normaliserNombreEntier(variant.price)),
+              ...(normaliserNombreEntier(variant.oldPrice) !== ''
+                ? { oldPrice: Number(normaliserNombreEntier(variant.oldPrice)) }
+                : {}),
+              ...(normaliserNombreEntier(variant.stock) !== ''
+                ? { stock: Number(normaliserNombreEntier(variant.stock)) }
+                : {}),
             })),
           }
         : {}),
@@ -842,7 +837,7 @@ export default function ProductNew() {
                   </p>
                   {afficherErreurs && variantesInvalides && (
                     <p className="mt-2 text-[12px] text-[#c5221f]" role="alert">
-                      Chaque contenance doit avoir un identifiant unique, un nom visible par le client et des valeurs numériques valides.
+                      {erreursDeVariantes.join(' ')}
                     </p>
                   )}
                   {variantes.length > 0 && (
