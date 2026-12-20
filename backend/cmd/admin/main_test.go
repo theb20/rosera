@@ -1,6 +1,7 @@
 package main
 
 import (
+	"context"
 	"encoding/csv"
 	"encoding/json"
 	"net/http"
@@ -69,6 +70,126 @@ func TestEmailTemplateCatalogueRequiresAdminAndListsEmbeddedTemplates(t *testing
 	handler.ServeHTTP(writeResponse, writeRequest)
 	if writeResponse.Code != http.StatusMethodNotAllowed {
 		t.Fatalf("write status = %d, want %d", writeResponse.Code, http.StatusMethodNotAllowed)
+	}
+}
+
+func TestEmbeddedCanvaCopyPublishesExplicitlyAndCanBeDisabled(t *testing.T) {
+	testAdminAuth(t)
+	t.Setenv("RESEND_API_KEY", "test-resend-key")
+	db, err := database.Open(filepath.Join(t.TempDir(), "rosera.sqlite"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+
+	request := func(handler http.Handler, method, id string) *httptest.ResponseRecorder {
+		t.Helper()
+		req := httptest.NewRequest(method, "/v1/admin/email-templates/"+id+"/canva", nil)
+		req.Header.Set("Authorization", "Bearer valid-test-token")
+		req.SetPathValue("id", id)
+		response := httptest.NewRecorder()
+		handler.ServeHTTP(response, req)
+		return response
+	}
+
+	createdResponse := request(embeddedCanvaCopyHandler(db), http.MethodPost, "bienvenue")
+	if createdResponse.Code != http.StatusCreated {
+		t.Fatalf("create copy status=%d body=%s", createdResponse.Code, createdResponse.Body.String())
+	}
+	var created EmailTemplateRecord
+	if err := json.Unmarshal(createdResponse.Body.Bytes(), &created); err != nil {
+		t.Fatal(err)
+	}
+	if created.SourceTemplateID != "bienvenue" || created.Version != 1 {
+		t.Fatalf("unexpected linked draft: %+v", created)
+	}
+	reusedResponse := request(embeddedCanvaCopyHandler(db), http.MethodPost, "bienvenue")
+	var reused EmailTemplateRecord
+	if reusedResponse.Code != http.StatusOK || json.Unmarshal(reusedResponse.Body.Bytes(), &reused) != nil ||
+		reused.ID != created.ID {
+		t.Fatalf("copy endpoint was not idempotent: status=%d body=%s", reusedResponse.Code, reusedResponse.Body.String())
+	}
+
+	publishHandler := publishCanvaOverrideHandler(db)
+	if response := request(publishHandler, http.MethodPost, created.ID); response.Code != http.StatusConflict {
+		t.Fatalf("empty Canva draft publish status=%d body=%s", response.Code, response.Body.String())
+	}
+	tx, err := db.Begin()
+	if err != nil {
+		t.Fatal(err)
+	}
+	input := emailTemplateInput{
+		Name: created.Name, Description: created.Description, Category: created.Category,
+		Version: created.Version, Design: *created.Design,
+	}
+	updated, err := updateEmailTemplateContent(context.Background(), tx, created.ID, input,
+		"canva-design-1", `<p>Bonjour {{.FirstName}}</p>`, `Bonjour {{.FirstName}}`)
+	if err != nil {
+		tx.Rollback()
+		t.Fatal(err)
+	}
+	if err := tx.Commit(); err != nil {
+		t.Fatal(err)
+	}
+	if updated.Version != 2 || !updated.HasCanvaHTML {
+		t.Fatalf("import did not create an editable version: %+v", updated)
+	}
+	testResponse := emailTemplateTestRequest(emailTemplateTestHandler(db), created.ID,
+		`{"recipient":"awa@example.test"}`)
+	if testResponse.Code != http.StatusAccepted {
+		t.Fatalf("linked Canva draft test status=%d body=%s", testResponse.Code, testResponse.Body.String())
+	}
+	var queued emailTestResult
+	if err := json.Unmarshal(testResponse.Body.Bytes(), &queued); err != nil {
+		t.Fatal(err)
+	}
+	var testHTML string
+	if err := db.QueryRow(`SELECT html FROM email_outbox WHERE id=?`, queued.ID).Scan(&testHTML); err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(testHTML, "Bonjour Awa") {
+		t.Fatalf("linked Canva draft test did not render its template variables: %s", testHTML)
+	}
+
+	publishedResponse := request(publishHandler, http.MethodPost, created.ID)
+	var published EmailTemplateRecord
+	if publishedResponse.Code != http.StatusOK ||
+		json.Unmarshal(publishedResponse.Body.Bytes(), &published) != nil ||
+		!published.IsActive || published.PublishedVersion != published.Version {
+		t.Fatalf("publish status=%d body=%s", publishedResponse.Code, publishedResponse.Body.String())
+	}
+
+	listResponse := request(emailTemplatesHandler(db), http.MethodGet, "")
+	if listResponse.Code != http.StatusOK {
+		t.Fatalf("catalogue status=%d body=%s", listResponse.Code, listResponse.Body.String())
+	}
+	var listing struct {
+		Items []EmailTemplateRecord `json:"items"`
+	}
+	if err := json.Unmarshal(listResponse.Body.Bytes(), &listing); err != nil {
+		t.Fatal(err)
+	}
+	var linked *EmailTemplateRecord
+	for i := range listing.Items {
+		if listing.Items[i].ID == "bienvenue" {
+			linked = &listing.Items[i]
+			break
+		}
+		if listing.Items[i].ID == created.ID {
+			t.Fatal("linked Canva draft should be presented under its embedded template only")
+		}
+	}
+	if linked == nil || linked.CanvaTemplateID != created.ID || !linked.CanvaTemplateActive ||
+		linked.CanvaPublishedVersion != 2 || !linked.CanvaTemplateHasHTML {
+		t.Fatalf("embedded template did not expose its published Canva status: %+v", linked)
+	}
+
+	unpublishedResponse := request(unpublishCanvaOverrideHandler(db), http.MethodPost, created.ID)
+	var unpublished EmailTemplateRecord
+	if unpublishedResponse.Code != http.StatusOK ||
+		json.Unmarshal(unpublishedResponse.Body.Bytes(), &unpublished) != nil ||
+		unpublished.IsActive || unpublished.PublishedVersion != 2 {
+		t.Fatalf("unpublish status=%d body=%s", unpublishedResponse.Code, unpublishedResponse.Body.String())
 	}
 }
 

@@ -220,7 +220,16 @@ func (db *DB) migrate(ctx context.Context) error {
 	if err := db.migrateVersion19(ctx); err != nil {
 		return err
 	}
-	return db.migrateVersion20(ctx)
+	if err := db.migrateVersion20(ctx); err != nil {
+		return err
+	}
+	if err := db.migrateVersion21(ctx); err != nil {
+		return err
+	}
+	if err := db.migrateVersion22(ctx); err != nil {
+		return err
+	}
+	return db.migrateVersion23(ctx)
 }
 
 func (db *DB) migrateVersion2(ctx context.Context) error {
@@ -1234,6 +1243,116 @@ func (db *DB) migrateVersion20(ctx context.Context) error {
 	}
 	if err := tx.Commit(); err != nil {
 		return fmt.Errorf("commit schema migration 20: %w", err)
+	}
+	return nil
+}
+
+func (db *DB) migrateVersion21(ctx context.Context) error {
+	var version int
+	if err := db.QueryRowContext(ctx, `SELECT COALESCE(MAX(version), 0) FROM schema_migrations`).Scan(&version); err != nil {
+		return fmt.Errorf("read schema version: %w", err)
+	}
+	if version >= 21 {
+		return nil
+	}
+
+	tx, err := db.BeginTx(ctx, nil)
+	if err != nil {
+		return fmt.Errorf("begin schema migration 21: %w", err)
+	}
+	defer tx.Rollback()
+
+	for _, statement := range []string{
+		`ALTER TABLE email_templates ADD COLUMN canva_design_id TEXT NOT NULL DEFAULT ''`,
+		`ALTER TABLE email_templates ADD COLUMN html_content TEXT NOT NULL DEFAULT ''`,
+		`ALTER TABLE email_templates ADD COLUMN text_content TEXT NOT NULL DEFAULT ''`,
+		`ALTER TABLE email_template_versions ADD COLUMN canva_design_id TEXT NOT NULL DEFAULT ''`,
+		`ALTER TABLE email_template_versions ADD COLUMN html_content TEXT NOT NULL DEFAULT ''`,
+		`ALTER TABLE email_template_versions ADD COLUMN text_content TEXT NOT NULL DEFAULT ''`,
+		`CREATE TABLE IF NOT EXISTS canva_oauth_states (
+			state_hash TEXT PRIMARY KEY,
+			code_verifier_ciphertext TEXT NOT NULL,
+			admin_token_hash TEXT NOT NULL,
+			expires_at TEXT NOT NULL,
+			created_at TEXT NOT NULL
+		)`,
+		`CREATE INDEX IF NOT EXISTS idx_canva_oauth_states_expiry ON canva_oauth_states(expires_at)`,
+		`CREATE TABLE IF NOT EXISTS canva_connections (
+			id INTEGER PRIMARY KEY CHECK(id=1),
+			access_token_ciphertext TEXT NOT NULL,
+			refresh_token_ciphertext TEXT NOT NULL,
+			expires_at TEXT NOT NULL,
+			updated_at TEXT NOT NULL
+		)`,
+		`INSERT OR IGNORE INTO schema_migrations(version) VALUES (21)`,
+	} {
+		if _, err := tx.ExecContext(ctx, statement); err != nil {
+			return fmt.Errorf("apply database schema migration 21: %w", err)
+		}
+	}
+	if err := tx.Commit(); err != nil {
+		return fmt.Errorf("commit schema migration 21: %w", err)
+	}
+	return nil
+}
+
+func (db *DB) migrateVersion22(ctx context.Context) error {
+	var version int
+	if err := db.QueryRowContext(ctx, `SELECT COALESCE(MAX(version), 0) FROM schema_migrations`).Scan(&version); err != nil {
+		return fmt.Errorf("read schema version: %w", err)
+	}
+	if version >= 22 {
+		return nil
+	}
+
+	tx, err := db.BeginTx(ctx, nil)
+	if err != nil {
+		return fmt.Errorf("begin schema migration 22: %w", err)
+	}
+	defer tx.Rollback()
+
+	for _, statement := range []string{
+		`ALTER TABLE email_templates ADD COLUMN source_template_id TEXT NOT NULL DEFAULT ''`,
+		`ALTER TABLE email_templates ADD COLUMN is_active INTEGER NOT NULL DEFAULT 0 CHECK(is_active IN (0,1))`,
+		`CREATE UNIQUE INDEX IF NOT EXISTS idx_email_templates_source_active
+			ON email_templates(source_template_id) WHERE source_template_id <> '' AND is_active=1`,
+		`INSERT OR IGNORE INTO schema_migrations(version) VALUES (22)`,
+	} {
+		if _, err := tx.ExecContext(ctx, statement); err != nil {
+			return fmt.Errorf("apply database schema migration 22: %w", err)
+		}
+	}
+	if err := tx.Commit(); err != nil {
+		return fmt.Errorf("commit schema migration 22: %w", err)
+	}
+	return nil
+}
+
+func (db *DB) migrateVersion23(ctx context.Context) error {
+	var version int
+	if err := db.QueryRowContext(ctx, `SELECT COALESCE(MAX(version), 0) FROM schema_migrations`).Scan(&version); err != nil {
+		return fmt.Errorf("read schema version: %w", err)
+	}
+	if version >= 23 {
+		return nil
+	}
+
+	tx, err := db.BeginTx(ctx, nil)
+	if err != nil {
+		return fmt.Errorf("begin schema migration 23: %w", err)
+	}
+	defer tx.Rollback()
+
+	for _, statement := range []string{
+		`ALTER TABLE email_templates ADD COLUMN published_version INTEGER NOT NULL DEFAULT 0 CHECK(published_version >= 0)`,
+		`INSERT OR IGNORE INTO schema_migrations(version) VALUES (23)`,
+	} {
+		if _, err := tx.ExecContext(ctx, statement); err != nil {
+			return fmt.Errorf("apply database schema migration 23: %w", err)
+		}
+	}
+	if err := tx.Commit(); err != nil {
+		return fmt.Errorf("commit schema migration 23: %w", err)
 	}
 	return nil
 }

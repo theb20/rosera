@@ -48,13 +48,22 @@ func emailTemplatesHandler(db *database.DB) http.HandlerFunc {
 				TextFile: item.FichierTexte, LayoutFile: item.MiseEnPage, Source: "embedded", Status: "intégré",
 			})
 		}
+		if err := attachCanvaOverrides(r.Context(), db, records); err != nil {
+			log.Printf("load Canva overrides for embedded email templates: %v", err)
+			httpx.Error(w, http.StatusInternalServerError, "could not load Canva email template status")
+			return
+		}
 		custom, err := listEmailTemplates(r.Context(), db)
 		if err != nil {
 			log.Printf("load custom email templates: %v", err)
 			httpx.Error(w, http.StatusInternalServerError, "could not load custom email templates")
 			return
 		}
-		records = append(records, custom...)
+		for _, item := range custom {
+			if item.SourceTemplateID == "" {
+				records = append(records, item)
+			}
+		}
 		httpx.JSON(w, http.StatusOK, map[string]any{"items": records, "total": len(records)})
 	}
 }
@@ -136,7 +145,9 @@ func emailTemplateTestHandler(db *database.DB) http.HandlerFunc {
 			httpx.Error(w, http.StatusNotFound, "modèle d’e-mail inconnu")
 			return
 		}
-		if templateID == "mot-de-passe-oublie" && len(mailer.SecretDepuisEnv()) < 32 {
+		if (templateID == "mot-de-passe-oublie" ||
+			(custom != nil && custom.SourceTemplateID == "mot-de-passe-oublie")) &&
+			len(mailer.SecretDepuisEnv()) < 32 {
 			httpx.Error(w, http.StatusServiceUnavailable, "clé de chiffrement des e-mails confidentiels non configurée")
 			return
 		}
@@ -180,19 +191,74 @@ func emailTemplateTestHandler(db *database.DB) http.HandlerFunc {
 		envoyeur := mailer.Nouveau(db.DB, mailer.BoutiqueDepuisEnv(), transport, mailer.SecretDepuisEnv())
 		var id string
 		if custom != nil {
-			rendered, renderErr := renderCustomEmail(*custom.Design, mailer.BoutiqueDepuisEnv())
-			if renderErr != nil {
-				log.Printf("render sample for custom template %q: %v", templateID, renderErr)
+			boutique := mailer.BoutiqueDepuisEnv()
+			var rendered mailer.Rendu
+			if custom.HTMLContent != "" {
+				message := mailer.Message{
+					Gabarit: templateID, Nom: "Awa", A: recipient,
+					Cle: "email-test:" + uuid.NewString(), Objet: "[TEST] " + custom.Design.Subject,
+					Transactionnel: true,
+				}
+				if custom.SourceTemplateID != "" {
+					selected, found, lookupErr := embeddedEmailTemplate(custom.SourceTemplateID)
+					if lookupErr != nil {
+						log.Printf("load embedded template for Canva test %q: %v", templateID, lookupErr)
+						httpx.Error(w, http.StatusInternalServerError, "could not load embedded email template")
+						return
+					}
+					if !found {
+						httpx.Error(w, http.StatusConflict, "ce brouillon Canva n’est plus lié à un modèle intégré")
+						return
+					}
+					message, err = exempleMessage(selected, boutique)
+					if err != nil {
+						log.Printf("build sample for linked Canva template %q: %v", templateID, err)
+						httpx.Error(w, http.StatusUnprocessableEntity, "impossible de préparer ce modèle pour le test")
+						return
+					}
+					message.Gabarit = custom.SourceTemplateID
+					message.A = recipient
+					message.Cle = "email-test:" + uuid.NewString()
+					message.Transactionnel = true
+					message.Confidentiel = custom.SourceTemplateID == "mot-de-passe-oublie"
+				} else {
+					message.Donnees = mailer.DonneesBienvenue{
+						Prenom: "Awa", ActionURL: strings.TrimRight(boutique.SiteURL, "/") + "/compte",
+						ActionLabel: "Voir mon espace", Titre: "Bonjour Awa",
+						Preheader: "E-mail de test ROSERA.",
+					}
+				}
+				rendered, err = envoyeur.RendreCanva(message, custom.HTMLContent, custom.TextContent)
+				if err != nil {
+					log.Printf("render Canva email test %q: %v", templateID, err)
+					httpx.Error(w, http.StatusUnprocessableEntity, "le modèle n’a pas pu être rendu pour l’envoi")
+					return
+				}
+				if !strings.HasPrefix(rendered.Objet, "[TEST] ") {
+					rendered.Objet = "[TEST] " + rendered.Objet
+				}
+				message.Objet = rendered.Objet
+				id, err = envoyeur.EnqueueRendu(ctx, tx, message, rendered)
+			} else {
+				rendered, err = renderCustomEmail(*custom.Design, boutique)
+				if err != nil {
+					log.Printf("render sample for custom template %q: %v", templateID, err)
+					httpx.Error(w, http.StatusUnprocessableEntity, "le modèle n’a pas pu être rendu pour l’envoi")
+					return
+				}
+				message := mailer.Message{
+					Gabarit: templateID, Nom: "Awa", A: recipient,
+					Cle: "email-test:" + uuid.NewString(), Objet: "[TEST] " + rendered.Objet,
+					Transactionnel: true,
+				}
+				rendered.Objet = message.Objet
+				id, err = envoyeur.EnqueueRendu(ctx, tx, message, rendered)
+			}
+			if err != nil || strings.TrimSpace(rendered.HTML) == "" || strings.TrimSpace(rendered.Texte) == "" {
+				log.Printf("enqueue/render Canva sample for custom template %q: %v", templateID, err)
 				httpx.Error(w, http.StatusUnprocessableEntity, "le modèle n’a pas pu être rendu pour l’envoi")
 				return
 			}
-			message := mailer.Message{
-				Gabarit: templateID, Nom: "Awa", A: recipient,
-				Cle: "email-test:" + uuid.NewString(), Objet: "[TEST] " + rendered.Objet,
-				Transactionnel: true,
-			}
-			rendered.Objet = message.Objet
-			id, err = envoyeur.EnqueueRendu(ctx, tx, message, rendered)
 		} else {
 			message, buildErr := exempleMessage(*selected, mailer.BoutiqueDepuisEnv())
 			if buildErr != nil {

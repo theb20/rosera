@@ -113,3 +113,32 @@ dans la file partagée et attend la confirmation du fournisseur avant
 d’annoncer un envoi réussi. Elle requiert `RESEND_API_KEY`. Le test du
 gabarit de réinitialisation intégré exige aussi `MAIL_SECRET` (au moins
 32 octets) et utilise un lien fictif inutilisable.
+
+### Édition Canva
+
+Le panneau **Éditeur Canva** lance la connexion OAuth configurée par le
+backend. Sur un modèle intégré, **Créer une copie Canva** démarre un brouillon
+lié au modèle source, puis ouvre un design vide de type e-mail (le contenu
+ROSERA existant n’est pas transféré dans Canva). Après l’édition, revenez ici,
+choisissez **Importer Canva**, vérifiez **Aperçu Canva**, puis envoyez un test.
+L’import nettoie l’export HTML autonome, convertit les styles CSS en styles
+inline et crée une version restaurable. Les ressources images qui ne sont pas
+accessibles en HTTPS sont refusées plutôt que d’importer un modèle incomplet.
+Le rendu peut varier selon le client e-mail.
+
+Un import reste un brouillon et ne modifie pas les e-mails envoyés aux clients.
+Choisissez **Publier pour les clients** après vérification pour activer la
+version; une version importée ensuite ne remplace pas celle publiée tant que
+vous ne la publiez pas à son tour. **Désactiver Canva** rétablit le modèle Go
+intégré.
+
+Pour garder les informations dynamiques, ajoutez dans le contenu Canva les
+variables exactes telles que `{{.FirstName}}`, `{{.ShopName}}`,
+`{{.SiteURL}}`, `{{.ActionURL}}` et `{{.Data.Numero}}`. Les champs `Data`
+dépendent du modèle choisi ; le backend échappe les valeurs avant de rendre
+l’HTML.
+
+La connexion se fait dans Canva, hors du back-office. Configurez l’application
+Canva et ses identifiants côté backend avant d’utiliser le panneau ; le guide
+est dans `backend/README.md` (« Intégration Canva »). Aucun contenu n’est
+publié automatiquement dans les e-mails transactionnels.

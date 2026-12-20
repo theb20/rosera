@@ -16,7 +16,7 @@ func TestOpenAppliesRelationalSchema(t *testing.T) {
 	}
 	defer db.Close()
 
-	for _, table := range []string{"products", "brands", "categories", "customers", "orders", "order_items", "payments", "stock_movements", "order_status_history", "audit_events", "operations_records", "admin_sessions", "notifications", "expenses", "site_content", "carts", "email_templates", "email_template_versions"} {
+	for _, table := range []string{"products", "brands", "categories", "customers", "orders", "order_items", "payments", "stock_movements", "order_status_history", "audit_events", "operations_records", "admin_sessions", "notifications", "expenses", "site_content", "carts", "email_templates", "email_template_versions", "canva_oauth_states", "canva_connections"} {
 		var count int
 		if err := db.QueryRow(`SELECT count(*) FROM sqlite_master WHERE type='table' AND name=?`, table).Scan(&count); err != nil {
 			t.Fatal(err)
@@ -68,6 +68,28 @@ func TestOpenAppliesRelationalSchema(t *testing.T) {
 	}
 	if migrations != 1 {
 		t.Fatalf("expected migration 20 to be recorded, got %d", migrations)
+	}
+	if err := db.QueryRow(`SELECT count(*) FROM schema_migrations WHERE version=21`).Scan(&migrations); err != nil {
+		t.Fatal(err)
+	}
+	if migrations != 1 {
+		t.Fatalf("expected migration 21 to be recorded, got %d", migrations)
+	}
+	if err := db.QueryRow(`SELECT count(*) FROM schema_migrations WHERE version=22`).Scan(&migrations); err != nil {
+		t.Fatal(err)
+	}
+	if migrations != 1 {
+		t.Fatalf("expected migration 22 to be recorded, got %d", migrations)
+	}
+	if err := db.QueryRow(`SELECT count(*) FROM schema_migrations WHERE version=23`).Scan(&migrations); err != nil {
+		t.Fatal(err)
+	}
+	if migrations != 1 {
+		t.Fatalf("expected migration 23 to be recorded, got %d", migrations)
+	}
+	var publishedVersion int
+	if err := db.QueryRow(`SELECT published_version FROM email_templates LIMIT 1`).Scan(&publishedVersion); err != sql.ErrNoRows {
+		t.Fatalf("unexpected email template row: value=%d error=%v", publishedVersion, err)
 	}
 }
 

@@ -37,6 +37,11 @@ type Execer interface {
 	ExecContext(ctx context.Context, query string, args ...any) (sql.Result, error)
 }
 
+type QueryExecer interface {
+	Execer
+	QueryRowContext(ctx context.Context, query string, args ...any) *sql.Row
+}
+
 // Message est un e-mail prêt à partir.
 type Message struct {
 	// Clé d'idempotence : deux appels de même clé ne produisent qu'un envoi.
@@ -101,12 +106,30 @@ func delai(tentative int) time.Duration {
 // Le rendu a lieu ici, et non au moment de l'envoi, pour une raison de
 // fidélité : l'e-mail est figé tel qu'il devait partir. Si un gabarit change
 // demain, les messages déjà en file ne s'en trouvent pas réécrits.
-func (e *Envoyeur) Enqueue(ctx context.Context, db Execer, message Message) (string, error) {
+func (e *Envoyeur) Enqueue(ctx context.Context, db QueryExecer, message Message) (string, error) {
 	if err := validerMessage(message); err != nil {
 		return "", err
 	}
 
-	rendu, err := e.Rendre(message)
+	var publishedVersion int
+	var htmlContent, textContent sql.NullString
+	err := db.QueryRowContext(ctx, `SELECT t.published_version,v.html_content,v.text_content
+		FROM email_templates t
+		LEFT JOIN email_template_versions v ON v.template_id=t.id AND v.version=t.published_version
+		WHERE t.source_template_id=? AND t.is_active=1 AND t.status='brouillon'`,
+		message.Gabarit).Scan(&publishedVersion, &htmlContent, &textContent)
+	var rendu Rendu
+	if err == nil {
+		if publishedVersion < 1 || !htmlContent.Valid || !textContent.Valid ||
+			strings.TrimSpace(htmlContent.String) == "" || strings.TrimSpace(textContent.String) == "" {
+			return "", fmt.Errorf("published Canva template for %q has no complete version", message.Gabarit)
+		}
+		rendu, err = e.RendreCanva(message, htmlContent.String, textContent.String)
+	} else if errors.Is(err, sql.ErrNoRows) {
+		rendu, err = e.Rendre(message)
+	} else {
+		return "", fmt.Errorf("load published Canva template for %q: %w", message.Gabarit, err)
+	}
 	if err != nil {
 		return "", err
 	}

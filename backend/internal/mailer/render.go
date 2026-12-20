@@ -96,6 +96,67 @@ type DonneesBienvenue struct {
 // Les deux, toujours : un e-mail sans version texte est noté comme suspect
 // par les filtres, et illisible pour qui lit son courrier en texte brut.
 func (e *Envoyeur) Rendre(message Message) (Rendu, error) {
+	ctx, err := e.contexteMessage(message)
+	if err != nil {
+		return Rendu{}, err
+	}
+
+	enveloppe := message.Gabarit + "-layout.html"
+	html, err := htmltemplate.New(enveloppe).ParseFS(gabarits,
+		"templates/"+enveloppe, "templates/"+message.Gabarit+".html")
+	if err != nil {
+		return Rendu{}, fmt.Errorf("gabarit HTML %q: %w", message.Gabarit, err)
+	}
+	var corpsHTML bytes.Buffer
+	if err := html.ExecuteTemplate(&corpsHTML, enveloppe, ctx); err != nil {
+		return Rendu{}, fmt.Errorf("rendu HTML %q: %w", message.Gabarit, err)
+	}
+
+	texte, err := texttemplate.New(message.Gabarit+".txt").ParseFS(gabarits,
+		"templates/"+message.Gabarit+".txt")
+	if err != nil {
+		return Rendu{}, fmt.Errorf("gabarit texte %q: %w", message.Gabarit, err)
+	}
+	var corpsTexte bytes.Buffer
+	if err := texte.ExecuteTemplate(&corpsTexte, message.Gabarit+".txt", ctx); err != nil {
+		return Rendu{}, fmt.Errorf("rendu texte %q: %w", message.Gabarit, err)
+	}
+
+	return Rendu{
+		Objet: message.Objet,
+		HTML:  corpsHTML.String(),
+		Texte: strings.TrimSpace(corpsTexte.String()) + "\n",
+	}, nil
+}
+
+func (e *Envoyeur) RendreCanva(message Message, htmlContent, textContent string) (Rendu, error) {
+	ctx, err := e.contexteMessage(message)
+	if err != nil {
+		return Rendu{}, err
+	}
+	html, err := htmltemplate.New("canva-email").Parse(htmlContent)
+	if err != nil {
+		return Rendu{}, fmt.Errorf("parse Canva HTML for %q: %w", message.Gabarit, err)
+	}
+	var htmlBody bytes.Buffer
+	if err := html.Execute(&htmlBody, ctx); err != nil {
+		return Rendu{}, fmt.Errorf("render Canva HTML for %q: %w", message.Gabarit, err)
+	}
+	text, err := texttemplate.New("canva-email-text").Parse(textContent)
+	if err != nil {
+		return Rendu{}, fmt.Errorf("parse Canva text for %q: %w", message.Gabarit, err)
+	}
+	var textBody bytes.Buffer
+	if err := text.Execute(&textBody, ctx); err != nil {
+		return Rendu{}, fmt.Errorf("render Canva text for %q: %w", message.Gabarit, err)
+	}
+	if strings.TrimSpace(textBody.String()) == "" {
+		return Rendu{}, fmt.Errorf("Canva text for %q is empty", message.Gabarit)
+	}
+	return Rendu{Objet: message.Objet, HTML: htmlBody.String(), Texte: strings.TrimSpace(textBody.String()) + "\n"}, nil
+}
+
+func (e *Envoyeur) contexteMessage(message Message) (contexte, error) {
 	ctx := contexte{
 		ShopName:      e.boutique.Nom,
 		SiteURL:       strings.TrimRight(e.boutique.SiteURL, "/"),
@@ -145,52 +206,12 @@ func (e *Envoyeur) Rendre(message Message) (Rendu, error) {
 		ctx.ActionLabel = donnees.ActionLabel
 	case nil:
 	default:
-		return Rendu{}, fmt.Errorf("données inattendues pour le gabarit %q", message.Gabarit)
+		return contexte{}, fmt.Errorf("données inattendues pour le gabarit %q", message.Gabarit)
 	}
 	if ctx.Preheader == "" {
 		ctx.Preheader = message.Objet
 	}
-
-	// Chaque gabarit porte son enveloppe et son corps, et rien d'autre :
-	// « <gabarit>-layout.html » et « <gabarit>.html ». Aucun fichier n'est
-	// partagé entre deux messages.
-	//
-	// C'est un choix, et il se paie en répétitions : l'en-tête et le pied
-	// sont réécrits dix-huit fois. En échange, retoucher le reçu de paiement
-	// ne peut pas déplacer une ligne dans l'avis de suspension, et chaque
-	// message peut avoir la mise en page que son propos demande — une frise
-	// de livraison ici, un double filet de reçu là, rien du tout dans un
-	// message qui porte un lien de réinitialisation.
-	enveloppe := message.Gabarit + "-layout.html"
-	html, err := htmltemplate.New(enveloppe).ParseFS(gabarits,
-		"templates/"+enveloppe, "templates/"+message.Gabarit+".html")
-	if err != nil {
-		return Rendu{}, fmt.Errorf("gabarit HTML %q: %w", message.Gabarit, err)
-	}
-	var corpsHTML bytes.Buffer
-	if err := html.ExecuteTemplate(&corpsHTML, enveloppe, ctx); err != nil {
-		return Rendu{}, fmt.Errorf("rendu HTML %q: %w", message.Gabarit, err)
-	}
-
-	// Même principe côté texte : un seul fichier, propre au gabarit. La
-	// version texte n'est pas un sous-produit du HTML — elle porte les
-	// mêmes informations dans un autre ordre, celui qui se lit sans mise
-	// en forme — et elle vit donc à côté de lui, pas dedans.
-	texte, err := texttemplate.New(message.Gabarit+".txt").ParseFS(gabarits,
-		"templates/"+message.Gabarit+".txt")
-	if err != nil {
-		return Rendu{}, fmt.Errorf("gabarit texte %q: %w", message.Gabarit, err)
-	}
-	var corpsTexte bytes.Buffer
-	if err := texte.ExecuteTemplate(&corpsTexte, message.Gabarit+".txt", ctx); err != nil {
-		return Rendu{}, fmt.Errorf("rendu texte %q: %w", message.Gabarit, err)
-	}
-
-	return Rendu{
-		Objet: message.Objet,
-		HTML:  corpsHTML.String(),
-		Texte: strings.TrimSpace(corpsTexte.String()) + "\n",
-	}, nil
+	return ctx, nil
 }
 
 // BoutiqueDepuisEnv lit l'identité de la boutique dans l'environnement.

@@ -240,6 +240,53 @@ Pour livrer les e-mails en production, configurez `RESEND_API_KEY`, un
 publique réellement utilisée par le site. Sans clé Resend, aucun e-mail n'est
 envoyé et la file le marque comme abandonné plutôt que comme livré.
 
+## Intégration Canva
+
+La page `/emails` du back-office peut créer une copie Canva liée à un modèle
+intégré, puis importer son export HTML autonome comme brouillon versionné. Le
+design Canva est créé vide : le HTML existant du modèle intégré n’est pas
+converti en éléments Canva. L’import ne publie rien dans les déclencheurs
+transactionnels.
+Les feuilles CSS Canva sont converties en styles inline pour mieux préserver
+le rendu dans les clients e-mail, puis les exports sont nettoyés avant
+stockage ; seuls les liens et images HTTPS sont conservés. Une exportation
+qui dépend d’images locales est refusée. L’affichage peut malgré tout varier
+selon le client e-mail.
+
+Un modèle intégré n’est remplacé qu’après **Publier pour les clients**. La
+version publiée est conservée séparément de la version de travail : un nouvel
+import ou une restauration ne modifie pas les e-mails envoyés tant que cette
+version n’est pas publiée explicitement. **Désactiver Canva** revient
+immédiatement au gabarit Go intégré.
+
+Pour conserver le contenu dynamique, ajoutez dans Canva des variables Go
+exactes comme `{{.FirstName}}`, `{{.ShopName}}`, `{{.SiteURL}}`,
+`{{.ContactEmail}}`, `{{.ActionURL}}` ou `{{.ActionLabel}}`. Les champs propres
+à l’événement sont disponibles sous `{{.Data.*}}` (par exemple
+`{{.Data.Numero}}`, `{{.Data.Titre}}` ou `{{.Data.Message}}`). La version HTML
+est rendue avec échappement contextuel avant l’envoi ; le texte brut utilise
+les mêmes variables. Les champs `Data` dépendent du modèle intégré choisi.
+
+Créez une application Canva **private** dans le portail développeur, activez
+les scopes `design:content:read`, `design:content:write` et
+`design:meta:read`, puis inscrivez exactement l’URL de retour utilisée par le
+back-office (par exemple `https://admin.rosera.ci/emails`; en local,
+`http://127.0.0.1:5174/emails`). Configurez ces variables uniquement dans
+l’environnement du service backend :
+
+- `CANVA_CLIENT_ID`
+- `CANVA_CLIENT_SECRET`
+- `CANVA_REDIRECT_URI` — doit correspondre exactement à l’URL déclarée dans Canva.
+- `CANVA_TOKEN_ENCRYPTION_KEY` — secret aléatoire stable d’au moins 32 octets
+  (par exemple généré avec `openssl rand -base64 32`). Sa rotation nécessitera
+  de reconnecter le compte Canva.
+
+Le backend utilise OAuth Authorization Code avec PKCE ; les jetons d’accès et
+de renouvellement sont chiffrés dans SQLite et ne sont jamais renvoyés au
+navigateur. La clé de chiffrement ne doit pas être commitée. La connexion
+Canva doit être effectuée par un administrateur ROSERA autorisé à connecter le
+compte Canva partagé.
+
 ## Opérations administratives
 
 - `POST /v1/support/tickets` — reçoit une demande publique avec nom, e-mail,

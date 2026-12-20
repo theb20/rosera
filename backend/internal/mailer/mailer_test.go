@@ -107,6 +107,87 @@ func TestQueuedMessageIsRenderedThenSent(t *testing.T) {
 	}
 }
 
+func TestCanvaOverridePublishesOnlySelectedVersionAndCanBeDisabled(t *testing.T) {
+	envoyeur, _, db := banc(t)
+	ctx := context.Background()
+	const templateID = "custom-canva-welcome"
+	const sourceID = "bienvenue"
+	const draftHTML = `<p>CANVA {{.FirstName}} / {{.ShopName}}</p>`
+	const draftText = `CANVA {{.FirstName}}`
+	if _, err := db.Exec(`INSERT INTO email_templates
+		(id,name,category,design_json,version,status,source_template_id,html_content,text_content)
+		VALUES(?,?,?,'{}',2,'brouillon',?,?,?)`,
+		templateID, "Canva bienvenue", "Compte", sourceID, draftHTML, draftText); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := db.Exec(`INSERT INTO email_template_versions
+		(id,template_id,version,design_json,html_content,text_content)
+		VALUES(?,?,2,'{}',?,?)`, "version-2", templateID, draftHTML, draftText); err != nil {
+		t.Fatal(err)
+	}
+
+	queueAndRead := func(key string) string {
+		t.Helper()
+		message := bienvenue("awa@exemple.test")
+		message.Cle = key
+		id, err := envoyeur.Enqueue(ctx, db, message)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var html string
+		if err := db.QueryRow(`SELECT html FROM email_outbox WHERE id=?`, id).Scan(&html); err != nil {
+			t.Fatal(err)
+		}
+		return html
+	}
+	if html := queueAndRead("canva-draft"); strings.Contains(html, "CANVA") {
+		t.Fatal("an unpublished Canva draft changed a transactional email")
+	}
+
+	if _, err := db.Exec(`UPDATE email_templates SET is_active=1,published_version=2 WHERE id=?`, templateID); err != nil {
+		t.Fatal(err)
+	}
+	if html := queueAndRead("canva-published"); !strings.Contains(html, "CANVA Awa / ROSERA") {
+		t.Fatalf("published Canva version was not used: %s", html)
+	}
+	unsafe := bienvenue("awa@exemple.test")
+	unsafe.Cle = "canva-escaped"
+	unsafe.Donnees = DonneesBienvenue{Prenom: `<script>alert(1)</script>`}
+	id, err := envoyeur.Enqueue(ctx, db, unsafe)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var escapedHTML string
+	if err := db.QueryRow(`SELECT html FROM email_outbox WHERE id=?`, id).Scan(&escapedHTML); err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(escapedHTML, `<script>`) || !strings.Contains(escapedHTML, `&lt;script&gt;`) {
+		t.Fatalf("Canva template did not escape dynamic HTML values: %s", escapedHTML)
+	}
+
+	const nextDraftHTML = `<p>UNPUBLISHED {{.FirstName}}</p>`
+	if _, err := db.Exec(`UPDATE email_templates SET version=3,html_content=?,text_content=? WHERE id=?`,
+		nextDraftHTML, "UNPUBLISHED {{.FirstName}}", templateID); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := db.Exec(`INSERT INTO email_template_versions
+		(id,template_id,version,design_json,html_content,text_content)
+		VALUES(?,?,3,'{}',?,?)`, "version-3", templateID, nextDraftHTML, "UNPUBLISHED {{.FirstName}}"); err != nil {
+		t.Fatal(err)
+	}
+	if html := queueAndRead("canva-old-published"); !strings.Contains(html, "CANVA Awa / ROSERA") ||
+		strings.Contains(html, "UNPUBLISHED") {
+		t.Fatalf("an imported draft replaced the published version before publication: %s", html)
+	}
+
+	if _, err := db.Exec(`UPDATE email_templates SET is_active=0 WHERE id=?`, templateID); err != nil {
+		t.Fatal(err)
+	}
+	if html := queueAndRead("canva-disabled"); strings.Contains(html, "CANVA") {
+		t.Fatal("disabled Canva override continued to affect transactional email")
+	}
+}
+
 func TestConfidentialResetEmailIsEncryptedAtRestAndDecryptedForDelivery(t *testing.T) {
 	envoyeur, transporteur, db := banc(t)
 	ctx := context.Background()

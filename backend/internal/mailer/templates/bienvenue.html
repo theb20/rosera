@@ -42,6 +42,17 @@ margin:0 0 12px;">
 VOTRE COMPTE EST OUVERT
 </p>
 
+{{ if .FirstName }}
+<p style="font-family:'Montserrat',Arial,sans-serif;
+font-size:12px;
+font-weight:600;
+line-height:1.5;
+color:#FCE4E3;
+margin:0 0 10px;">
+Bonjour {{ .FirstName }},
+</p>
+{{ end }}
+
 <h1 style="font-family:'Montserrat',Arial,sans-serif;
 font-size:40px;
 font-weight:800;

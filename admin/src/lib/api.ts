@@ -98,7 +98,19 @@ export interface AdminEmailTemplate {
   source: 'embedded' | 'custom'
   status: string
   version?: number
+  publishedVersion?: number
   design?: AdminEmailDesign
+  hasCanvaDesign?: boolean
+  hasCanvaHTML?: boolean
+  sourceTemplateId?: string
+  isActive?: boolean
+  canvaTemplateId?: string
+  canvaTemplateVersion?: number
+  canvaPublishedVersion?: number
+  canvaTemplateStatus?: string
+  canvaTemplateHasDesign?: boolean
+  canvaTemplateHasHTML?: boolean
+  canvaTemplateActive?: boolean
 }
 
 export interface AdminEmailDesign {
@@ -164,6 +176,57 @@ export const previewAdminEmailTemplate = (design: AdminEmailDesign) =>
     method: 'POST',
     body: JSON.stringify(design),
   })
+
+export interface AdminCanvaStatus {
+  configured: boolean
+  connected: boolean
+}
+
+export const fetchAdminCanvaStatus = () => adminApi<AdminCanvaStatus>('/v1/admin/canva/status')
+
+export const startAdminCanvaOAuth = () =>
+  adminApi<{ authorizationUrl: string }>('/v1/admin/canva/oauth/start', { method: 'POST' })
+
+export const completeAdminCanvaOAuth = (code: string, state: string) =>
+  adminApi<AdminCanvaStatus>('/v1/admin/canva/oauth/callback', {
+    method: 'POST',
+    body: JSON.stringify({ code, state }),
+  })
+
+export const createOrOpenAdminCanvaDesign = (templateId: string) =>
+  adminApi<{ designId: string; editUrl: string }>(
+    `/v1/admin/email-templates/${encodeURIComponent(templateId)}/canva/design`,
+    { method: 'POST' },
+  )
+
+export const importAdminCanvaDesign = (templateId: string) =>
+  adminApi<AdminEmailTemplate>(
+    `/v1/admin/email-templates/${encodeURIComponent(templateId)}/canva/import`,
+    { method: 'POST' },
+  )
+
+export const createAdminCanvaCopyForEmbedded = (templateId: string) =>
+  adminApi<AdminEmailTemplate>(
+    `/v1/admin/email-templates/${encodeURIComponent(templateId)}/canva/customize`,
+    { method: 'POST' },
+  )
+
+export const publishAdminCanvaTemplate = (templateId: string) =>
+  adminApi<AdminEmailTemplate>(
+    `/v1/admin/email-templates/${encodeURIComponent(templateId)}/canva/publish`,
+    { method: 'POST' },
+  )
+
+export const unpublishAdminCanvaTemplate = (templateId: string) =>
+  adminApi<AdminEmailTemplate>(
+    `/v1/admin/email-templates/${encodeURIComponent(templateId)}/canva/unpublish`,
+    { method: 'POST' },
+  )
+
+export const fetchAdminCanvaTemplatePreview = (templateId: string) =>
+  adminApi<{ subject: string; html: string; text: string }>(
+    `/v1/admin/email-templates/${encodeURIComponent(templateId)}/canva/preview`,
+  )
 
 export interface AdminEmailTest {
   id: string

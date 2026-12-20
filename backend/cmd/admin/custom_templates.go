@@ -41,22 +41,37 @@ type EmailDesign struct {
 }
 
 type EmailTemplateRecord struct {
-	ID          string       `json:"id"`
-	Name        string       `json:"name"`
-	Description string       `json:"description"`
-	Category    string       `json:"category"`
-	Trigger     string       `json:"trigger,omitempty"`
-	Recipient   string       `json:"recipient,omitempty"`
-	Subject     string       `json:"subject"`
-	HTMLFile    string       `json:"htmlFile,omitempty"`
-	TextFile    string       `json:"textFile,omitempty"`
-	LayoutFile  string       `json:"layoutFile,omitempty"`
-	Source      string       `json:"source"`
-	Status      string       `json:"status"`
-	Version     int          `json:"version,omitempty"`
-	Design      *EmailDesign `json:"design,omitempty"`
-	CreatedAt   string       `json:"createdAt,omitempty"`
-	UpdatedAt   string       `json:"updatedAt,omitempty"`
+	ID                     string       `json:"id"`
+	Name                   string       `json:"name"`
+	Description            string       `json:"description"`
+	Category               string       `json:"category"`
+	Trigger                string       `json:"trigger,omitempty"`
+	Recipient              string       `json:"recipient,omitempty"`
+	Subject                string       `json:"subject"`
+	HTMLFile               string       `json:"htmlFile,omitempty"`
+	TextFile               string       `json:"textFile,omitempty"`
+	LayoutFile             string       `json:"layoutFile,omitempty"`
+	Source                 string       `json:"source"`
+	Status                 string       `json:"status"`
+	Version                int          `json:"version,omitempty"`
+	PublishedVersion       int          `json:"publishedVersion,omitempty"`
+	Design                 *EmailDesign `json:"design,omitempty"`
+	CreatedAt              string       `json:"createdAt,omitempty"`
+	UpdatedAt              string       `json:"updatedAt,omitempty"`
+	HasCanvaDesign         bool         `json:"hasCanvaDesign"`
+	HasCanvaHTML           bool         `json:"hasCanvaHTML"`
+	SourceTemplateID       string       `json:"sourceTemplateId,omitempty"`
+	IsActive               bool         `json:"isActive"`
+	CanvaTemplateID        string       `json:"canvaTemplateId,omitempty"`
+	CanvaTemplateVersion   int          `json:"canvaTemplateVersion,omitempty"`
+	CanvaPublishedVersion  int          `json:"canvaPublishedVersion,omitempty"`
+	CanvaTemplateStatus    string       `json:"canvaTemplateStatus,omitempty"`
+	CanvaTemplateHasDesign bool         `json:"canvaTemplateHasDesign"`
+	CanvaTemplateHasHTML   bool         `json:"canvaTemplateHasHTML"`
+	CanvaTemplateActive    bool         `json:"canvaTemplateActive"`
+	CanvaDesignID          string       `json:"-"`
+	HTMLContent            string       `json:"-"`
+	TextContent            string       `json:"-"`
 }
 
 type emailTemplateInput struct {
@@ -68,11 +83,15 @@ type emailTemplateInput struct {
 }
 
 type emailTemplateVersion struct {
-	ID        string      `json:"id"`
-	Version   int         `json:"version"`
-	Design    EmailDesign `json:"design"`
-	CreatedBy string      `json:"createdBy"`
-	CreatedAt string      `json:"createdAt"`
+	ID            string      `json:"id"`
+	Version       int         `json:"version"`
+	Design        EmailDesign `json:"design"`
+	CreatedBy     string      `json:"createdBy"`
+	CreatedAt     string      `json:"createdAt"`
+	HasCanvaHTML  bool        `json:"hasCanvaHTML"`
+	CanvaDesignID string      `json:"-"`
+	HTMLContent   string      `json:"-"`
+	TextContent   string      `json:"-"`
 }
 
 func emailTemplateCreateHandler(db *database.DB) http.HandlerFunc {
@@ -181,14 +200,40 @@ func emailTemplateDeleteHandler(db *database.DB) http.HandlerFunc {
 			httpx.Error(w, http.StatusForbidden, "un modèle intégré ne peut pas être supprimé")
 			return
 		}
-		result, err := db.ExecContext(r.Context(), `DELETE FROM email_templates WHERE id=?`, id)
+		tx, err := db.BeginTx(r.Context(), nil)
+		if err != nil {
+			httpx.Error(w, http.StatusServiceUnavailable, "could not delete email template")
+			return
+		}
+		defer tx.Rollback()
+		result, err := tx.ExecContext(r.Context(), `DELETE FROM email_templates WHERE id=? AND is_active=0`, id)
 		if err != nil {
 			log.Printf("delete email template %s: %v", id, err)
 			httpx.Error(w, http.StatusInternalServerError, "could not delete email template")
 			return
 		}
-		if count, _ := result.RowsAffected(); count == 0 {
-			httpx.Error(w, http.StatusNotFound, "modèle personnalisé introuvable")
+		count, err := result.RowsAffected()
+		if err != nil {
+			httpx.Error(w, http.StatusInternalServerError, "could not confirm email template deletion")
+			return
+		}
+		if count == 0 {
+			var active int
+			err := tx.QueryRowContext(r.Context(), `SELECT is_active FROM email_templates WHERE id=?`, id).Scan(&active)
+			if errors.Is(err, sql.ErrNoRows) {
+				httpx.Error(w, http.StatusNotFound, "modèle personnalisé introuvable")
+			} else if err != nil {
+				log.Printf("check email template before deletion: %v", err)
+				httpx.Error(w, http.StatusInternalServerError, "could not delete email template")
+			} else if active == 1 {
+				httpx.Error(w, http.StatusConflict, "désactivez d’abord le remplacement Canva avant de supprimer ce modèle")
+			} else {
+				httpx.Error(w, http.StatusNotFound, "modèle personnalisé introuvable")
+			}
+			return
+		}
+		if err := tx.Commit(); err != nil {
+			httpx.Error(w, http.StatusInternalServerError, "could not delete email template")
 			return
 		}
 		w.WriteHeader(http.StatusNoContent)
@@ -229,6 +274,27 @@ func emailTemplateDuplicateHandler(db *database.DB) http.HandlerFunc {
 			httpx.Error(w, http.StatusInternalServerError, "could not duplicate email template")
 			return
 		}
+		if source.HTMLContent != "" {
+			if _, err := tx.ExecContext(r.Context(), `UPDATE email_templates SET html_content=?,text_content=? WHERE id=?`,
+				source.HTMLContent, source.TextContent, record.ID); err != nil {
+				log.Printf("copy Canva HTML to duplicated template: %v", err)
+				httpx.Error(w, http.StatusInternalServerError, "could not duplicate email template")
+				return
+			}
+			if _, err := tx.ExecContext(r.Context(), `UPDATE email_template_versions
+				SET html_content=?,text_content=? WHERE template_id=? AND version=1`,
+				source.HTMLContent, source.TextContent, record.ID); err != nil {
+				log.Printf("version copied Canva HTML for duplicated template: %v", err)
+				httpx.Error(w, http.StatusInternalServerError, "could not duplicate email template")
+				return
+			}
+			record, err = loadEmailTemplate(r.Context(), tx, record.ID)
+			if err != nil {
+				log.Printf("reload duplicated Canva template: %v", err)
+				httpx.Error(w, http.StatusInternalServerError, "could not duplicate email template")
+				return
+			}
+		}
 		if err := tx.Commit(); err != nil {
 			log.Printf("commit email template duplicate: %v", err)
 			httpx.Error(w, http.StatusInternalServerError, "could not duplicate email template")
@@ -246,7 +312,8 @@ func emailTemplateVersionsHandler(db *database.DB) http.HandlerFunc {
 		if !requireAdmin(w, r) {
 			return
 		}
-		rows, err := db.QueryContext(r.Context(), `SELECT id,version,design_json,created_by,created_at
+		rows, err := db.QueryContext(r.Context(), `SELECT id,version,design_json,created_by,created_at,
+			canva_design_id,html_content,text_content
 			FROM email_template_versions WHERE template_id=? ORDER BY version DESC`, r.PathValue("id"))
 		if err != nil {
 			log.Printf("list email template versions: %v", err)
@@ -258,10 +325,12 @@ func emailTemplateVersionsHandler(db *database.DB) http.HandlerFunc {
 		for rows.Next() {
 			var item emailTemplateVersion
 			var design string
-			if err := rows.Scan(&item.ID, &item.Version, &design, &item.CreatedBy, &item.CreatedAt); err != nil {
+			if err := rows.Scan(&item.ID, &item.Version, &design, &item.CreatedBy, &item.CreatedAt,
+				&item.CanvaDesignID, &item.HTMLContent, &item.TextContent); err != nil {
 				httpx.Error(w, http.StatusInternalServerError, "could not read template history")
 				return
 			}
+			item.HasCanvaHTML = item.HTMLContent != ""
 			if err := json.Unmarshal([]byte(design), &item.Design); err != nil {
 				log.Printf("invalid template version %s: %v", item.ID, err)
 				httpx.Error(w, http.StatusInternalServerError, "stored template version is invalid")
@@ -298,6 +367,7 @@ func emailTemplateRestoreHandler(db *database.DB) http.HandlerFunc {
 		}
 		defer tx.Rollback()
 		var designJSON string
+		var previous emailTemplateVersion
 		if err := tx.QueryRowContext(r.Context(), `SELECT design_json FROM email_template_versions
 			WHERE id=? AND template_id=?`, versionID, id).Scan(&designJSON); err != nil {
 			if errors.Is(err, sql.ErrNoRows) {
@@ -314,6 +384,13 @@ func emailTemplateRestoreHandler(db *database.DB) http.HandlerFunc {
 			httpx.Error(w, http.StatusInternalServerError, "stored template version is invalid")
 			return
 		}
+		if err := tx.QueryRowContext(r.Context(), `SELECT canva_design_id,html_content,text_content
+			FROM email_template_versions WHERE id=? AND template_id=?`, versionID, id).
+			Scan(&previous.CanvaDesignID, &previous.HTMLContent, &previous.TextContent); err != nil {
+			log.Printf("read email template version content for restore: %v", err)
+			httpx.Error(w, http.StatusInternalServerError, "could not restore email template")
+			return
+		}
 		var input emailTemplateInput
 		var currentVersion int
 		if err := tx.QueryRowContext(r.Context(), `SELECT name,description,category,version FROM email_templates WHERE id=?`,
@@ -322,7 +399,8 @@ func emailTemplateRestoreHandler(db *database.DB) http.HandlerFunc {
 			return
 		}
 		input.Version, input.Design = currentVersion, design
-		record, err := updateEmailTemplate(r.Context(), tx, id, input)
+		record, err := updateEmailTemplateContent(r.Context(), tx, id, input,
+			previous.CanvaDesignID, previous.HTMLContent, previous.TextContent)
 		if err != nil {
 			log.Printf("restore email template %s: %v", id, err)
 			httpx.Error(w, http.StatusInternalServerError, "could not restore email template")
@@ -448,10 +526,15 @@ func loadEmailTemplate(ctx context.Context, db interface {
 }, id string) (EmailTemplateRecord, error) {
 	var record EmailTemplateRecord
 	var designJSON string
-	err := db.QueryRowContext(ctx, `SELECT id,name,description,category,design_json,version,status,created_at,updated_at
+	var active int
+	var publishedVersion int
+	err := db.QueryRowContext(ctx, `SELECT id,name,description,category,design_json,version,status,created_at,updated_at,
+		canva_design_id,html_content,text_content,source_template_id,is_active,published_version
 		FROM email_templates WHERE id=?`, id).Scan(
 		&record.ID, &record.Name, &record.Description, &record.Category, &designJSON,
-		&record.Version, &record.Status, &record.CreatedAt, &record.UpdatedAt)
+		&record.Version, &record.Status, &record.CreatedAt, &record.UpdatedAt,
+		&record.CanvaDesignID, &record.HTMLContent, &record.TextContent,
+		&record.SourceTemplateID, &active, &publishedVersion)
 	if err != nil {
 		return EmailTemplateRecord{}, err
 	}
@@ -460,11 +543,16 @@ func loadEmailTemplate(ctx context.Context, db interface {
 	}
 	record.Source = "custom"
 	record.Subject = record.Design.Subject
+	record.HasCanvaDesign = record.CanvaDesignID != ""
+	record.HasCanvaHTML = record.HTMLContent != ""
+	record.IsActive = active == 1
+	record.PublishedVersion = publishedVersion
 	return record, nil
 }
 
 func listEmailTemplates(ctx context.Context, db *database.DB) ([]EmailTemplateRecord, error) {
-	rows, err := db.QueryContext(ctx, `SELECT id,name,description,category,design_json,version,status,created_at,updated_at
+	rows, err := db.QueryContext(ctx, `SELECT id,name,description,category,design_json,version,status,created_at,updated_at,
+		canva_design_id,html_content,text_content,source_template_id,is_active,published_version
 		FROM email_templates ORDER BY updated_at DESC,id`)
 	if err != nil {
 		return nil, err
@@ -474,15 +562,23 @@ func listEmailTemplates(ctx context.Context, db *database.DB) ([]EmailTemplateRe
 	for rows.Next() {
 		var item EmailTemplateRecord
 		var designJSON string
+		var active int
+		var publishedVersion int
 		if err := rows.Scan(&item.ID, &item.Name, &item.Description, &item.Category, &designJSON,
-			&item.Version, &item.Status, &item.CreatedAt, &item.UpdatedAt); err != nil {
+			&item.Version, &item.Status, &item.CreatedAt, &item.UpdatedAt,
+			&item.CanvaDesignID, &item.HTMLContent, &item.TextContent,
+			&item.SourceTemplateID, &active, &publishedVersion); err != nil {
 			return nil, err
 		}
+		item.IsActive = active == 1
+		item.PublishedVersion = publishedVersion
 		if err := json.Unmarshal([]byte(designJSON), &item.Design); err != nil {
 			return nil, fmt.Errorf("decode email template %s: %w", item.ID, err)
 		}
 		item.Source = "custom"
 		item.Subject = item.Design.Subject
+		item.HasCanvaDesign = item.CanvaDesignID != ""
+		item.HasCanvaHTML = item.HTMLContent != ""
 		items = append(items, item)
 	}
 	return items, rows.Err()
@@ -510,6 +606,15 @@ func insertEmailTemplate(ctx context.Context, tx *sql.Tx, input emailTemplateInp
 }
 
 func updateEmailTemplate(ctx context.Context, tx *sql.Tx, id string, input emailTemplateInput) (EmailTemplateRecord, error) {
+	var canvaDesignID string
+	if err := tx.QueryRowContext(ctx, `SELECT canva_design_id FROM email_templates WHERE id=?`, id).Scan(&canvaDesignID); err != nil {
+		return EmailTemplateRecord{}, err
+	}
+	return updateEmailTemplateContent(ctx, tx, id, input, canvaDesignID, "", "")
+}
+
+func updateEmailTemplateContent(ctx context.Context, tx *sql.Tx, id string, input emailTemplateInput,
+	canvaDesignID, htmlContent, textContent string) (EmailTemplateRecord, error) {
 	var currentVersion int
 	if err := tx.QueryRowContext(ctx, `SELECT version FROM email_templates WHERE id=?`, id).Scan(&currentVersion); err != nil {
 		return EmailTemplateRecord{}, err
@@ -524,9 +629,9 @@ func updateEmailTemplate(ctx context.Context, tx *sql.Tx, id string, input email
 	}
 	now := time.Now().UTC().Format(time.RFC3339Nano)
 	result, err := tx.ExecContext(ctx, `UPDATE email_templates SET name=?,description=?,category=?,
-		design_json=?,version=?,updated_at=? WHERE id=? AND version=?`,
+		design_json=?,version=?,updated_at=?,canva_design_id=?,html_content=?,text_content=? WHERE id=? AND version=?`,
 		strings.TrimSpace(input.Name), strings.TrimSpace(input.Description), input.Category,
-		string(designJSON), nextVersion, now, id, currentVersion)
+		string(designJSON), nextVersion, now, canvaDesignID, htmlContent, textContent, id, currentVersion)
 	if err != nil {
 		return EmailTemplateRecord{}, err
 	}
@@ -536,8 +641,9 @@ func updateEmailTemplate(ctx context.Context, tx *sql.Tx, id string, input email
 		return EmailTemplateRecord{}, errEmailTemplateConflict
 	}
 	if _, err := tx.ExecContext(ctx, `INSERT INTO email_template_versions
-		(id,template_id,version,design_json,created_by,created_at) VALUES(?,?,?,?,?,?)`,
-		uuid.NewString(), id, nextVersion, string(designJSON), "admin", now); err != nil {
+		(id,template_id,version,design_json,created_by,created_at,canva_design_id,html_content,text_content)
+		VALUES(?,?,?,?,?,?,?,?,?)`,
+		uuid.NewString(), id, nextVersion, string(designJSON), "admin", now, canvaDesignID, htmlContent, textContent); err != nil {
 		return EmailTemplateRecord{}, err
 	}
 	return loadEmailTemplate(ctx, tx, id)

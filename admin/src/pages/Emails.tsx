@@ -1,22 +1,32 @@
-import { Fragment, useEffect, useMemo, useState, type FormEvent } from 'react'
+import { Fragment, useEffect, useMemo, useRef, useState, type FormEvent } from 'react'
 import { Copy, Download, Eye, History, Pencil, Plus, RotateCcw, Save, Search, Trash2 } from 'lucide-react'
 import writeXlsxFile from 'write-excel-file/browser'
 import {
+  completeAdminCanvaOAuth,
+  createAdminCanvaCopyForEmbedded,
   createAdminEmailTemplate,
+  createOrOpenAdminCanvaDesign,
   deleteAdminEmailTemplate,
   duplicateAdminEmailTemplate,
   enqueueAdminEmailTest,
+  fetchAdminCanvaStatus,
+  fetchAdminCanvaTemplatePreview,
   fetchAdminEmailTestStatus,
   fetchAdminEmailTemplateVersions,
   fetchAdminEmailTemplates,
+  importAdminCanvaDesign,
+  publishAdminCanvaTemplate,
   previewAdminEmailTemplate,
   restoreAdminEmailTemplateVersion,
+  startAdminCanvaOAuth,
+  unpublishAdminCanvaTemplate,
   updateAdminEmailTemplate,
   type AdminEmailDesign,
   type AdminEmailTest,
   type AdminEmailTemplate,
   type AdminEmailTemplateInput,
   type AdminEmailTemplateVersion,
+  type AdminCanvaStatus,
 } from '../lib/api'
 import Card from '../ui/Card'
 import PageHeader from '../ui/PageHeader'
@@ -53,6 +63,18 @@ const nouveauModele: AdminEmailTemplateInput = {
   design: designInitiale,
 }
 
+function canvaTemplateTarget(item: AdminEmailTemplate): AdminEmailTemplate {
+  if (item.source !== 'embedded' || !item.canvaTemplateId) return item
+  return {
+    ...item,
+    id: item.canvaTemplateId,
+    source: 'custom',
+    version: item.canvaTemplateVersion,
+    hasCanvaDesign: item.canvaTemplateHasDesign,
+    hasCanvaHTML: item.canvaTemplateHasHTML,
+  }
+}
+
 export default function Emails() {
   const [items, setItems] = useState<AdminEmailTemplate[]>([])
   const [total, setTotal] = useState(0)
@@ -75,6 +97,17 @@ export default function Emails() {
   const [previewHtml, setPreviewHtml] = useState('')
   const [historyFor, setHistoryFor] = useState('')
   const [versions, setVersions] = useState<AdminEmailTemplateVersion[]>([])
+  const [canvaStatus, setCanvaStatus] = useState<AdminCanvaStatus | null>(null)
+  const [canvaLoading, setCanvaLoading] = useState(true)
+  const [canvaError, setCanvaError] = useState('')
+  const [canvaBusyFor, setCanvaBusyFor] = useState('')
+  const [canvaBusyAction, setCanvaBusyAction] = useState<'open' | 'import' | 'create' | 'publish' | 'unpublish' | ''>('')
+  const [canvaPreviewFor, setCanvaPreviewFor] = useState('')
+  const [canvaPreviewHtml, setCanvaPreviewHtml] = useState('')
+  const canvaOAuthCallbackPending = useRef(
+    new URL(window.location.href).searchParams.has('code') ||
+      new URL(window.location.href).searchParams.has('state'),
+  )
 
   async function reloadTemplates() {
     const result = await fetchAdminEmailTemplates()
@@ -100,6 +133,54 @@ export default function Emails() {
     return () => {
       active = false
     }
+  }, [])
+
+  useEffect(() => {
+    if (canvaOAuthCallbackPending.current) {
+      setCanvaLoading(false)
+      return
+    }
+    let active = true
+    fetchAdminCanvaStatus()
+      .then((status) => {
+        if (active) setCanvaStatus(status)
+      })
+      .catch((cause: unknown) => {
+        if (active) setCanvaError(cause instanceof Error ? cause.message : 'Impossible de vérifier Canva.')
+      })
+      .finally(() => {
+        if (active) setCanvaLoading(false)
+      })
+    return () => {
+      active = false
+    }
+  }, [])
+
+  useEffect(() => {
+    const url = new URL(window.location.href)
+    const code = url.searchParams.get('code')
+    const state = url.searchParams.get('state')
+    const oauthError = url.searchParams.get('error')
+    if (!code && !state && !oauthError) return
+
+    window.history.replaceState({}, '', `${url.pathname}${url.hash}`)
+    if (oauthError) {
+      setCanvaError('Connexion Canva annulée ou refusée.')
+      return
+    }
+    if (!code || !state) {
+      setCanvaError('Réponse de connexion Canva incomplète. Recommencez la connexion.')
+      return
+    }
+    completeAdminCanvaOAuth(code, state)
+      .then((status) => {
+        setCanvaStatus(status)
+        setCanvaError('')
+        setNotice('Canva est connecté. Vous pouvez maintenant créer ou ouvrir un design e-mail.')
+      })
+      .catch((cause: unknown) => {
+        setCanvaError(cause instanceof Error ? cause.message : 'Impossible de terminer la connexion Canva.')
+      })
   }, [])
 
   const categories = useMemo(
@@ -228,13 +309,125 @@ export default function Emails() {
     }
   }
 
+  async function connectCanva() {
+    setCanvaError('')
+    try {
+      const { authorizationUrl } = await startAdminCanvaOAuth()
+      window.location.assign(authorizationUrl)
+    } catch (cause) {
+      setCanvaError(cause instanceof Error ? cause.message : 'Impossible de démarrer la connexion Canva.')
+    }
+  }
+
+  async function createCanvaCopy(item: AdminEmailTemplate) {
+    setCanvaBusyFor(item.id)
+    setCanvaBusyAction('create')
+    setCanvaError('')
+    try {
+      const copy = await createAdminCanvaCopyForEmbedded(item.id)
+      await reloadTemplates()
+      const result = await createOrOpenAdminCanvaDesign(copy.id)
+      window.location.assign(result.editUrl)
+    } catch (cause) {
+      setCanvaError(cause instanceof Error ? cause.message : 'Impossible de créer le brouillon Canva.')
+      setCanvaBusyFor('')
+      setCanvaBusyAction('')
+    }
+  }
+
+  async function openCanvaDesign(item: AdminEmailTemplate) {
+    const target = canvaTemplateTarget(item)
+    setCanvaBusyFor(item.id)
+    setCanvaBusyAction('open')
+    setCanvaError('')
+    try {
+      const result = await createOrOpenAdminCanvaDesign(target.id)
+      window.location.assign(result.editUrl)
+    } catch (cause) {
+      setCanvaError(cause instanceof Error ? cause.message : 'Impossible d’ouvrir le design Canva.')
+      setCanvaBusyFor('')
+      setCanvaBusyAction('')
+    }
+  }
+
+  async function publishCanvaDraft(item: AdminEmailTemplate) {
+    const target = canvaTemplateTarget(item)
+    if (!window.confirm(`Publier la version ${target.version} ? Les prochains e-mails automatiques utiliseront ce design.`)) return
+    setCanvaBusyFor(item.id)
+    setCanvaBusyAction('publish')
+    setCanvaError('')
+    try {
+      await publishAdminCanvaTemplate(target.id)
+      await reloadTemplates()
+      setNotice('Le design Canva est publié. Les prochains e-mails automatiques utiliseront cette version.')
+    } catch (cause) {
+      setCanvaError(cause instanceof Error ? cause.message : 'Impossible de publier le design Canva.')
+    } finally {
+      setCanvaBusyFor('')
+      setCanvaBusyAction('')
+    }
+  }
+
+  async function unpublishCanvaDraft(item: AdminEmailTemplate) {
+    const target = canvaTemplateTarget(item)
+    if (!window.confirm('Désactiver le design Canva ? Les e-mails automatiques reviendront au modèle intégré Go.')) return
+    setCanvaBusyFor(item.id)
+    setCanvaBusyAction('unpublish')
+    setCanvaError('')
+    try {
+      await unpublishAdminCanvaTemplate(target.id)
+      await reloadTemplates()
+      setNotice('Le design Canva est désactivé. Les e-mails automatiques utilisent de nouveau le modèle intégré Go.')
+    } catch (cause) {
+      setCanvaError(cause instanceof Error ? cause.message : 'Impossible de désactiver le design Canva.')
+    } finally {
+      setCanvaBusyFor('')
+      setCanvaBusyAction('')
+    }
+  }
+
+  async function importCanvaExport(item: AdminEmailTemplate) {
+    const target = canvaTemplateTarget(item)
+    setCanvaBusyFor(item.id)
+    setCanvaBusyAction('import')
+    setCanvaError('')
+    setCanvaPreviewHtml('')
+    try {
+      const updated = await importAdminCanvaDesign(target.id)
+      await reloadTemplates()
+      const preview = await fetchAdminCanvaTemplatePreview(target.id)
+      setCanvaPreviewFor(item.id)
+      setCanvaPreviewHtml(preview.html)
+      setNotice(`Export Canva importé et enregistré comme version ${updated.version}.`)
+    } catch (cause) {
+      setCanvaError(cause instanceof Error ? cause.message : 'Impossible d’importer le design Canva.')
+    } finally {
+      setCanvaBusyFor('')
+      setCanvaBusyAction('')
+    }
+  }
+
+  async function previewCanvaExport(item: AdminEmailTemplate) {
+    setCanvaError('')
+    try {
+      const preview = await fetchAdminCanvaTemplatePreview(canvaTemplateTarget(item).id)
+      setCanvaPreviewFor(item.id)
+      setCanvaPreviewHtml(preview.html)
+    } catch (cause) {
+      setCanvaError(cause instanceof Error ? cause.message : 'Impossible de charger l’aperçu Canva.')
+    }
+  }
+
   async function sendTest(event: FormEvent<HTMLFormElement>, item: AdminEmailTemplate) {
     event.preventDefault()
     setTesting(true)
     setTestError('')
     setTestNotice('')
     try {
-      const queued = await enqueueAdminEmailTest(item.id, testRecipient)
+      const testTemplateId = item.source === 'embedded' && item.canvaTemplateHasHTML
+        ? item.canvaTemplateId ?? item.id
+        : item.id
+      const queued = await enqueueAdminEmailTest(testTemplateId, testRecipient)
       setPendingTest(queued)
       setTestNotice(`Test mis en file pour ${queued.recipient} ; en attente de confirmation du fournisseur…`)
 
@@ -369,9 +562,35 @@ export default function Emails() {
           <button type="button" className="underline" onClick={() => window.location.reload()}>Réessayer</button>
         </div>
       )}
+      {canvaError && <p role="alert" className="mb-4 rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-[13px] text-red-800">{canvaError}</p>}
       {testError && <p role="alert" className="mb-4 rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-[13px] text-red-800">{testError}</p>}
       {testNotice && <p role="status" className="mb-4 rounded-lg border border-filet bg-white px-4 py-3 text-[13px] text-encre">{testNotice}</p>}
       {notice && <p role="status" className="mb-4 rounded-lg border border-filet bg-white px-4 py-3 text-[13px] text-encre">{notice}</p>}
+
+      <div className="mt-5">
+        <Card title="Éditeur Canva" subtitle="Canva s’ouvre dans un onglet dédié ; importer crée un brouillon. Une publication explicite est nécessaire pour changer les e-mails envoyés aux clients.">
+          <div className="flex flex-wrap items-center justify-between gap-4 p-5">
+            <p className="max-w-3xl text-[13px] leading-relaxed text-ardoise">
+              {canvaLoading
+                ? 'Vérification de la connexion Canva…'
+                : canvaStatus?.connected
+                  ? 'Canva est connecté. Créez ou ouvrez le design, modifiez-le dans Canva, puis revenez ici pour importer et tester le brouillon. Les modèles intégrés ne changent qu’après publication explicite.'
+                  : canvaStatus?.configured
+                    ? 'L’application Canva est configurée sur le serveur, mais aucun compte Canva n’est encore connecté.'
+                    : 'Il manque les identifiants Canva côté backend. Configurez les variables CANVA_* indiquées dans la documentation du backend.'}
+            </p>
+            {!canvaLoading && canvaStatus?.configured && (
+              <button
+                type="button"
+                onClick={() => void connectCanva()}
+                className={`${FOCUS} inline-flex h-9 items-center rounded bg-noir px-4 text-[13px] font-medium text-white hover:bg-[#35353b]`}
+              >
+                {canvaStatus.connected ? 'Reconnecter Canva' : 'Connecter Canva'}
+              </button>
+            )}
+          </div>
+        </Card>
+      </div>
 
       <div className="grid grid-cols-3 gap-4 max-xl:grid-cols-2 max-sm:grid-cols-1">
         <StatTile label="Modèles au total" value={total} hint="Intégrés et personnalisés" />
@@ -453,7 +672,7 @@ export default function Emails() {
       )}
 
       <div className="mt-6">
-        <Card flush title="Modèles présents" subtitle="Les modèles intégrés restent en lecture seule ; les brouillons personnalisés sont modifiables depuis cet écran.">
+        <Card flush title="Modèles présents" subtitle="Les modèles intégrés restent protégés. Créez une copie Canva, testez-la, puis publiez-la explicitement pour remplacer le modèle client.">
           <div className="flex flex-wrap gap-3 p-5">
             <label className="relative min-w-[220px] flex-1">
               <span className="sr-only">Rechercher un modèle</span>
@@ -487,6 +706,16 @@ export default function Emails() {
                   <td className={TD}>{item.subject}</td>
                   <td className={`${TD} whitespace-nowrap font-mono text-[11px]`}>
                     <span className="block font-sans text-[12px]">{item.source === 'custom' ? `Personnalisé · v${item.version} · ${item.status}` : 'Intégré au service Go'}</span>
+                    {item.source === 'embedded' && item.canvaTemplateId && (
+                      <span className="mt-1 block font-sans text-[12px]">
+                        {item.canvaTemplateActive
+                          ? `Canva actif · version publiée ${item.canvaPublishedVersion}`
+                          : `Brouillon Canva · v${item.canvaTemplateVersion}`}
+                        {item.canvaTemplateActive && item.canvaTemplateVersion !== item.canvaPublishedVersion
+                          ? ` · v${item.canvaTemplateVersion} en attente de publication`
+                          : ''}
+                      </span>
+                    )}
                     {item.htmlFile && <span className="mt-1 block">{item.htmlFile} · {item.textFile} · {item.layoutFile}</span>}
                   </td>
                   <td className={TD}>
@@ -497,7 +726,54 @@ export default function Emails() {
                           <button type="button" onClick={() => void duplicateTemplate(item)} className={`${FOCUS} inline-flex items-center gap-1 underline`}><Copy size={13} aria-hidden="true" /> Dupliquer</button>
                           <button type="button" onClick={() => void showHistory(item)} className={`${FOCUS} inline-flex items-center gap-1 underline`}><History size={13} aria-hidden="true" /> Versions</button>
                           <button type="button" onClick={() => void removeTemplate(item)} className={`${FOCUS} inline-flex items-center gap-1 text-red-700 underline`}><Trash2 size={13} aria-hidden="true" /> Supprimer</button>
+                          {canvaStatus?.connected && (
+                            <>
+                              <button type="button" disabled={canvaBusyFor === item.id} onClick={() => void openCanvaDesign(item)} className={`${FOCUS} inline-flex items-center gap-1 underline disabled:opacity-50`}>
+                                {canvaBusyFor === item.id && canvaBusyAction === 'open' ? 'Ouverture…' : item.hasCanvaDesign ? 'Ouvrir Canva' : 'Créer dans Canva'}
+                              </button>
+                              <button type="button" disabled={!item.hasCanvaDesign || canvaBusyFor === item.id} onClick={() => void importCanvaExport(item)} className={`${FOCUS} inline-flex items-center gap-1 underline disabled:opacity-50`}>
+                                {canvaBusyFor === item.id && canvaBusyAction === 'import' ? 'Import…' : 'Importer Canva'}
+                              </button>
+                              {item.hasCanvaHTML && (
+                                <button type="button" onClick={() => void previewCanvaExport(item)} className={`${FOCUS} inline-flex items-center gap-1 underline`}>
+                                  Aperçu Canva
+                                </button>
+                              )}
+                            </>
+                          )}
                         </>
+                      )}
+                      {item.source === 'embedded' && canvaStatus?.connected && (
+                        item.canvaTemplateId ? (
+                          <>
+                            <button type="button" disabled={canvaBusyFor === item.id} onClick={() => void openCanvaDesign(item)} className={`${FOCUS} inline-flex items-center gap-1 underline disabled:opacity-50`}>
+                              {canvaBusyFor === item.id && canvaBusyAction === 'open' ? 'Ouverture…' : item.canvaTemplateHasDesign ? 'Ouvrir Canva' : 'Créer dans Canva'}
+                            </button>
+                            <button type="button" disabled={!item.canvaTemplateHasDesign || canvaBusyFor === item.id} onClick={() => void importCanvaExport(item)} className={`${FOCUS} inline-flex items-center gap-1 underline disabled:opacity-50`}>
+                              {canvaBusyFor === item.id && canvaBusyAction === 'import' ? 'Import…' : 'Importer Canva'}
+                            </button>
+                            {item.canvaTemplateHasHTML && (
+                              <button type="button" onClick={() => void previewCanvaExport(item)} className={`${FOCUS} inline-flex items-center gap-1 underline`}>
+                                Aperçu Canva
+                              </button>
+                            )}
+                            {item.canvaTemplateHasHTML &&
+                              (!item.canvaTemplateActive || item.canvaTemplateVersion !== item.canvaPublishedVersion) && (
+                              <button type="button" disabled={canvaBusyFor === item.id} onClick={() => void publishCanvaDraft(item)} className={`${FOCUS} inline-flex items-center gap-1 font-medium text-emerald-800 underline disabled:opacity-50`}>
+                                {canvaBusyFor === item.id && canvaBusyAction === 'publish' ? 'Publication…' : 'Publier pour les clients'}
+                              </button>
+                            )}
+                            {item.canvaTemplateActive && (
+                              <button type="button" disabled={canvaBusyFor === item.id} onClick={() => void unpublishCanvaDraft(item)} className={`${FOCUS} inline-flex items-center gap-1 text-red-700 underline disabled:opacity-50`}>
+                                {canvaBusyFor === item.id && canvaBusyAction === 'unpublish' ? 'Désactivation…' : 'Désactiver Canva'}
+                              </button>
+                            )}
+                          </>
+                        ) : (
+                          <button type="button" disabled={canvaBusyFor === item.id} onClick={() => void createCanvaCopy(item)} className={`${FOCUS} inline-flex items-center gap-1 underline disabled:opacity-50`}>
+                            {canvaBusyFor === item.id && canvaBusyAction === 'create' ? 'Création…' : 'Créer une copie Canva'}
+                          </button>
+                        )
                       )}
                       <button
                         type="button"
@@ -509,11 +785,27 @@ export default function Emails() {
                         }}
                         className={`${FOCUS} whitespace-nowrap underline underline-offset-4 disabled:opacity-50`}
                       >
-                        {testFor === item.id ? 'Fermer test' : 'Envoyer un test'}
+                        {testFor === item.id
+                          ? 'Fermer test'
+                          : item.source === 'embedded' && item.canvaTemplateHasHTML
+                            ? 'Tester le brouillon Canva'
+                            : 'Envoyer un test'}
                       </button>
                     </div>
                   </td>
                 </Row>
+                {canvaBusyFor === item.id && canvaBusyAction === 'import' && (
+                  <tr key={`${item.id}-canva-import-progress`} className="border-t border-filet-clair bg-[#f8f9fa]">
+                    <td colSpan={7} className="px-6 py-4">
+                      <div role="status" aria-live="polite" className="space-y-2">
+                        <p className="text-[12px] text-ardoise">
+                          Canva prépare l’export, puis ROSERA l’importe. Cela peut prendre jusqu’à une minute.
+                        </p>
+                        <progress aria-label="Import Canva en cours" className="h-2 w-full accent-noir" />
+                      </div>
+                    </td>
+                  </tr>
+                )}
                 {testFor === item.id && (
                   <tr key={`${item.id}-test`} className="border-t border-filet-clair bg-[#f8f9fa]">
                     <td colSpan={7} className="px-6 py-4">
@@ -549,9 +841,22 @@ export default function Emails() {
                           </button>
                         )}
                         <p className={`${MUTED} basis-full`}>
-                          Envoi du vrai modèle avec données fictives. Aucun changement de compte, commande ou paiement ne sera effectué.
+                          {item.source === 'embedded' && item.canvaTemplateHasHTML
+                            ? 'Envoi du brouillon Canva avec des données fictives. Aucun changement de compte, commande ou paiement ne sera effectué.'
+                            : 'Envoi du modèle avec des données fictives. Aucun changement de compte, commande ou paiement ne sera effectué.'}
                         </p>
                       </form>
+                    </td>
+                  </tr>
+                )}
+                {canvaPreviewFor === item.id && canvaPreviewHtml && (
+                  <tr key={`${item.id}-canva-preview`} className="border-t border-filet-clair bg-[#f8f9fa]">
+                    <td colSpan={7} className="px-6 py-4">
+                      <div className="mb-2 flex items-center justify-between text-[12px] text-ardoise">
+                        <span>Aperçu de l’HTML importé — version ROSERA {item.canvaTemplateVersion ?? item.version}</span>
+                        <button type="button" onClick={() => setCanvaPreviewFor('')} className={`${FOCUS} underline`}>Fermer</button>
+                      </div>
+                      <iframe title={`Aperçu Canva — ${item.name}`} sandbox="" srcDoc={canvaPreviewHtml} className="h-[520px] w-full rounded border border-filet bg-white" />
                     </td>
                   </tr>
                 )}
@@ -584,9 +889,9 @@ export default function Emails() {
       </div>
 
       <p className="mt-4 rounded-lg border border-[#e5d7b4] bg-[#fffaf0] px-5 py-4 text-[13px] leading-relaxed text-ardoise">
-        Les modèles intégrés dans les services Go sont protégés contre la modification et la suppression. Les modèles personnalisés
-        restent des brouillons autonomes : ils peuvent être envoyés en test, mais ne remplacent pas automatiquement les e-mails
-        transactionnels envoyés par le site.
+        Les modèles intégrés Go restent protégés. Une copie Canva importée reste un brouillon isolé jusqu’à sa publication ;
+        les variables dynamiques comme {'{{.FirstName}}'}, {'{{.ShopName}}'} et {'{{.Data.Numero}}'} doivent être ajoutées dans Canva
+        pour conserver les informations propres à chaque cliente ou commande.
       </p>
     </>
   )
