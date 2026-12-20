@@ -63,7 +63,13 @@ var canvaTemplateURLsForSanitizer = strings.NewReplacer(
 	"{{.SiteURL}}", "https://rosera-template.invalid/__SITE_URL__",
 	"{{.ActionURL}}", "https://rosera-template.invalid/__ACTION_URL__",
 	"{{.Data.ActionURL}}", "https://rosera-template.invalid/__DATA_ACTION_URL__",
-	"{{.ContactEmail}}", "mailto:rosera-template@example.invalid",
+	// Le préfixe `mailto:` fait partie des deux côtés du remplacement.
+	// Sans lui à l'aller, un `{{.ContactEmail}}` écrit comme simple texte dans
+	// la maquette revenait du nettoyage en « mailto:{{.ContactEmail}} » :
+	// l'aller consommait les accolades seules, le retour rendait le schéma en
+	// plus, et l'adresse s'affichait précédée de « mailto: » dans le pied de
+	// page du message.
+	"mailto:{{.ContactEmail}}", "mailto:rosera-template@example.invalid",
 )
 
 var canvaTemplateURLsAfterSanitizer = strings.NewReplacer(
@@ -663,6 +669,15 @@ func canvaTemplateImportHandler(db *database.DB) http.HandlerFunc {
 		safeHTML, err := sanitizeCanvaEmailHTML(exportedHTML)
 		if err != nil {
 			log.Printf("sanitize Canva design %s: %v", record.CanvaDesignID, err)
+			// Une maquette non convertible n'est jamais enregistrée à moitié :
+			// l'import échoue en nommant ce qu'il faut corriger dans Canva.
+			var defaut *canvaLayoutError
+			if errors.As(err, &defaut) {
+				httpx.Error(w, http.StatusUnprocessableEntity,
+					"la maquette Canva ne peut pas être rendue fidèlement dans un e-mail : "+
+						strings.Join(defaut.Problemes, " ; ")+". Corrigez ces points dans Canva puis relancez l’import.")
+				return
+			}
 			httpx.Error(w, http.StatusUnprocessableEntity, "l’export contient des ressources externes non prises en charge ; vérifiez les images dans Canva")
 			return
 		}
@@ -959,6 +974,24 @@ func sanitizeCanvaEmailHTML(source string) (string, error) {
 		return "", fmt.Errorf("inline Canva email styles: %w", err)
 	}
 
+	/*
+	 * Les calques de Canva deviennent des tableaux ici, entre l'inlining et le
+	 * nettoyage.
+	 *
+	 * L'ordre n'est pas indifférent. Avant l'inlining, la géométrie est encore
+	 * dans la feuille de style et chaque calque n'a qu'une classe. Après le
+	 * nettoyage, elle a disparu — `position`, `left` et `top` sont retirés, et
+	 * il ne reste plus rien à traduire. C'est dans cet intervalle, et là
+	 * seulement, que la maquette est à la fois lisible et intacte.
+	 *
+	 * Le nettoyage garde le dernier mot : il s'applique au résultat de la
+	 * conversion comme il s'appliquait à l'export brut.
+	 */
+	normalized, err := normalizeCanvaLayout(inlined)
+	if err != nil {
+		return "", err
+	}
+
 	policy := bluemonday.NewPolicy()
 	policy.AllowElements(
 		"html", "head", "body", "title", "meta", "div", "span", "p", "br", "hr",
@@ -1026,7 +1059,7 @@ func sanitizeCanvaEmailHTML(source string) (string, error) {
 	).Globally()
 	policy.AllowURLSchemes("https", "mailto")
 	policy.AllowRelativeURLs(false)
-	sanitized := canvaTemplateURLsAfterSanitizer.Replace(policy.Sanitize(inlined))
+	sanitized := canvaTemplateURLsAfterSanitizer.Replace(policy.Sanitize(normalized))
 	if strings.TrimSpace(sanitized) == "" || countHTMLTags(source, "img") != countHTMLTags(sanitized, "img") ||
 		!canvaImageSourcesAreSafe(source) {
 		return "", errors.New("Canva export contains unsupported or unsafe image resources")

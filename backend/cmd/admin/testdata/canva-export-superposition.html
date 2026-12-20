@@ -1,0 +1,32 @@
+<!DOCTYPE html>
+<!--
+  Fixture : maquette Canva que l'on ne peut pas convertir fidèlement.
+
+  Deux calques de contenu se chevauchent — le badge est posé par-dessus le
+  visuel. Un e-mail empile les blocs les uns sous les autres : il n'existe
+  aucune traduction honnête de cette superposition. L'import doit donc échouer
+  en nommant les éléments à séparer, et surtout ne rien enregistrer.
+-->
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<title>Offre du mois</title>
+<style>
+  .page  { position: relative; width: 600px; height: 420px; background-color: #FFFFFF; }
+  .layer { position: absolute; }
+  .visuel { left: 0;   top: 0;   width: 600px; height: 300px; z-index: 1; }
+  .badge  { left: 420px; top: 220px; width: 140px; height: 140px; z-index: 5;
+            background-color: #430608; color: #FFFFFF; text-align: center; }
+  .pied   { left: 60px; top: 380px; width: 480px; height: 24px; font-size: 12px; }
+</style>
+</head>
+<body>
+  <div class="page">
+    <div class="layer visuel">
+      <img src="https://static.canva.example/offre.jpg" alt="Offre" width="600" height="300">
+    </div>
+    <div class="layer badge">-30%</div>
+    <div class="layer pied">{{.ShopName}}</div>
+  </div>
+</body>
+</html>

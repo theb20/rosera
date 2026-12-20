@@ -1,0 +1,38 @@
+<!DOCTYPE html>
+<!--
+  Fixture : même composition en calques, mais truffée de ce qu'un export ne
+  doit jamais introduire dans un e-mail — script, gestionnaire d'événement,
+  URL « javascript: », gestionnaire onerror, iframe, et styles de positionnement.
+  Les ressources en clair ont leur propre test : ici tout est en HTTPS, pour
+  que la maquette franchisse le contrôle des ressources et aille bien jusqu'au
+  nettoyage que l'on veut éprouver.
+
+  Rien ici n'est une donnée réelle. Le but est de vérifier que la conversion
+  vers la structure e-mail n'ouvre aucune brèche : elle réécrit la mise en
+  page, elle n'assouplit pas le nettoyage.
+-->
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<title>Message</title>
+<script>window.alert('export')</script>
+<style>
+  .page  { position: relative; width: 600px; height: 300px; background-color: #FFFFFF; }
+  .layer { position: absolute; }
+  .titre { left: 60px; top: 40px;  width: 480px; height: 40px; text-align: center; }
+  .lien  { left: 60px; top: 120px; width: 480px; height: 48px;
+           background-color: #430608; color: #FFFFFF; text-align: center; }
+  .media { left: 60px; top: 220px; width: 480px; height: 40px; }
+</style>
+</head>
+<body onload="alert('body')">
+  <div class="page">
+    <div class="layer titre" onclick="alert('titre')">Bonjour {{.FirstName}}</div>
+    <a class="layer lien" href="javascript:alert('lien')">Cliquez ici</a>
+    <div class="layer media">
+      <img src="https://static.canva.example/pixel.gif" alt="" width="1" height="1" onerror="alert('img')">
+      <iframe src="https://exemple.invalid/cadre"></iframe>
+    </div>
+  </div>
+</body>
+</html>

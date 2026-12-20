@@ -1,0 +1,75 @@
+<!DOCTYPE html>
+<!--
+  Fixture : export « html_standalone » de Canva, reconstitué.
+
+  Aucune donnée réelle : les images pointent vers un hôte d'exemple. La
+  structure, elle, est celle que Canva produit — une scène de taille fixe en
+  `position: relative`, dont chaque élément est un calque en `position:
+  absolute` placé au pixel, les feuilles de style dans un `<style>`, une police
+  en `@font-face`, et les formes en `svg`.
+
+  C'est cette composition en calques qui ne survit pas à un e-mail : Gmail et
+  Outlook suppriment le positionnement absolu, et tout retombe dans le flux du
+  document, à gauche et sans hauteur. D'où le bouton décalé et aplati.
+-->
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<title>Bienvenue chez ROSERA</title>
+<style>
+  @font-face {
+    font-family: "Canva Sans";
+    src: url("https://static.canva.example/fonts/canva-sans.woff2") format("woff2");
+  }
+  body { margin: 0; padding: 0; }
+  .page {
+    position: relative;
+    width: 600px;
+    height: 760px;
+    overflow: hidden;
+    background-color: #FCE4E3;
+  }
+  .layer { position: absolute; }
+  .fond   { left: 0; top: 0; width: 600px; height: 760px; background-color: #FCE4E3; z-index: 0; }
+  .logo   { left: 225px; top: 48px;  width: 150px; height: 40px;  z-index: 1; }
+  .titre  { left: 60px;  top: 140px; width: 480px; height: 64px;  z-index: 2;
+            font-family: "Canva Sans", sans-serif; font-size: 34px; line-height: 1.2;
+            letter-spacing: 0.14em; text-transform: uppercase; text-align: center; color: #430608; }
+  .texte  { left: 60px;  top: 232px; width: 480px; height: 110px; z-index: 2;
+            font-family: "Canva Sans", sans-serif; font-size: 16px; line-height: 1.7;
+            text-align: center; color: #5A3340; }
+  .visuel { left: 0;     top: 372px; width: 600px; height: 220px; z-index: 1; }
+  .bouton { left: 200px; top: 628px; width: 200px; height: 48px;  z-index: 3;
+            background-color: #430608; border-radius: 24px; text-align: center; }
+  .bouton-texte { font-family: "Canva Sans", sans-serif; font-size: 15px; line-height: 48px;
+                  letter-spacing: 0.08em; text-transform: uppercase; color: #FFFFFF;
+                  text-decoration: none; display: block; }
+  .pastille { left: 288px; top: 676px; width: 24px; height: 24px; z-index: 2; transform: rotate(0deg); }
+  .pied   { left: 60px;  top: 716px; width: 480px; height: 28px; z-index: 2;
+            font-size: 12px; text-align: center; color: #8A6B76; }
+</style>
+</head>
+<body>
+  <div class="page">
+    <div class="layer fond"></div>
+    <div class="layer logo">
+      <img src="https://static.canva.example/rosera-logo.png" alt="ROSERA" width="150" height="40">
+    </div>
+    <div class="layer titre">Bienvenue, {{.FirstName}}</div>
+    <div class="layer texte">
+      Votre compte est ouvert. Retrouvez vos commandes, vos favoris et votre carte de fidélité
+      dans votre espace personnel.
+    </div>
+    <div class="layer visuel">
+      <img src="https://static.canva.example/hero-parfums.jpg" alt="Sélection de parfums" width="600" height="220">
+    </div>
+    <a class="layer bouton" href="{{.ActionURL}}">
+      <span class="bouton-texte">Voir mon espace</span>
+    </a>
+    <div class="layer pastille">
+      <svg width="24" height="24" viewBox="0 0 24 24"><circle cx="12" cy="12" r="11" fill="#430608"/></svg>
+    </div>
+    <div class="layer pied">{{.ShopName}} — {{.ContactEmail}}</div>
+  </div>
+</body>
+</html>

@@ -269,22 +269,56 @@ stockage ; seuls les liens et images HTTPS sont conservés. Une exportation
 qui dépend d’images locales est refusée. L’affichage peut malgré tout varier
 selon le client e-mail.
 
-**L’import ne reproduit pas la maquette Canva à l’identique, et ne le peut
-pas.** Canva exporte une page web : ses calques sont posés en positionnement
-absolu, ses polices viennent d’un `@font-face`, ses formes sont des `svg`.
-Gmail et Outlook ne lisent aucun des trois. Le nettoyage garde donc ce qu’un
-client de messagerie sait afficher — couleurs, fonds, images, interlettrage,
-capitales, marges, tableaux — et retire `position`, `top`, `left`, `z-index`,
-`float`, `overflow`, les `svg` et les blocs `<style>` (où vivent `@media` et
-`@font-face`). Les accepter donnerait un aperçu fidèle et un e-mail faux,
-c’est-à-dire un défaut invisible jusqu’à l’envoi.
+### Ce que l’import traduit, et ce qu’il refuse
 
-Une maquette Canva composée en calques superposés arrivera donc aplatie dans
-le flux du document. Pour qu’un design soit reconnaissable après import,
-composez-le dans Canva en blocs empilés verticalement, pleine largeur, sans
-superposition — ou exportez-le en image et insérez cette image seule dans le
-modèle. `cmd/admin/canva_test.go` fixe la liste de ce qui passe et de ce qui
-est retiré.
+Canva exporte une page web : ses calques sont posés en positionnement absolu,
+ses polices viennent d’un `@font-face`, ses formes sont des `svg`. Gmail et
+Outlook ne lisent aucun des trois. Réautoriser ces mécanismes donnerait un
+aperçu fidèle et un e-mail faux — un défaut invisible jusqu’à l’envoi.
+
+L’import **traduit** donc la maquette au lieu de la recopier
+(`cmd/admin/canva_layout.go`). Les calques sont triés de haut en bas et
+deviennent les lignes d’un tableau : la page entière passe dans un tableau
+extérieur qui porte le fond, et le contenu dans un tableau de largeur fixe
+centré par `align="center"` et `margin: 0 auto`. La position horizontale de
+chaque calque devient une marge intérieure, l’écart au calque précédent une
+marge haute. Sont conservés :
+
+- les fonds de page et de bloc, doublés en attribut `bgcolor` pour les
+  anciens Outlook ;
+- les boutons, reconstruits en tableau à cellule unique portant l’aplat, la
+  hauteur et l’arrondi, avec un `<a>` en `display: block` — sans quoi un lien
+  reste en ligne et le bouton arrive aplati et collé à gauche ;
+- la typographie : taille, graisse, couleur, interlettrage, capitales,
+  alignement, interligne. La pile de polices est réécrite sans guillemets et
+  complétée d’un repli générique, la police Canva ne pouvant pas se charger ;
+- les images, rendues fluides (`display: block`, `max-width: 100%`,
+  `height: auto`) ;
+- les cercles et rectangles `svg` de couleur unie, remplacés par une cellule
+  colorée et arrondie.
+
+La hauteur fixe des calques n’est **pas** reprise : le texte se replie sur une
+autre fonte et doit pouvoir prendre une ligne de plus sans être coupé.
+
+**Un export qui ne peut pas être traduit fidèlement est refusé, et rien n’est
+enregistré** : l’import répond alors en nommant les éléments à corriger dans
+Canva. C’est le cas notamment pour deux calques de contenu qui se
+superposent, un groupe contenant lui-même des calques, une page de plus de
+900 px de large, une forme vectorielle autre qu’un cercle ou un rectangle uni
+(tracé, dégradé, texte vectorisé), et toute ressource qui n’est pas en HTTPS.
+Dégroupez, séparez verticalement, ou remplacez la forme par une image.
+
+Les protections restent entières : scripts, attributs d’événement, URL
+`javascript:`, cadres et ressources en clair sont retirés ou font échouer
+l’import. **L’aperçu du back-office affiche exactement le HTML qui part à
+l’envoi** — les deux passent par `RendreCanva` sur le contenu stocké ; aucun
+style n’est autorisé pour la seule iframe.
+
+Le rendu n’a pas été vérifié dans de vrais Gmail ou Outlook : la structure
+produite suit leurs contraintes connues, sans test réel en boîte de réception.
+`cmd/admin/canva_layout_test.go` et `cmd/admin/canva_test.go` fixent la liste
+de ce qui passe, de ce qui est retiré et de ce qui est refusé, à partir des
+fixtures de `cmd/admin/testdata/`.
 
 Un modèle intégré n’est remplacé qu’après **Publier pour les clients**. La
 version publiée est conservée séparément de la version de travail : un nouvel

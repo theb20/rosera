@@ -453,10 +453,10 @@ func TestCanvaExportSanitizerKeepsEmailSafeStylingAndDropsLayeredLayout(t *testi
 	source := `<html><head><style>` +
 		`.titre { letter-spacing: 0.18em; text-transform: uppercase; }` +
 		`.fond { background-image: url("https://static.canva.com/fond.jpg"); background-size: cover; background-position: center; }` +
-		`.calque { position: absolute; top: 48px; left: 72px; z-index: 2; overflow: hidden; }` +
+		`.bloc { overflow: hidden; }` +
 		`</style></head><body>` +
 		`<table bgcolor="#FCE4E3"><tr><td background="https://static.canva.com/td.jpg" style="min-width:600px">` +
-		`<div class="fond calque"><h5 class="titre">ROSERA</h5>` +
+		`<div class="fond bloc"><h5 class="titre">ROSERA</h5>` +
 		`<svg width="40" height="40"><circle cx="20" cy="20" r="18"/></svg>` +
 		`</div></td></tr></table></body></html>`
 
@@ -481,12 +481,25 @@ func TestCanvaExportSanitizerKeepsEmailSafeStylingAndDropsLayeredLayout(t *testi
 	// Valeurs entières, pas fragments : « position: » se retrouve aussi dans
 	// « background-position: », qui, lui, doit rester.
 	for _, interdit := range []string{
-		"position: absolute", "top: 48px", "left: 72px", "z-index", "overflow: hidden",
-		"<svg", "<circle", "<style",
+		"position: absolute", "z-index", "overflow: hidden", "<svg", "<circle", "<style",
 	} {
 		if strings.Contains(safe, interdit) {
 			t.Errorf("le nettoyage a laissé passer %q, que Gmail et Outlook suppriment :\n%s", interdit, safe)
 		}
+	}
+}
+
+// Des calques posés en absolu hors d'une page de taille connue ne peuvent pas
+// être replacés : l'import refuse plutôt que d'empiler au hasard.
+//
+// La conversion, elle, est couverte par canva_layout_test.go : une vraie page
+// Canva devient une structure de tableaux, et ses calques ne sont pas perdus.
+func TestCanvaExportSanitizerRefuseDesCalquesSansPageDimensionnee(t *testing.T) {
+	source := `<html><body><td>` +
+		`<div style="position:absolute;top:48px;left:72px;z-index:2">ROSERA</div>` +
+		`</td></body></html>`
+	if _, err := sanitizeCanvaEmailHTML(source); err == nil {
+		t.Fatal("des calques sans page dimensionnée devraient faire échouer l’import")
 	}
 }
 
