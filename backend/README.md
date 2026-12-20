@@ -112,6 +112,14 @@ contexte de build.
 - `GET /v1/admin/audit?limit=&offset=&q=` — journal paginé des actions
   enregistrées, session administrateur requise; les écritures sont générées
   par les services métier et ne sont pas acceptées directement depuis l’API.
+- `GET /v1/admin/dashboard?from=YYYY-MM-DD&to=YYYY-MM-DD&previousFrom=YYYY-MM-DD&previousTo=YYYY-MM-DD`
+  — agrégats en lecture seule du tableau de bord (commandes non annulées,
+  montants encaissés nets des remboursements, clients nouveaux/récurrents,
+  évolution quotidienne, stock suivi, paniers abandonnés, avis récents et
+  commandes en attente depuis 24 h). Les plages sont en UTC, la date de fin
+  est exclusive, chaque plage est limitée à 366 jours et la période de
+  comparaison ne peut pas chevaucher la période sélectionnée. Session
+  administrateur requise; aucune migration de schéma.
 - `GET /v1/admin/reports/orders.csv` — export CSV des commandes et lignes de
   commande enregistrées, session administrateur requise.
 - `GET /v1/admin/reports/operations.csv?resource=` — export CSV des tickets,

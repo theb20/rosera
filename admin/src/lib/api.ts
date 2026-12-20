@@ -1,4 +1,5 @@
 import { getAdminToken } from './auth'
+import type { DashboardData, DashboardRange } from './dashboard'
 
 /**
  * Adresse du backend.
@@ -80,6 +81,16 @@ export async function downloadAdminFile(path: string, filename: string): Promise
 }
 
 export const verifyAdminSession = () => adminApi<{ email: string; name: string }>('/v1/auth/me')
+
+export const fetchAdminDashboard = (range: DashboardRange) => {
+  const query = new URLSearchParams({
+    from: range.from,
+    to: range.to,
+    previousFrom: range.previousFrom,
+    previousTo: range.previousTo,
+  })
+  return adminApi<DashboardData>(`/v1/admin/dashboard?${query.toString()}`)
+}
 
 export const fetchAdminProducts = () =>
   adminApi<{ items: import('../domain/data/products').Product[] }>('/v1/catalog/products?all=true')

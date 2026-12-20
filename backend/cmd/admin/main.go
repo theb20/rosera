@@ -39,6 +39,7 @@ func main() {
 
 	mux := http.NewServeMux()
 	mux.HandleFunc("/healthz", httpx.Health("admin"))
+	mux.HandleFunc("GET /v1/admin/dashboard", dashboardHandler(db))
 	mux.HandleFunc("GET /v1/admin/email-templates", emailTemplatesHandler(db))
 	mux.HandleFunc("POST /v1/admin/email-templates", emailTemplateCreateHandler(db))
 	mux.HandleFunc("POST /v1/admin/email-templates/preview", emailTemplatePreviewHandler())
