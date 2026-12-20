@@ -342,7 +342,7 @@ function Overview({
               {lines.map((line) => (
                 <li key={`${line.productId}-${line.shade ?? ''}`} className="flex items-center gap-5 py-4">
                   <Link to={productPath(line.product.id)} className="shrink-0">
-                    <Thumb className="h-[72px] w-[72px]" />
+                    <Thumb product={line.product} className="h-[72px] w-[72px]" />
                   </Link>
                   <div className="min-w-0 flex-1">
                     <p className="text-[12px] text-[#6b6b73]">{line.product.brand}</p>
@@ -805,8 +805,8 @@ function Check({ checked, onChange, label }: { checked: boolean; onChange: (valu
  * n’est pas plus honnête. On montre donc une surface ivoire, et rien d’autre,
  * jusqu’à ce que de vraies images existent.
  */
-function Thumb({ className = '' }: { className?: string }) {
-  return <span aria-hidden="true" className={`block bg-[#f7f5f3] ${className}`} />
+function Thumb({ product, className = '' }: { product: Product; className?: string }) {
+  return <ProductVisual product={product} className={`bg-[#f7f5f3] ${className}`} />
 }
 
 function Tile({ product, action }: { product: Product; action?: ReactNode }) {
