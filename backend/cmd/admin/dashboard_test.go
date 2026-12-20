@@ -210,6 +210,43 @@ func TestDashboardHandlerRejectsInvalidPeriodAndNonGetMethods(t *testing.T) {
 	}
 }
 
+func TestDashboardRequiresAdminSession(t *testing.T) {
+	db, err := database.Open(filepath.Join(t.TempDir(), "rosera.sqlite"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+
+	auth := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path != "/v1/auth/me" || r.Method != http.MethodGet {
+			t.Errorf("auth request = %s %s, want GET /v1/auth/me", r.Method, r.URL.Path)
+		}
+		if r.Header.Get("Authorization") != "Bearer non-admin-token" {
+			t.Errorf("auth token = %q, want non-admin token", r.Header.Get("Authorization"))
+		}
+		w.WriteHeader(http.StatusForbidden)
+	}))
+	defer auth.Close()
+	t.Setenv("AUTH_URL", auth.URL)
+
+	handler := dashboardHandler(db)
+	path := "/v1/admin/dashboard?from=2026-03-01&to=2026-03-02&previousFrom=2026-02-28&previousTo=2026-03-01"
+
+	unauthenticated := httptest.NewRecorder()
+	handler.ServeHTTP(unauthenticated, httptest.NewRequest(http.MethodGet, path, nil))
+	if unauthenticated.Code != http.StatusUnauthorized {
+		t.Fatalf("no-token status=%d, want %d", unauthenticated.Code, http.StatusUnauthorized)
+	}
+
+	forbidden := httptest.NewRequest(http.MethodGet, path, nil)
+	forbidden.Header.Set("Authorization", "Bearer non-admin-token")
+	forbiddenResponse := httptest.NewRecorder()
+	handler.ServeHTTP(forbiddenResponse, forbidden)
+	if forbiddenResponse.Code != http.StatusUnauthorized {
+		t.Fatalf("non-admin status=%d, want %d", forbiddenResponse.Code, http.StatusUnauthorized)
+	}
+}
+
 func assertDashboardMoney(t *testing.T, amounts []dashboardMoney, currency string, expected int64) {
 	t.Helper()
 	for _, amount := range amounts {
