@@ -1,7 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { Download } from 'lucide-react'
-import { formatPrice } from '../domain/config'
 import { readProfile } from '../domain/lib/profile'
 import Card from '../ui/Card'
 import PageHeader from '../ui/PageHeader'
@@ -15,9 +14,11 @@ import {
   exportAdminCustomersCsv,
   fetchAdminCustomers,
   type AdminCustomer,
+  type CustomerSegment,
   type CustomerSort,
   type CustomerStatus,
 } from '../lib/api'
+import { CUSTOMER_SEGMENT_LABELS, customerSegments, formatCustomerSpending } from '../lib/customerSegments'
 
 const PAGE_SIZE = 25
 
@@ -36,6 +37,14 @@ const STATUTS: Array<{ value: CustomerStatus | ''; label: string }> = [
   { value: 'anonymise', label: 'Fiches anonymisées' },
 ]
 
+const SEGMENTS: Array<{ value: CustomerSegment | ''; label: string }> = [
+  { value: '', label: 'Tous les segments' },
+  ...(['nouveau', 'recurrent', 'vip', 'inactif'] as CustomerSegment[]).map((value) => ({
+    value,
+    label: CUSTOMER_SEGMENT_LABELS[value],
+  })),
+]
+
 /**
  * Clients.
  *
@@ -50,6 +59,7 @@ export default function Customers() {
   const [offset, setOffset] = useState(0)
   const [statut, setStatut] = useState<CustomerStatus | ''>('')
   const [etiquette, setEtiquette] = useState('')
+  const [segment, setSegment] = useState<CustomerSegment | ''>('')
   const [tri, setTri] = useState<CustomerSort>('recent')
   const [loading, setLoading] = useState(true)
   const [exportEnCours, setExportEnCours] = useState(false)
@@ -58,8 +68,8 @@ export default function Customers() {
   const { query } = useSearch()
 
   const filtres = useMemo(
-    () => ({ limit: PAGE_SIZE, offset, search: query, statut, etiquette, tri }),
-    [offset, query, statut, etiquette, tri],
+    () => ({ limit: PAGE_SIZE, offset, search: query, statut, etiquette, segment, tri }),
+    [offset, query, statut, etiquette, segment, tri],
   )
 
   const charger = useCallback(() => {
@@ -85,7 +95,7 @@ export default function Customers() {
   // d'une sélection qui n'a plus que huit lignes afficherait un tableau vide.
   useEffect(() => {
     setOffset(0)
-  }, [query, statut, etiquette, tri])
+  }, [query, statut, etiquette, segment, tri])
 
   const exporter = async () => {
     setExportEnCours(true)
@@ -161,7 +171,7 @@ export default function Customers() {
       )}
 
       <Card className="mb-4">
-        <div className="grid grid-cols-3 gap-4 max-md:grid-cols-1">
+        <div className="grid grid-cols-4 gap-4 max-lg:grid-cols-2 max-sm:grid-cols-1">
           <label className="block">
             <span className={MUTED}>État du compte</span>
             <select
@@ -191,6 +201,14 @@ export default function Customers() {
             </select>
           </label>
           <label className="block">
+            <span className={MUTED}>Segment</span>
+            <select className={`${INPUT} mt-1`} value={segment} onChange={(e) => setSegment(e.target.value as CustomerSegment | '')}>
+              {SEGMENTS.map((option) => (
+                <option key={option.value} value={option.value}>{option.label}</option>
+              ))}
+            </select>
+          </label>
+          <label className="block">
             <span className={MUTED}>Trier par</span>
             <select className={`${INPUT} mt-1`} value={tri} onChange={(e) => setTri(e.target.value as CustomerSort)}>
               {TRIS.map((t) => (
@@ -201,25 +219,30 @@ export default function Customers() {
             </select>
           </label>
         </div>
+        <p className={`${MUTED} mt-3`}>
+          Nouveau : une seule commande non annulée, passée dans les 30 derniers jours · Récurrent : au moins 2 commandes non annulées ·
+          VIP : étiquette VIP posée manuellement · Inactif : aucune commande non annulée depuis 90 jours et fiche ouverte depuis 90 jours.
+        </p>
         {tags.length === 0 && <p className={`${MUTED} mt-3`}>Aucune étiquette n’a encore été posée.</p>}
       </Card>
 
       <Card flush>
         <Table
           caption="Liste des clients"
-          columns={['Client', 'État', 'Étiquettes', 'Commandes', 'Dépensé', 'Dernière commande']}
+          columns={['Client', 'État', 'Segments', 'Étiquettes', 'Commandes', 'Dépensé', 'Panier moyen', 'Dernière commande']}
         >
           {items.length === 0 ? (
-            <EmptyRow colSpan={6}>
+            <EmptyRow colSpan={8}>
               {loading
                 ? 'Chargement des clients…'
-                : query || statut || etiquette
+                : query || statut || etiquette || segment
                   ? 'Aucun client ne correspond à cette sélection.'
                   : 'Aucun client enregistré.'}
             </EmptyRow>
           ) : (
             items.map((c) => {
               const nom = `${c.firstName} ${c.lastName}`.trim()
+              const segments = customerSegments(c)
               return (
                 <Row key={c.id}>
                   <td className={TD}>
@@ -231,6 +254,17 @@ export default function Customers() {
                     </Link>
                     <span className="text-[12px] text-ardoise">{c.email || '—'}</span>
                     {c.phone && <span className="block text-[12px] text-ardoise">{c.phone}</span>}
+                  </td>
+                  <td className={TD}>
+                    <div className="flex flex-wrap gap-1.5">
+                      {segments.length === 0
+                        ? <span className={MUTED}>—</span>
+                        : segments.map((value) => (
+                            <Chip key={value} tone={value === 'vip' ? 'noir' : undefined}>
+                              {CUSTOMER_SEGMENT_LABELS[value]}
+                            </Chip>
+                          ))}
+                    </div>
                   </td>
                   <td className={TD}>
                     <div className="flex flex-wrap gap-1.5">
@@ -246,7 +280,8 @@ export default function Customers() {
                     </div>
                   </td>
                   <td className={TD}>{c.orders}</td>
-                  <td className={TD}>{formatPrice(c.spent)}</td>
+                  <td className={TD}>{formatCustomerSpending(c.spendingByCurrency ?? [])}</td>
+                  <td className={TD}>{formatCustomerSpending(c.spendingByCurrency ?? [], true)}</td>
                   <td className={TD}>{c.lastOrderAt ? dateCourte(c.lastOrderAt) : '—'}</td>
                 </Row>
               )

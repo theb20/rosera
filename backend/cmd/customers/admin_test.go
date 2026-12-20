@@ -8,6 +8,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/theb20/rosera/backend/internal/database"
 )
@@ -444,6 +445,102 @@ func TestListFiltersAndSortsAcrossTheWholeBase(t *testing.T) {
 	if r := appel(t, mux, http.MethodGet, customersPath+"?statut=inconnu", ""); r.Code != http.StatusBadRequest {
 		t.Fatalf("un statut inconnu a été accepté: %d", r.Code)
 	}
+}
+
+func TestCustomerSegmentsAndPerCurrencySpending(t *testing.T) {
+	db, mux := bancAdmin(t)
+	newCustomer, _ := cliente(t, mux, "new@example.test")
+	returningCustomer, _ := cliente(t, mux, "returning@example.test")
+	vipCustomer, _ := cliente(t, mux, "vip@example.test")
+	inactiveCustomer, _ := cliente(t, mux, "inactive@example.test")
+
+	insertOrder := func(id, number, customerID, currency string, total int64, placedAt time.Time) {
+		t.Helper()
+		snapshot, err := json.Marshal(map[string]string{"email": customerEmail(t, db, customerID)})
+		if err != nil {
+			t.Fatal(err)
+		}
+		_, err = db.Exec(`INSERT INTO orders
+			(id,number,customer_id,status,currency,subtotal,total,customer_snapshot,payload_json,placed_at,pricing_status)
+			VALUES(?,?,?,'livree',?,?,?,?,'{}',?,'confirmed')`,
+			id, number, customerID, currency, total, total, string(snapshot), placedAt.UTC().Format(time.RFC3339Nano))
+		if err != nil {
+			t.Fatal(err)
+		}
+		_, err = db.Exec(`INSERT INTO payments(id,order_id,provider,status,amount,currency,created_at)
+			VALUES(?,?,'manual','paid',?,?,?)`,
+			"payment-"+id, id, total, currency, placedAt.UTC().Format(time.RFC3339Nano))
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	now := time.Now().UTC()
+	insertOrder("new-order", "RO-NEW", newCustomer, "XOF", 30000, now.AddDate(0, 0, -10))
+	insertOrder("returning-xof", "RO-RETURN-XOF", returningCustomer, "XOF", 25000, now.AddDate(0, 0, -20))
+	insertOrder("returning-eur", "RO-RETURN-EUR", returningCustomer, "EUR", 4200, now.AddDate(0, 0, -10))
+	insertOrder("inactive-order", "RO-INACTIVE", inactiveCustomer, "XOF", 50000, now.AddDate(0, 0, -100))
+	if _, err := db.Exec(`UPDATE customers SET created_at=? WHERE id=?`,
+		now.AddDate(0, 0, -120).Format(time.RFC3339Nano), inactiveCustomer); err != nil {
+		t.Fatal(err)
+	}
+	if result := appel(t, mux, http.MethodPut, customersPath+"/"+vipCustomer+"/etiquettes", `{"etiquettes":["VIP"]}`); result.Code != http.StatusOK {
+		t.Fatalf("add VIP tag: %d %s", result.Code, result.Body.String())
+	}
+
+	for _, test := range []struct {
+		segment string
+		id      string
+	}{
+		{"nouveau", newCustomer},
+		{"recurrent", returningCustomer},
+		{"vip", vipCustomer},
+		{"inactif", inactiveCustomer},
+	} {
+		response := appel(t, mux, http.MethodGet, customersPath+"?segment="+test.segment, "")
+		if response.Code != http.StatusOK {
+			t.Fatalf("segment %s: %d %s", test.segment, response.Code, response.Body.String())
+		}
+		var page struct {
+			Items []AdminCustomer `json:"items"`
+			Total int             `json:"total"`
+		}
+		if err := json.Unmarshal(response.Body.Bytes(), &page); err != nil {
+			t.Fatal(err)
+		}
+		if page.Total != 1 || len(page.Items) != 1 || page.Items[0].ID != test.id {
+			t.Errorf("segment %s returned %+v; want customer %s", test.segment, page, test.id)
+		}
+	}
+	if response := appel(t, mux, http.MethodGet, customersPath+"?segment=unknown", ""); response.Code != http.StatusBadRequest {
+		t.Fatalf("unknown segment status=%d, want %d", response.Code, http.StatusBadRequest)
+	}
+
+	detailResponse := appel(t, mux, http.MethodGet, customersPath+"/"+returningCustomer, "")
+	if detailResponse.Code != http.StatusOK {
+		t.Fatalf("customer detail: %d %s", detailResponse.Code, detailResponse.Body.String())
+	}
+	detail := fiche(t, detailResponse)
+	if detail.NonCancelledOrders != 2 || len(detail.SpendingByCurrency) != 2 {
+		t.Fatalf("customer commercial summary = %+v", detail.AdminCustomer)
+	}
+	spending := map[string]customerSpending{}
+	for _, amount := range detail.SpendingByCurrency {
+		spending[amount.Currency] = amount
+	}
+	if spending["XOF"].Spent != 25000 || spending["XOF"].PaidOrders != 1 ||
+		spending["EUR"].Spent != 4200 || spending["EUR"].PaidOrders != 1 {
+		t.Fatalf("per-currency totals = %+v", spending)
+	}
+}
+
+func customerEmail(t *testing.T, db *database.DB, id string) string {
+	t.Helper()
+	var email string
+	if err := db.QueryRow(`SELECT email FROM customers WHERE id=?`, id).Scan(&email); err != nil {
+		t.Fatal(err)
+	}
+	return email
 }
 
 // L'export CSV porte sur la sélection, pas sur la page, et s'ouvre dans un

@@ -60,26 +60,35 @@ const (
 // Elle porte à la fois l'état du compte et le résumé commercial: la liste
 // doit permettre de décider sans ouvrir chaque fiche.
 type AdminCustomer struct {
-	ID              string   `json:"id"`
-	Email           string   `json:"email"`
-	FirstName       string   `json:"firstName"`
-	LastName        string   `json:"lastName"`
-	Phone           string   `json:"phone"`
-	CreatedAt       string   `json:"createdAt"`
-	UpdatedAt       string   `json:"updatedAt,omitempty"`
-	Status          string   `json:"status"`
-	StatusReason    string   `json:"statusReason,omitempty"`
-	StatusChangedAt string   `json:"statusChangedAt,omitempty"`
-	Newsletter      bool     `json:"newsletter"`
-	SMS             bool     `json:"sms"`
-	HasAccount      bool     `json:"hasAccount"`
-	Tags            []string `json:"tags"`
-	Orders          int      `json:"orders"`
-	Spent           int64    `json:"spent"`
-	LastOrderAt     string   `json:"lastOrderAt,omitempty"`
+	ID                      string             `json:"id"`
+	Email                   string             `json:"email"`
+	FirstName               string             `json:"firstName"`
+	LastName                string             `json:"lastName"`
+	Phone                   string             `json:"phone"`
+	CreatedAt               string             `json:"createdAt"`
+	UpdatedAt               string             `json:"updatedAt,omitempty"`
+	Status                  string             `json:"status"`
+	StatusReason            string             `json:"statusReason,omitempty"`
+	StatusChangedAt         string             `json:"statusChangedAt,omitempty"`
+	Newsletter              bool               `json:"newsletter"`
+	SMS                     bool               `json:"sms"`
+	HasAccount              bool               `json:"hasAccount"`
+	Tags                    []string           `json:"tags"`
+	Orders                  int                `json:"orders"`
+	Spent                   int64              `json:"spent"`
+	NonCancelledOrders      int                `json:"nonCancelledOrders"`
+	LastNonCancelledOrderAt string             `json:"lastNonCancelledOrderAt,omitempty"`
+	SpendingByCurrency      []customerSpending `json:"spendingByCurrency"`
+	LastOrderAt             string             `json:"lastOrderAt,omitempty"`
 	// Raison pour laquelle on n'écrit plus à cette adresse: rebond, plainte
 	// ou désabonnement. Vide quand l'envoi est ouvert.
 	Suppressed string `json:"suppressed,omitempty"`
+}
+
+type customerSpending struct {
+	Currency   string `json:"currency"`
+	Spent      int64  `json:"spent"`
+	PaidOrders int    `json:"paidOrders"`
 }
 
 type customerNote struct {
@@ -260,21 +269,41 @@ const conditionPayee = `o.status<>'annulee' AND o.pricing_status='confirmed'
 const jointureCommandes = `(o.customer_id=c.id OR (c.email<>'' AND
 	lower(json_extract(o.customer_snapshot,'$.email'))=lower(c.email)))`
 
+const commandesNonAnnulees = `(SELECT count(*) FROM orders o WHERE ` + jointureCommandes + ` AND o.status<>'annulee')`
+const derniereCommandeNonAnnulee = `COALESCE((SELECT max(o.placed_at) FROM orders o WHERE ` + jointureCommandes + ` AND o.status<>'annulee'),'')`
+
 const colonnesCliente = `c.id,c.email,c.first_name,c.last_name,c.phone,c.created_at,
 	COALESCE(c.updated_at,''),c.status,c.status_reason,COALESCE(c.status_changed_at,''),
 	c.newsletter,c.sms,(c.password_hash<>'' OR c.account_created_at IS NOT NULL),
 	COALESCE((SELECT count(*) FROM orders o WHERE ` + jointureCommandes + `),0) AS nb_commandes,
 	COALESCE((SELECT sum(o.total) FROM orders o WHERE ` + jointureCommandes + ` AND ` + conditionPayee + `),0) AS total_depense,
 	COALESCE((SELECT max(o.placed_at) FROM orders o WHERE ` + jointureCommandes + `),'') AS derniere_commande,
+	COALESCE((SELECT count(*) FROM orders o WHERE ` + jointureCommandes + ` AND o.status<>'annulee'),0) AS commandes_non_annulees,
+	COALESCE((SELECT max(o.placed_at) FROM orders o WHERE ` + jointureCommandes + ` AND o.status<>'annulee'),'') AS derniere_commande_non_annulee,
+	COALESCE((SELECT json_group_array(json_object('currency',spending.currency,'spent',spending.spent,'paidOrders',spending.paid_orders))
+		FROM (SELECT o.currency AS currency,sum(o.total) AS spent,count(*) AS paid_orders
+			FROM orders o WHERE ` + jointureCommandes + ` AND ` + conditionPayee + `
+			GROUP BY o.currency) AS spending),'[]') AS depense_par_devise,
 	COALESCE((SELECT s.reason FROM email_suppressions s WHERE c.email<>'' AND s.email=c.email COLLATE NOCASE),'')`
 
 func scannerCliente(scan func(...any) error) (AdminCustomer, error) {
 	var client AdminCustomer
+	var spendingJSON string
 	err := scan(&client.ID, &client.Email, &client.FirstName, &client.LastName, &client.Phone,
 		&client.CreatedAt, &client.UpdatedAt, &client.Status, &client.StatusReason, &client.StatusChangedAt,
-		&client.Newsletter, &client.SMS, &client.HasAccount,
-		&client.Orders, &client.Spent, &client.LastOrderAt, &client.Suppressed)
+		&client.Newsletter, &client.SMS, &client.HasAccount, &client.Orders, &client.Spent,
+		&client.LastOrderAt, &client.NonCancelledOrders, &client.LastNonCancelledOrderAt,
+		&spendingJSON, &client.Suppressed)
+	if err != nil {
+		return client, err
+	}
+	if err := json.Unmarshal([]byte(spendingJSON), &client.SpendingByCurrency); err != nil {
+		return client, err
+	}
 	client.Tags = []string{}
+	if client.SpendingByCurrency == nil {
+		client.SpendingByCurrency = []customerSpending{}
+	}
 	// Le marqueur interne ne sort jamais: une fiche anonymisée se présente
 	// sans adresse, et non avec un identifiant déguisé en adresse.
 	if strings.HasPrefix(client.Email, marqueurAnonyme) {
@@ -1128,6 +1157,22 @@ func listeClientes(db *database.DB, w http.ResponseWriter, r *http.Request) {
 		conditions = append(conditions, `EXISTS(SELECT 1 FROM customer_tags t
 			WHERE t.customer_id=c.id AND t.tag=? COLLATE NOCASE)`)
 		arguments = append(arguments, etiquette)
+	}
+	segment := strings.TrimSpace(r.URL.Query().Get("segment"))
+	segments := map[string]string{
+		"nouveau":   `(c.status<>'anonymise' AND ` + commandesNonAnnulees + `=1 AND datetime(` + derniereCommandeNonAnnulee + `)>=datetime('now','-30 days'))`,
+		"recurrent": `(c.status<>'anonymise' AND ` + commandesNonAnnulees + `>=2)`,
+		"vip":       `(c.status<>'anonymise' AND EXISTS(SELECT 1 FROM customer_tags t WHERE t.customer_id=c.id AND t.tag='VIP' COLLATE NOCASE))`,
+		"inactif": `(c.status<>'anonymise' AND datetime(c.created_at)<=datetime('now','-90 days')
+			AND (` + derniereCommandeNonAnnulee + `='' OR datetime(` + derniereCommandeNonAnnulee + `)<=datetime('now','-90 days')))`,
+	}
+	if segment != "" {
+		condition, connu := segments[segment]
+		if !connu {
+			httpx.Error(w, http.StatusBadRequest, "unknown client segment")
+			return
+		}
+		conditions = append(conditions, condition)
 	}
 	filtre := strings.Join(conditions, " AND ")
 

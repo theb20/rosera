@@ -1,7 +1,6 @@
 import { useCallback, useEffect, useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
 import { ArrowLeft, Ban, Download, LogOut, ShieldCheck, Trash2, X } from 'lucide-react'
-import { formatPrice } from '../domain/config'
 import { STATUS_LABEL, type OrderStatus } from '../domain/lib/orders'
 import Card from '../ui/Card'
 import PageHeader from '../ui/PageHeader'
@@ -11,6 +10,12 @@ import Table, { EmptyRow, Row } from '../ui/Table'
 import { Chip } from '../ui/Badge'
 import { BTN, BTN_GHOST, BTN_TEXT, INPUT, MUTED, TD } from '../ui/tokens'
 import { dateCourte, dateLongue } from '../lib/stats'
+import {
+  CUSTOMER_SEGMENT_LABELS,
+  customerSegments,
+  formatCustomerMoney,
+  formatCustomerSpending,
+} from '../lib/customerSegments'
 import {
   addAdminCustomerNote,
   closeAdminCustomerSessions,
@@ -180,6 +185,7 @@ export default function CustomerDetail() {
 
   const nom = `${fiche.firstName} ${fiche.lastName}`.trim()
   const anonyme = fiche.status === 'anonymise'
+  const segments = customerSegments(fiche)
 
   return (
     <>
@@ -215,6 +221,17 @@ export default function CustomerDetail() {
       />
       <SourceNotice source="serveur" />
 
+      {segments.length > 0 && (
+        <div className="mb-4 flex flex-wrap items-center gap-2" aria-label="Segments de la cliente">
+          <span className={MUTED}>Segments :</span>
+          {segments.map((segment) => (
+            <Chip key={segment} tone={segment === 'vip' ? 'noir' : undefined}>
+              {CUSTOMER_SEGMENT_LABELS[segment]}
+            </Chip>
+          ))}
+        </div>
+      )}
+
       {error && (
         <div
           role="alert"
@@ -235,12 +252,17 @@ export default function CustomerDetail() {
         </div>
       )}
 
-      <div className="mb-4 grid grid-cols-4 gap-4 max-lg:grid-cols-2">
-        <StatTile label="Commandes" value={fiche.orders} hint="Toutes commandes rattachées, payées ou non." />
+      <div className="mb-4 grid grid-cols-5 gap-4 max-xl:grid-cols-3 max-lg:grid-cols-2 max-sm:grid-cols-1">
+        <StatTile label="Commandes" value={fiche.orders} hint="Toutes commandes rattachées, annulations comprises." />
         <StatTile
           label="Dépensé"
-          value={formatPrice(fiche.spent)}
-          hint="Commandes payées et tarifées seulement."
+          value={formatCustomerSpending(fiche.spendingByCurrency ?? [])}
+          hint="Commandes payées et tarifées, séparées par devise."
+        />
+        <StatTile
+          label="Panier moyen"
+          value={formatCustomerSpending(fiche.spendingByCurrency ?? [], true)}
+          hint="Moyenne des commandes payées et tarifées par devise."
         />
         <StatTile
           label="Dernière commande"
@@ -705,7 +727,7 @@ function Commandes({ fiche }: { fiche: Fiche }) {
               <td className={TD}>{dateCourte(o.placedAt)}</td>
               <td className={TD}>{STATUS_LABEL[o.status as OrderStatus] ?? o.status}</td>
               <td className={TD}>{o.paid ? <Chip tone="noir">Payée</Chip> : <Chip>Non payée</Chip>}</td>
-              <td className={TD}>{formatPrice(o.total)}</td>
+              <td className={TD}>{formatCustomerMoney(o.total, o.currency)}</td>
             </Row>
           ))
         )}

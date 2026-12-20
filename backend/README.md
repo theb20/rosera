@@ -227,8 +227,12 @@ envoyé.
 
 ## Clients
 
-- `GET /v1/customers?limit=25&offset=0&q=` — liste paginée et filtrable des
-  clients, session administrateur requise.
+- `GET /v1/customers?limit=25&offset=0&q=&tri=&statut=&etiquette=&segment=`
+  — liste paginée des clients, session administrateur requise. Les segments
+  sont calculés sans migration : `nouveau` (une seule commande non annulée
+  dans les 30 derniers jours), `recurrent` (au moins deux commandes non
+  annulées), `vip` (étiquette `VIP` explicite), `inactif` (fiche ouverte depuis
+  90 jours, sans commande non annulée dans les 90 derniers jours).
 - `POST /v1/customers` — crée ou actualise un client par adresse e-mail,
   session administrateur requise.
 
