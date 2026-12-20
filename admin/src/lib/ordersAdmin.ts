@@ -22,6 +22,27 @@ export async function setOrderStatus(number: string, status: OrderStatus): Promi
   return updated
 }
 
+export interface OrderInternalNote {
+  id: string
+  author: string
+  note: string
+  createdAt: string
+}
+
+export async function fetchOrderNotes(number: string): Promise<OrderInternalNote[]> {
+  const response = await adminApi<{ items: OrderInternalNote[] }>(
+    `/v1/orders/${encodeURIComponent(number)}/notes`,
+  )
+  if (!Array.isArray(response.items)) throw new Error('Réponse des notes de commande invalide')
+  return response.items
+}
+
+export const addOrderNote = (number: string, note: string) =>
+  adminApi<OrderInternalNote>(`/v1/orders/${encodeURIComponent(number)}/notes`, {
+    method: 'POST',
+    body: JSON.stringify({ note }),
+  })
+
 /**
  * Enchaînement normal d’une commande.
  *

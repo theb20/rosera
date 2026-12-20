@@ -151,3 +151,25 @@ body {
   background: var(--rosera-muted);
   background-clip: content-box;
 }
+
+@media print {
+  body * {
+    visibility: hidden !important;
+  }
+
+  .order-print,
+  .order-print * {
+    visibility: visible !important;
+  }
+
+  .order-print {
+    display: block !important;
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    padding: 24px;
+    background: #fff;
+    color: #111;
+    font-family: Arial, sans-serif;
+  }
+}

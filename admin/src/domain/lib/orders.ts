@@ -1,4 +1,5 @@
 import type { CartLine } from '../context/CartContext'
+import type { Currency } from '../config'
 import type { CheckoutAddress, CheckoutContact } from './checkout'
 
 /** Cache de lecture des commandes chargées depuis l’API pour les statistiques existantes. */
@@ -46,7 +47,7 @@ export interface Order {
   totals: OrderTotals
   /** Fenêtre de livraison annoncée, au format ISO. */
   deliveryWindow: [string, string] | null
-  currency: string
+  currency: Currency
 }
 
 /** Les statistiques existantes lisent ce cache, alimenté à la connexion par l’API protégée. */

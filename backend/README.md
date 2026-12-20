@@ -193,6 +193,10 @@ une fois par jour.
 - `GET /v1/orders` — liste les commandes, session administrateur requise.
 - `GET /v1/orders/{number}` — lecture par session administrateur ou par le
   jeton client transmis dans `X-Order-Access-Token` (seul son hash est stocké).
+- `GET /v1/orders/{number}/notes` et `POST /v1/orders/{number}/notes` — lecture
+  et ajout de notes internes à une commande, session administrateur requise;
+  texte limité à 2 000 caractères, historisé avec l’auteur et la date dans
+  `audit_events` (aucune migration).
 - `POST /v1/orders/{number}/returns` — demande de retour réservée à la commande
   livrée et protégée par le même jeton privé. Le motif, les précisions, une
   notification interne et une entrée d’audit sont enregistrés atomiquement;
