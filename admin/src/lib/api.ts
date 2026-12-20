@@ -292,6 +292,7 @@ export type AdminConfigKey =
   | 'content-links'
   | 'samples'
   | 'header-banners'
+  | 'stock-low-threshold'
 
 export interface AdminConfig<T> {
   value: T | null

@@ -23,7 +23,7 @@ import Card from '../ui/Card'
 import PageHeader from '../ui/PageHeader'
 import { Chip } from '../ui/Badge'
 import { BTN, BTN_GHOST, BTN_TEXT, MUTED } from '../ui/tokens'
-import { adminApi, chargerCouts, chargerReglagesFinance, deposerImages } from '../lib/api'
+import { adminApi, chargerCouts, chargerReglagesFinance, deposerImages, fetchAdminProducts } from '../lib/api'
 import { mapProductWorkbookRows, readProductWorkbook, writeProductWorkbook } from '../lib/productWorkbook'
 import { completerPrix } from '../lib/productPricing'
 import {
@@ -90,6 +90,7 @@ export default function ProductImport() {
   const [fichierErreur, setFichierErreur] = useState('')
   const [fichierSucces, setFichierSucces] = useState('')
   const [importing, setImporting] = useState(false)
+  const [catalogueLoading, setCatalogueLoading] = useState(false)
   /**
    * « creer » refuse les identifiants déjà au catalogue ; « remplacer » les
    * met à jour. Le défaut est le refus : écraser un produit par accident se
@@ -354,13 +355,23 @@ export default function ProductImport() {
    * C'est la moitié manquante de l'import en masse : sans elle, modifier
    * trente produits obligeait à les ressaisir de mémoire.
    */
-  const chargerCatalogue = () => {
-    if (PRODUCTS.length === 0) {
-      setImportErreur('Le catalogue est vide : rien à charger.')
-      return
+  const chargerCatalogue = async () => {
+    setCatalogueLoading(true)
+    setImportErreur('')
+    try {
+      const { items } = await fetchAdminProducts()
+      if (items.length === 0) {
+        setImportErreur('Le catalogue est vide : rien à charger.')
+        return
+      }
+      replaceProducts(items)
+      setMode('remplacer')
+      changer([...items.map((produit) => enCellules(produit, couts.get(produit.id))), ligneVide()])
+    } catch (error) {
+      setImportErreur(error instanceof Error ? error.message : 'Le catalogue n’a pas pu être chargé.')
+    } finally {
+      setCatalogueLoading(false)
     }
-    setMode('remplacer')
-    changer([...PRODUCTS.map((produit) => enCellules(produit, couts.get(produit.id))), ligneVide()])
   }
 
   /** Enregistre la grille en CSV, pour la retravailler dans un tableur. */
@@ -433,9 +444,9 @@ export default function ProductImport() {
                 event.target.value = ''
               }}
             />
-            <button type="button" onClick={chargerCatalogue} disabled={!coutsCharges} className={BTN_GHOST}>
+            <button type="button" onClick={chargerCatalogue} disabled={!coutsCharges || catalogueLoading} className={BTN_GHOST}>
               <RefreshCw size={15} aria-hidden="true" />
-              {coutsCharges ? 'Charger le catalogue' : 'Chargement des prix d’achat…'}
+              {catalogueLoading ? 'Chargement du catalogue…' : coutsCharges ? 'Charger le catalogue' : 'Chargement des prix d’achat…'}
             </button>
             <button type="button" onClick={telechargerModele} className={BTN_GHOST}>
               <Download size={15} aria-hidden="true" />

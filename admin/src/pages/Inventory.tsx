@@ -3,7 +3,8 @@ import { Link } from 'react-router-dom'
 import { AlertTriangle } from 'lucide-react'
 import { formatPrice } from '../domain/config'
 import { PRODUCTS, replaceProducts, type Product } from '../domain/data/products'
-import { adminApi, fetchAdminProducts } from '../lib/api'
+import { adminApi, fetchAdminConfig, fetchAdminProducts, saveAdminConfig } from '../lib/api'
+import { DEFAULT_LOW_STOCK_THRESHOLD, isLowStock, parseLowStockThreshold } from '../lib/inventory'
 import Card from '../ui/Card'
 import PageHeader from '../ui/PageHeader'
 import SourceNotice from '../ui/SourceNotice'
@@ -11,8 +12,6 @@ import StatTile from '../ui/StatTile'
 import Table, { EmptyRow, Row } from '../ui/Table'
 import { Chip } from '../ui/Badge'
 import { BTN, FOCUS, MUTED, TD } from '../ui/tokens'
-
-const SEUIL_BAS = 5
 
 interface StockMovement {
   id: string
@@ -25,6 +24,10 @@ interface StockMovement {
   createdAt: string
   unitCost: number | null
   currency: 'XOF' | 'EUR'
+}
+
+interface StockThresholdConfig {
+  threshold?: unknown
 }
 
 function stockOf(product: Product) {
@@ -43,24 +46,51 @@ export default function Inventory() {
   const [stock, setStock] = useState('')
   const [reason, setReason] = useState('')
   const [saving, setSaving] = useState(false)
+  const [threshold, setThreshold] = useState(DEFAULT_LOW_STOCK_THRESHOLD)
+  const [thresholdDraft, setThresholdDraft] = useState(String(DEFAULT_LOW_STOCK_THRESHOLD))
+  const [savingThreshold, setSavingThreshold] = useState(false)
+  const [movementOffset, setMovementOffset] = useState(0)
+  const [movementProductId, setMovementProductId] = useState('')
+  const [movementTotal, setMovementTotal] = useState(0)
   const [error, setError] = useState('')
   const [notice, setNotice] = useState('')
 
   const refresh = useCallback(async () => {
-    const [{ items }, history] = await Promise.all([
+    const [{ items }, thresholdConfig] = await Promise.all([
       fetchAdminProducts(),
-      adminApi<{ items: StockMovement[] }>('/v1/catalog/stock-movements?limit=50'),
+      fetchAdminConfig<StockThresholdConfig>('stock-low-threshold'),
     ])
+    const configuredThreshold = thresholdConfig.value?.threshold
+    if (configuredThreshold !== undefined && configuredThreshold !== null) {
+      if (typeof configuredThreshold !== 'number' || !Number.isSafeInteger(configuredThreshold) ||
+        configuredThreshold < 0 || configuredThreshold > 1_000_000) {
+        throw new Error('Le seuil de stock enregistré est invalide.')
+      }
+      setThreshold(configuredThreshold)
+      setThresholdDraft(String(configuredThreshold))
+    } else {
+      setThreshold(DEFAULT_LOW_STOCK_THRESHOLD)
+      setThresholdDraft(String(DEFAULT_LOW_STOCK_THRESHOLD))
+    }
     replaceProducts(items)
     setProducts(items)
+  }, [])
+
+  const loadHistory = useCallback(async (offset: number, selectedProductId: string) => {
+    const query = new URLSearchParams({ limit: '50', offset: String(offset) })
+    if (selectedProductId) query.set('productId', selectedProductId)
+    const history = await adminApi<{ items: StockMovement[]; total: number }>(
+      `/v1/catalog/stock-movements?${query.toString()}`,
+    )
     setMovements(history.items)
+    setMovementTotal(history.total)
   }, [])
 
   useEffect(() => {
-    refresh().catch((loadError: unknown) => {
+    Promise.all([refresh(), loadHistory(movementOffset, movementProductId)]).catch((loadError: unknown) => {
       setError(loadError instanceof Error ? loadError.message : 'Le stock n’a pas pu être chargé.')
     })
-  }, [refresh])
+  }, [refresh, loadHistory, movementOffset, movementProductId])
 
   const selectedProduct = products.find((product) => product.id === productId)
   const selectedVariant = selectedProduct?.variants?.find((variant) => variant.id === variantId)
@@ -81,9 +111,31 @@ export default function Inventory() {
       renseignes,
       inconnus,
       ruptures: renseignes.filter((product) => stockOf(product) === 0),
-      bas: renseignes.filter((product) => (stockOf(product) ?? 0) > 0 && (stockOf(product) ?? 0) <= SEUIL_BAS),
+      bas: renseignes.filter((product) => isLowStock(stockOf(product), threshold)),
     }
-  }, [products])
+  }, [products, threshold])
+
+  async function saveThreshold(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault()
+    const nextThreshold = parseLowStockThreshold(thresholdDraft)
+    if (nextThreshold === null) {
+      setError('Saisissez un seuil entier compris entre 0 et 1 000 000.')
+      return
+    }
+    setSavingThreshold(true)
+    setError('')
+    setNotice('')
+    try {
+      await saveAdminConfig('stock-low-threshold', { threshold: nextThreshold })
+      setThreshold(nextThreshold)
+      setThresholdDraft(String(nextThreshold))
+      setNotice('Le seuil de stock bas a été enregistré.')
+    } catch (saveError) {
+      setError(saveError instanceof Error ? saveError.message : 'Le seuil de stock bas n’a pas pu être enregistré.')
+    } finally {
+      setSavingThreshold(false)
+    }
+  }
 
   async function saveStock(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
@@ -97,16 +149,23 @@ export default function Inventory() {
     setSaving(true)
     setError('')
     setNotice('')
+    let stockSaved = false
     try {
       await adminApi<Product>(`/v1/catalog/products/${encodeURIComponent(productId)}/stock`, {
         method: 'PATCH',
         body: JSON.stringify({ stock: count, variantId, reason: reason.trim() }),
       })
+      stockSaved = true
       setReason('')
       setNotice('Le stock a été enregistré.')
+      setMovementOffset(0)
       await refresh()
+      await loadHistory(0, movementProductId)
     } catch (saveError) {
-      setError(saveError instanceof Error ? saveError.message : 'Le stock n’a pas pu être enregistré.')
+      const message = saveError instanceof Error ? saveError.message : 'Erreur inconnue.'
+      setError(stockSaved
+        ? `Le stock a été enregistré, mais l’actualisation de la page a échoué : ${message}`
+        : `Le stock n’a pas pu être enregistré : ${message}`)
     } finally {
       setSaving(false)
     }
@@ -124,8 +183,28 @@ export default function Inventory() {
         <StatTile label="Références suivies" value={renseignes.length} hint={`sur ${products.length} au catalogue`} />
         <StatTile label="Stock non renseigné" value={inconnus.length} hint="Ni disponible ni en rupture : inconnu" />
         <StatTile label="En rupture" value={ruptures.length} hint="Stock déclaré à zéro" icon={<AlertTriangle size={18} />} />
-        <StatTile label="Stock bas" value={bas.length} hint={`${SEUIL_BAS} unités ou moins`} />
+        <StatTile label="Stock bas" value={bas.length} hint={`${threshold} unités ou moins`} />
       </div>
+
+      <Card title="Seuil d’alerte" subtitle="Ce réglage est partagé avec le catalogue et conservé côté serveur.">
+        <form onSubmit={saveThreshold} className="flex flex-wrap items-end gap-3 p-5">
+          <label className="grid gap-1.5 text-[12px] font-medium text-encre">
+            Alerter à partir de (unités)
+            <input
+              type="number"
+              min="0"
+              max="1000000"
+              step="1"
+              value={thresholdDraft}
+              onChange={(event) => setThresholdDraft(event.target.value)}
+              className={`${FOCUS} h-10 w-48 rounded border border-filet bg-white px-3 text-[13px]`}
+            />
+          </label>
+          <button type="submit" disabled={savingThreshold} className={`${FOCUS} ${BTN} disabled:opacity-50`}>
+            {savingThreshold ? 'Enregistrement…' : 'Enregistrer le seuil'}
+          </button>
+        </form>
+      </Card>
 
       <Card title="Ajuster un stock" subtitle="La nouvelle quantité et son motif sont enregistrés côté serveur.">
         <form onSubmit={saveStock} className="grid grid-cols-2 gap-4 p-5 max-sm:grid-cols-1">
@@ -210,7 +289,39 @@ export default function Inventory() {
           </Table>
         </Card>
 
-        <Card flush title="Historique des mouvements" subtitle="Les 50 derniers ajustements et mouvements de commande.">
+        <Card flush title="Historique des mouvements" subtitle={`${movementTotal} mouvement${movementTotal === 1 ? '' : 's'} enregistré${movementTotal === 1 ? '' : 's'}.`}>
+          <div className="flex flex-wrap items-center justify-between gap-3 border-b border-filet-clair px-5 py-3">
+            <label className="flex items-center gap-2 text-[12px] font-medium text-encre">
+              Filtrer par produit
+              <select
+                value={movementProductId}
+                onChange={(event) => { setMovementProductId(event.target.value); setMovementOffset(0) }}
+                className={`${FOCUS} h-9 rounded border border-filet bg-white px-2 text-[13px]`}
+              >
+                <option value="">Tous les produits</option>
+                {products.map((product) => <option key={product.id} value={product.id}>{product.name}</option>)}
+              </select>
+            </label>
+            <div className="flex items-center gap-2 text-[12px] text-ardoise">
+              <span>{movementTotal === 0 ? '0 mouvement' : `${movementOffset + 1}–${Math.min(movementOffset + movements.length, movementTotal)} sur ${movementTotal}`}</span>
+              <button
+                type="button"
+                disabled={movementOffset === 0}
+                onClick={() => setMovementOffset((offset) => Math.max(0, offset - 50))}
+                className={`${FOCUS} rounded border border-filet px-3 py-1.5 disabled:opacity-50`}
+              >
+                Précédent
+              </button>
+              <button
+                type="button"
+                disabled={movementOffset + 50 >= movementTotal}
+                onClick={() => setMovementOffset((offset) => offset + 50)}
+                className={`${FOCUS} rounded border border-filet px-3 py-1.5 disabled:opacity-50`}
+              >
+                Suivant
+              </button>
+            </div>
+          </div>
           <Table caption="Historique des mouvements de stock" columns={['Date', 'Produit', 'Variation', 'Coût unitaire', 'Motif']}>
             {movements.length === 0 ? (
               <EmptyRow colSpan={5}>Aucun mouvement de stock enregistré.</EmptyRow>
