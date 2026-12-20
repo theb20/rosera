@@ -232,7 +232,10 @@ func (db *DB) migrate(ctx context.Context) error {
 	if err := db.migrateVersion23(ctx); err != nil {
 		return err
 	}
-	return db.migrateVersion24(ctx)
+	if err := db.migrateVersion24(ctx); err != nil {
+		return err
+	}
+	return db.migrateVersion25(ctx)
 }
 
 func (db *DB) migrateVersion2(ctx context.Context) error {
@@ -1407,6 +1410,36 @@ func (db *DB) migrateVersion24(ctx context.Context) error {
 	}
 	if err := tx.Commit(); err != nil {
 		return fmt.Errorf("commit schema migration 24: %w", err)
+	}
+	return nil
+}
+
+func (db *DB) migrateVersion25(ctx context.Context) error {
+	var version int
+	if err := db.QueryRowContext(ctx, `SELECT COALESCE(MAX(version), 0) FROM schema_migrations`).Scan(&version); err != nil {
+		return fmt.Errorf("read schema version: %w", err)
+	}
+	if version >= 25 {
+		return nil
+	}
+
+	tx, err := db.BeginTx(ctx, nil)
+	if err != nil {
+		return fmt.Errorf("begin schema migration 25: %w", err)
+	}
+	defer tx.Rollback()
+
+	for _, statement := range []string{
+		`ALTER TABLE admin_users ADD COLUMN permissions_json TEXT NOT NULL DEFAULT 'null'
+			CHECK(json_valid(permissions_json))`,
+		`INSERT OR IGNORE INTO schema_migrations(version) VALUES (25)`,
+	} {
+		if _, err := tx.ExecContext(ctx, statement); err != nil {
+			return fmt.Errorf("apply database schema migration 25: %w", err)
+		}
+	}
+	if err := tx.Commit(); err != nil {
+		return fmt.Errorf("commit schema migration 25: %w", err)
 	}
 	return nil
 }

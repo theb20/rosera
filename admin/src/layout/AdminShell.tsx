@@ -10,6 +10,7 @@ import { SearchContext } from '../lib/search'
 import { adminPath, routeFor } from '../routes'
 import CommandPalette from './CommandPalette'
 import { useToast } from '../ui/Toast'
+import { adminCanAccess, useAdminAccess } from '../lib/adminAccess'
 
 const decodePathSegment = (part: string) => {
   try {
@@ -38,7 +39,9 @@ export default function AdminShell() {
   const [pendingReviews, setPendingReviews] = useState<number>()
   const { pathname } = useLocation()
   const { toast } = useToast()
+  const session = useAdminAccess()
   const activeRoute = routeFor(pathname)
+  const sectionAllowed = !activeRoute || adminCanAccess(session, activeRoute.path || 'dashboard')
   const closePalette = useCallback(() => setPaletteOpen(false), [])
 
   const navCounts = useMemo(() => {
@@ -64,6 +67,10 @@ export default function AdminShell() {
   useEffect(() => setTiroir(false), [pathname])
 
   useEffect(() => {
+    if (!adminCanAccess(session, 'avis')) {
+      setPendingReviews(undefined)
+      return
+    }
     let active = true
     fetchAdminReviews('pending')
       .then((response) => {
@@ -82,7 +89,7 @@ export default function AdminShell() {
     return () => {
       active = false
     }
-  }, [toast])
+  }, [session, toast])
 
   useEffect(() => {
     const openPalette = (event: KeyboardEvent) => {
@@ -176,7 +183,16 @@ export default function AdminShell() {
                   </ol>
                 </nav>
               )}
-              <Outlet />
+              {sectionAllowed ? (
+                <Outlet />
+              ) : (
+                <section role="alert" className="rounded-lg border border-filet bg-surface p-6">
+                  <h1 className="text-[18px] font-semibold text-encre">Accès limité</h1>
+                  <p className="mt-2 text-[13px] leading-relaxed text-ardoise">
+                    Votre compte n’a pas accès à « {activeRoute?.label} ». Demandez à une propriétaire de modifier vos sections dans Utilisateurs & rôles.
+                  </p>
+                </section>
+              )}
             </div>
           </main>
         </div>

@@ -20,6 +20,7 @@ func setupOrderAPI(t *testing.T) (*database.DB, http.Handler) {
 			return
 		}
 		w.WriteHeader(http.StatusOK)
+		_, _ = w.Write([]byte(`{"email":"admin","role":"proprietaire","permissions":null}`))
 	}))
 	t.Cleanup(auth.Close)
 	t.Setenv("AUTH_URL", auth.URL)

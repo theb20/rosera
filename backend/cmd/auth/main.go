@@ -33,14 +33,15 @@ type adminSession struct {
 	Email string `json:"email"`
 	Name  string `json:"name"`
 	/*
-	 * Le rôle accompagne la session.
+	 * Le rôle et les sections autorisées accompagnent la session.
 	 *
-	 * Il est relu dans `admin_users` à chaque appel, et non figé à la
-	 * connexion : retirer des droits à quelqu'un doit prendre effet tout de
-	 * suite, pas à l'expiration de son jeton.
+	 * Ils sont relus dans `admin_users` à chaque appel, et non figés à la
+	 * connexion : retirer un accès doit prendre effet tout de suite, pas à
+	 * l'expiration du jeton.
 	 */
-	Role      string    `json:"role"`
-	ExpiresAt time.Time `json:"expiresAt"`
+	Role        string    `json:"role"`
+	Permissions []string  `json:"permissions"`
+	ExpiresAt   time.Time `json:"expiresAt"`
 }
 
 type loginAttempts struct {
@@ -211,21 +212,26 @@ func sessionHandler(db *database.DB) http.HandlerFunc {
 			return
 		}
 		var session adminSession
-		var expiresAt string
+		var expiresAt, permissionsJSON string
 		// Une session dont le compte a été supprimé ou suspendu ne vaut plus
 		// rien : la jointure la fait disparaître plutôt que de la laisser
 		// survivre jusqu'à son expiration.
-		err := db.QueryRowContext(r.Context(), `SELECT s.email,s.name,u.role,s.expires_at
+		err := db.QueryRowContext(r.Context(), `SELECT s.email,s.name,u.role,u.permissions_json,s.expires_at
 			FROM admin_sessions s JOIN admin_users u ON u.email=s.email COLLATE NOCASE
 			WHERE s.token_hash=? AND s.expires_at>? AND u.status='active'`,
 			hashToken(token), time.Now().UTC().Format(time.RFC3339)).
-			Scan(&session.Email, &session.Name, &session.Role, &expiresAt)
+			Scan(&session.Email, &session.Name, &session.Role, &permissionsJSON, &expiresAt)
 		if errors.Is(err, sql.ErrNoRows) {
 			httpx.Error(w, http.StatusUnauthorized, "invalid or expired session")
 			return
 		}
 		if err != nil {
 			log.Printf("read admin session: %v", err)
+			httpx.Error(w, http.StatusInternalServerError, "could not validate session")
+			return
+		}
+		if err := json.Unmarshal([]byte(permissionsJSON), &session.Permissions); err != nil {
+			log.Printf("decode admin section permissions: %v", err)
 			httpx.Error(w, http.StatusInternalServerError, "could not validate session")
 			return
 		}

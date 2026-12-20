@@ -20,6 +20,7 @@ func testAuth(t *testing.T) {
 			return
 		}
 		w.WriteHeader(http.StatusOK)
+		_, _ = w.Write([]byte(`{"email":"admin@example.test","role":"proprietaire","permissions":null}`))
 	}))
 	t.Cleanup(auth.Close)
 	t.Setenv("AUTH_URL", auth.URL)

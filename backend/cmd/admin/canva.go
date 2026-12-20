@@ -199,18 +199,26 @@ func canvaStatusHandler(db *database.DB) http.HandlerFunc {
 		if !requireAdmin(w, r) {
 			return
 		}
-		_, configErr := canvaConfiguration()
-		var count int
-		if err := db.QueryRowContext(r.Context(), `SELECT COUNT(*) FROM canva_connections WHERE id=1`).Scan(&count); err != nil {
+		status, err := readCanvaStatus(r.Context(), db)
+		if err != nil {
 			log.Printf("read Canva connection status: %v", err)
 			httpx.Error(w, http.StatusInternalServerError, "could not read Canva connection status")
 			return
 		}
-		httpx.JSON(w, http.StatusOK, canvaStatusResponse{
-			Configured: configErr == nil,
-			Connected:  configErr == nil && count == 1,
-		})
+		httpx.JSON(w, http.StatusOK, status)
 	}
+}
+
+func readCanvaStatus(ctx context.Context, db *database.DB) (canvaStatusResponse, error) {
+	_, configErr := canvaConfiguration()
+	var count int
+	if err := db.QueryRowContext(ctx, `SELECT COUNT(*) FROM canva_connections WHERE id=1`).Scan(&count); err != nil {
+		return canvaStatusResponse{}, err
+	}
+	return canvaStatusResponse{
+		Configured: configErr == nil,
+		Connected:  configErr == nil && count == 1,
+	}, nil
 }
 
 func canvaOAuthStartHandler(db *database.DB) http.HandlerFunc {

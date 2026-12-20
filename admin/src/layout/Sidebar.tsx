@@ -5,6 +5,7 @@ import { SHOP } from '../domain/config'
 import { BOUTIQUE_URL } from '../lib/boutique'
 import { adminPath, GROUPES, ROUTES_ADMIN, routeFor } from '../routes'
 import { FOCUS } from '../ui/tokens'
+import { adminCanAccess, useAdminAccess } from '../lib/adminAccess'
 
 const FAVORITES_KEY = 'rosera-admin-favorites'
 const COLLAPSED_KEY = 'rosera-admin-collapsed-groups'
@@ -37,6 +38,10 @@ export default function Sidebar({
   const [favorites, setFavorites] = useState<string[]>(() => readList(FAVORITES_KEY))
   const [collapsed, setCollapsed] = useState<string[]>(() => readList(COLLAPSED_KEY))
   const { pathname } = useLocation()
+  const session = useAdminAccess()
+  const visibleRoutes = ROUTES_ADMIN.filter((route) =>
+    adminCanAccess(session, route.path || 'dashboard'),
+  )
   const activeRoute = routeFor(pathname)
   const activeGroup = GROUPES.find((group) =>
     group.items.some((route) => route.path === activeRoute?.path),
@@ -101,13 +106,13 @@ export default function Sidebar({
     )
   }
 
-  const favoriteRoutes = ROUTES_ADMIN.filter((route) => favorites.includes(route.path))
+  const favoriteRoutes = visibleRoutes.filter((route) => favorites.includes(route.path))
 
   return (
     <aside className="flex h-full flex-col bg-surface">
       <div className="flex items-center justify-between border-b border-filet-clair px-4 py-4">
         <span className="text-[11px] font-semibold uppercase tracking-[.12em] text-ardoise">Navigation</span>
-        <span className="text-[11px] tabular-nums text-ardoise">{ROUTES_ADMIN.length} sections</span>
+        <span className="text-[11px] tabular-nums text-ardoise">{visibleRoutes.length} sections</span>
       </div>
 
       <nav aria-label="Navigation principale" className="min-h-0 flex-1 overflow-y-auto px-3 py-3">
@@ -126,6 +131,10 @@ export default function Sidebar({
 
         <div className="space-y-3">
           {GROUPES.map((group) => {
+            const items = group.items.filter((route) =>
+              adminCanAccess(session, route.path || 'dashboard'),
+            )
+            if (items.length === 0) return null
             const title = group.titre ?? 'Vue d’ensemble'
             const isOpen = !collapsed.includes(title)
             return (
@@ -145,7 +154,7 @@ export default function Sidebar({
                 </button>
                 {isOpen && (
                   <ul className="space-y-0.5">
-                    {group.items.map((route) => (
+                    {items.map((route) => (
                       <li key={route.path}>{renderLink(route.path, route.label, route.icon)}</li>
                     ))}
                   </ul>

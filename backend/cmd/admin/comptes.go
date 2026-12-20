@@ -27,11 +27,12 @@ import (
  * exactement les mêmes pouvoirs.
  *
  * Trois rôles, et seulement trois, parce que ce sont les trois que le serveur
- * sait réellement faire respecter (voir internal/authz) :
+ * sait réellement faire respecter (voir internal/authz). Chaque compte non
+ * propriétaire peut en plus être limité aux sections qui lui sont attribuées :
  *
  *   - proprietaire  — tout, y compris les comptes et les rôles ;
- *   - gestionnaire  — tout le back-office, sauf les comptes et les rôles ;
- *   - lecteur       — consultation seule, partout.
+ *   - gestionnaire  — peut modifier les sections attribuées, sauf les comptes ;
+ *   - lecteur       — consultation seule dans les sections attribuées.
  *
  * Un quatrième rôle « marketing » ou « magasinière » aurait l'air plus fin,
  * mais rien dans le code ne saurait l'appliquer : ce serait une étiquette qui
@@ -49,15 +50,16 @@ import (
  */
 
 type compteAdmin struct {
-	ID                string `json:"id"`
-	Email             string `json:"email"`
-	Nom               string `json:"nom"`
-	Role              string `json:"role"`
-	Statut            string `json:"statut"`
-	CreeLe            string `json:"creeLe"`
-	CreePar           string `json:"creePar,omitempty"`
-	DerniereConnexion string `json:"derniereConnexion,omitempty"`
-	SessionsActives   int    `json:"sessionsActives"`
+	ID                string   `json:"id"`
+	Email             string   `json:"email"`
+	Nom               string   `json:"nom"`
+	Role              string   `json:"role"`
+	Sections          []string `json:"sections"`
+	Statut            string   `json:"statut"`
+	CreeLe            string   `json:"creeLe"`
+	CreePar           string   `json:"creePar,omitempty"`
+	DerniereConnexion string   `json:"derniereConnexion,omitempty"`
+	SessionsActives   int      `json:"sessionsActives"`
 }
 
 type compteMoi struct {
@@ -68,9 +70,10 @@ type compteMoi struct {
 }
 
 type comptesReponse struct {
-	Moi     compteMoi     `json:"moi"`
-	Comptes []compteAdmin `json:"comptes"`
-	Roles   []roleDecrit  `json:"roles"`
+	Moi      compteMoi     `json:"moi"`
+	Comptes  []compteAdmin `json:"comptes"`
+	Roles    []roleDecrit  `json:"roles"`
+	Sections []string      `json:"sections"`
 }
 
 type roleDecrit struct {
@@ -84,8 +87,8 @@ type roleDecrit struct {
 // propre liste, qui finirait par diverger de ce que le serveur applique.
 var rolesDecrits = []roleDecrit{
 	{authz.RoleProprietaire, "Propriétaire", "Tous les droits, y compris la création de comptes et l’attribution des rôles."},
-	{authz.RoleGestionnaire, "Gestionnaire", "Gère la boutique au quotidien : commandes, catalogue, clientes, e-mails. Ne touche pas aux comptes."},
-	{authz.RoleLecteur, "Lecteur", "Consultation seule. Peut tout voir, ne peut rien modifier."},
+	{authz.RoleGestionnaire, "Gestionnaire", "Peut modifier les sections qui lui sont attribuées. Ne peut pas gérer les comptes."},
+	{authz.RoleLecteur, "Lecteur", "Consultation seule dans les sections qui lui sont attribuées."},
 }
 
 func roleConnu(role string) bool {
@@ -119,15 +122,16 @@ func comptesHandler(db *database.DB) http.HandlerFunc {
 				PeutGerer:  session.PeutGererLesComptes(),
 				PeutEcrire: session.PeutEcrire(),
 			},
-			Comptes: comptes,
-			Roles:   rolesDecrits,
+			Comptes:  comptes,
+			Roles:    rolesDecrits,
+			Sections: authz.SectionsAdmin(),
 		})
 	}
 }
 
 func listerComptesAdmin(ctx context.Context, db *database.DB) ([]compteAdmin, error) {
 	rows, err := db.QueryContext(ctx, `SELECT u.id,u.email,u.name,u.role,u.status,u.created_at,
-			COALESCE(u.created_by,''),COALESCE(u.last_login_at,''),
+			COALESCE(u.created_by,''),COALESCE(u.last_login_at,''),u.permissions_json,
 			(SELECT count(*) FROM admin_sessions s
 				WHERE s.email=u.email COLLATE NOCASE AND s.expires_at>?)
 		FROM admin_users u ORDER BY u.role='proprietaire' DESC,u.email`,
@@ -139,8 +143,12 @@ func listerComptesAdmin(ctx context.Context, db *database.DB) ([]compteAdmin, er
 	comptes := []compteAdmin{}
 	for rows.Next() {
 		var compte compteAdmin
+		var sectionsJSON string
 		if err := rows.Scan(&compte.ID, &compte.Email, &compte.Nom, &compte.Role, &compte.Statut,
-			&compte.CreeLe, &compte.CreePar, &compte.DerniereConnexion, &compte.SessionsActives); err != nil {
+			&compte.CreeLe, &compte.CreePar, &compte.DerniereConnexion, &sectionsJSON, &compte.SessionsActives); err != nil {
+			return nil, err
+		}
+		if err := json.Unmarshal([]byte(sectionsJSON), &compte.Sections); err != nil {
 			return nil, err
 		}
 		comptes = append(comptes, compte)
@@ -149,10 +157,11 @@ func listerComptesAdmin(ctx context.Context, db *database.DB) ([]compteAdmin, er
 }
 
 type compteCreation struct {
-	Email      string `json:"email"`
-	Nom        string `json:"nom"`
-	Role       string `json:"role"`
-	MotDePasse string `json:"motDePasse"`
+	Email      string   `json:"email"`
+	Nom        string   `json:"nom"`
+	Role       string   `json:"role"`
+	Sections   []string `json:"sections"`
+	MotDePasse string   `json:"motDePasse"`
 }
 
 func compteCreerHandler(db *database.DB) http.HandlerFunc {
@@ -180,6 +189,10 @@ func compteCreerHandler(db *database.DB) http.HandlerFunc {
 		}
 		if !roleConnu(role) {
 			httpx.Error(w, http.StatusBadRequest, "rôle inconnu")
+			return
+		}
+		if demande.Sections != nil && !authz.SectionsAdminValides(demande.Sections) {
+			httpx.Error(w, http.StatusBadRequest, "sections d’accès invalides")
 			return
 		}
 		if err := motDePasseValide(demande.MotDePasse); err != nil {
@@ -219,11 +232,21 @@ func compteCreerHandler(db *database.DB) http.HandlerFunc {
 		}
 		identifiant := uuid.NewString()
 		horodatage := time.Now().UTC().Format(time.RFC3339)
+		sectionsJSON := "null"
+		if role != authz.RoleProprietaire && demande.Sections != nil {
+			encoded, err := json.Marshal(demande.Sections)
+			if err != nil {
+				log.Printf("encode admin section permissions: %v", err)
+				httpx.Error(w, http.StatusInternalServerError, "le compte n’a pas pu être créé")
+				return
+			}
+			sectionsJSON = string(encoded)
+		}
 		if _, err := tx.ExecContext(r.Context(), `INSERT INTO admin_users
-			(id,email,name,password_hash,password_salt,password_iterations,status,role,created_by,created_at,updated_at)
-			VALUES(?,?,?,?,?,?,'active',?,?,?,?)`,
+			(id,email,name,password_hash,password_salt,password_iterations,status,role,created_by,created_at,updated_at,permissions_json)
+			VALUES(?,?,?,?,?,?,'active',?,?,?,?,?)`,
 			identifiant, adresse, nom, hash, sel, password.Iterations, role,
-			session.Email, horodatage, horodatage); err != nil {
+			session.Email, horodatage, horodatage, sectionsJSON); err != nil {
 			log.Printf("insert admin account: %v", err)
 			httpx.Error(w, http.StatusInternalServerError, "le compte n’a pas pu être créé")
 			return
@@ -242,14 +265,16 @@ func compteCreerHandler(db *database.DB) http.HandlerFunc {
 		}
 		httpx.JSON(w, http.StatusCreated, compteAdmin{
 			ID: identifiant, Email: adresse, Nom: nom, Role: role,
-			Statut: "active", CreeLe: horodatage, CreePar: session.Email,
+			Sections: demande.Sections,
+			Statut:   "active", CreeLe: horodatage, CreePar: session.Email,
 		})
 	}
 }
 
 type compteModification struct {
-	Role   *string `json:"role"`
-	Statut *string `json:"statut"`
+	Role     *string   `json:"role"`
+	Statut   *string   `json:"statut"`
+	Sections *[]string `json:"sections"`
 }
 
 func compteModifierHandler(db *database.DB) http.HandlerFunc {
@@ -266,8 +291,12 @@ func compteModifierHandler(db *database.DB) http.HandlerFunc {
 			httpx.Error(w, http.StatusBadRequest, "requête illisible")
 			return
 		}
-		if demande.Role == nil && demande.Statut == nil {
+		if demande.Role == nil && demande.Statut == nil && demande.Sections == nil {
 			httpx.Error(w, http.StatusBadRequest, "rien à modifier")
+			return
+		}
+		if demande.Sections != nil && !authz.SectionsAdminValides(*demande.Sections) {
+			httpx.Error(w, http.StatusBadRequest, "sections d’accès invalides")
 			return
 		}
 
@@ -280,10 +309,10 @@ func compteModifierHandler(db *database.DB) http.HandlerFunc {
 		defer tx.Rollback()
 
 		identifiant := r.PathValue("id")
-		var email, roleActuel, statutActuel string
+		var email, roleActuel, statutActuel, sectionsActuelles string
 		err = tx.QueryRowContext(r.Context(),
-			`SELECT email,role,status FROM admin_users WHERE id=?`, identifiant).
-			Scan(&email, &roleActuel, &statutActuel)
+			`SELECT email,role,status,permissions_json FROM admin_users WHERE id=?`, identifiant).
+			Scan(&email, &roleActuel, &statutActuel, &sectionsActuelles)
 		if errors.Is(err, sql.ErrNoRows) {
 			httpx.Error(w, http.StatusNotFound, "compte introuvable")
 			return
@@ -314,7 +343,20 @@ func compteModifierHandler(db *database.DB) http.HandlerFunc {
 				return
 			}
 		}
-		if role == roleActuel && statut == statutActuel {
+		sectionsJSON := sectionsActuelles
+		if demande.Sections != nil {
+			encoded, err := json.Marshal(*demande.Sections)
+			if err != nil {
+				log.Printf("encode admin section permissions: %v", err)
+				httpx.Error(w, http.StatusInternalServerError, "le compte n’a pas pu être modifié")
+				return
+			}
+			sectionsJSON = string(encoded)
+		}
+		if role == authz.RoleProprietaire {
+			sectionsJSON = "null"
+		}
+		if role == roleActuel && statut == statutActuel && sectionsJSON == sectionsActuelles {
 			httpx.Error(w, http.StatusBadRequest, "rien à modifier")
 			return
 		}
@@ -340,8 +382,8 @@ func compteModifierHandler(db *database.DB) http.HandlerFunc {
 		}
 
 		if _, err := tx.ExecContext(r.Context(),
-			`UPDATE admin_users SET role=?,status=?,updated_at=? WHERE id=?`,
-			role, statut, time.Now().UTC().Format(time.RFC3339), identifiant); err != nil {
+			`UPDATE admin_users SET role=?,status=?,permissions_json=?,updated_at=? WHERE id=?`,
+			role, statut, sectionsJSON, time.Now().UTC().Format(time.RFC3339), identifiant); err != nil {
 			log.Printf("update admin account: %v", err)
 			httpx.Error(w, http.StatusInternalServerError, "le compte n’a pas pu être modifié")
 			return
@@ -359,11 +401,13 @@ func compteModifierHandler(db *database.DB) http.HandlerFunc {
 		}
 		if err := journaliserCompte(r.Context(), tx, session.Email, "admin_account.update", identifiant,
 			map[string]any{
-				"email":       email,
-				"roleAvant":   roleActuel,
-				"role":        role,
-				"statutAvant": statutActuel,
-				"statut":      statut,
+				"email":         email,
+				"roleAvant":     roleActuel,
+				"role":          role,
+				"statutAvant":   statutActuel,
+				"statut":        statut,
+				"sectionsAvant": sectionsActuelles,
+				"sections":      sectionsJSON,
 			}); err != nil {
 			log.Printf("audit admin account update: %v", err)
 			httpx.Error(w, http.StatusInternalServerError, "le compte n’a pas pu être modifié")
@@ -374,7 +418,9 @@ func compteModifierHandler(db *database.DB) http.HandlerFunc {
 			httpx.Error(w, http.StatusInternalServerError, "le compte n’a pas pu être modifié")
 			return
 		}
-		httpx.JSON(w, http.StatusOK, map[string]any{"id": identifiant, "role": role, "statut": statut})
+		httpx.JSON(w, http.StatusOK, map[string]any{
+			"id": identifiant, "role": role, "statut": statut, "sections": json.RawMessage(sectionsJSON),
+		})
 	}
 }
 

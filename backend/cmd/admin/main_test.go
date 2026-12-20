@@ -562,7 +562,9 @@ func testAdminAuth(t *testing.T) {
 			http.Error(w, "unauthorized", http.StatusUnauthorized)
 			return
 		}
+		w.Header().Set("Content-Type", "application/json")
 		w.WriteHeader(http.StatusOK)
+		_, _ = w.Write([]byte(`{"email":"admin@example.test","role":"proprietaire","permissions":null}`))
 	}))
 	t.Cleanup(auth.Close)
 	t.Setenv("AUTH_URL", auth.URL)

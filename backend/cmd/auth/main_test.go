@@ -235,7 +235,8 @@ func TestLaSessionPorteLeRoleEtSuitLaSuspension(t *testing.T) {
 	}
 	defer db.Close()
 	creerAdmin(t, db, "lectrice@example.test", "Lectrice", "long-test-password")
-	if _, err := db.Exec(`UPDATE admin_users SET role='lecteur' WHERE email='lectrice@example.test'`); err != nil {
+	if _, err := db.Exec(`UPDATE admin_users SET role='lecteur',permissions_json='["integrations"]'
+		WHERE email='lectrice@example.test'`); err != nil {
 		t.Fatal(err)
 	}
 
@@ -258,13 +259,17 @@ func TestLaSessionPorteLeRoleEtSuitLaSuspension(t *testing.T) {
 	me := httptest.NewRecorder()
 	sessionHandler(db).ServeHTTP(me, request)
 	var session struct {
-		Role string `json:"role"`
+		Role        string   `json:"role"`
+		Permissions []string `json:"permissions"`
 	}
 	if err := json.Unmarshal(me.Body.Bytes(), &session); err != nil {
 		t.Fatal(err)
 	}
 	if session.Role != "lecteur" {
 		t.Errorf("rôle rendu = %q, attendu lecteur", session.Role)
+	}
+	if len(session.Permissions) != 1 || session.Permissions[0] != "integrations" {
+		t.Errorf("sections rendues = %v, attendu [integrations]", session.Permissions)
 	}
 
 	// Suspendre doit couper l'accès tout de suite, sans attendre l'expiration

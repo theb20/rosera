@@ -18,6 +18,7 @@ import { fetchOrders } from '../lib/ordersAdmin'
 import { matches } from '../lib/search'
 import { FOCUS } from '../ui/tokens'
 import EmptyState from '../ui/EmptyState'
+import { adminCanAccess, useAdminAccess } from '../lib/adminAccess'
 
 type ResultKind = 'action' | 'product' | 'order' | 'customer'
 
@@ -105,12 +106,22 @@ export default function CommandPalette({
   onClose: () => void
 }) {
   const navigate = useNavigate()
+  const session = useAdminAccess()
+  const peutProduits = adminCanAccess(session, 'produits')
+  const peutCommandes = adminCanAccess(session, 'commandes')
+  const peutClients = adminCanAccess(session, 'clients')
+  const actionsDisponibles = useMemo(
+    () => QUICK_ACTIONS.filter((item) =>
+      item.id === 'action-create-product' ? peutProduits : peutCommandes,
+    ),
+    [peutProduits, peutCommandes],
+  )
   const inputRef = useRef<HTMLInputElement>(null)
   const dialogRef = useRef<HTMLElement>(null)
   const productsRequest = useRef<Promise<Product[]> | null>(null)
   const ordersRequest = useRef<Promise<Order[]> | null>(null)
   const [query, setQuery] = useState('')
-  const [results, setResults] = useState<PaletteResult[]>(QUICK_ACTIONS)
+  const [results, setResults] = useState<PaletteResult[]>(actionsDisponibles)
   const [loading, setLoading] = useState(false)
   const [searchError, setSearchError] = useState('')
   const [activeIndex, setActiveIndex] = useState(0)
@@ -119,7 +130,7 @@ export default function CommandPalette({
     if (!open) return
     const previousFocus = document.activeElement instanceof HTMLElement ? document.activeElement : null
     setQuery('')
-    setResults(QUICK_ACTIONS)
+    setResults(actionsDisponibles)
     setSearchError('')
     setActiveIndex(0)
     productsRequest.current = null
@@ -158,7 +169,7 @@ export default function CommandPalette({
       document.removeEventListener('keydown', handleDialogKeyDown)
       previousFocus?.focus()
     }
-  }, [open, onClose])
+  }, [open, onClose, actionsDisponibles])
 
   useEffect(() => {
     if (!open) return
@@ -168,8 +179,8 @@ export default function CommandPalette({
       setSearchError('')
       setResults(
         trimmed
-          ? QUICK_ACTIONS.filter((item) => matches(`${item.label} ${item.keywords}`, trimmed))
-          : QUICK_ACTIONS,
+          ? actionsDisponibles.filter((item) => matches(`${item.label} ${item.keywords}`, trimmed))
+            : actionsDisponibles,
       )
       setActiveIndex(0)
       return
@@ -188,21 +199,27 @@ export default function CommandPalette({
       setLoading(true)
       setSearchError('')
       Promise.allSettled([
-        loadProducts(),
-        loadOrders(),
-        fetchAdminCustomers({ search: trimmed, limit: 6, offset: 0 }),
+        peutProduits ? loadProducts() : Promise.resolve([] as Product[]),
+        peutCommandes ? loadOrders() : Promise.resolve([] as Order[]),
+        peutClients
+          ? fetchAdminCustomers({ search: trimmed, limit: 6, offset: 0 })
+          : Promise.resolve({ items: [] as AdminCustomer[] }),
       ]).then(([productsResult, ordersResult, customersResult]) => {
         if (!active) return
         const failures: string[] = []
         const products =
-          productsResult.status === 'fulfilled'
+          !peutProduits
+            ? []
+            : productsResult.status === 'fulfilled'
             ? productsResult.value
                 .filter((product) => matches(`${product.name} ${product.brand} ${product.id}`, trimmed))
                 .slice(0, MAX_RESULTS)
                 .map(productResult)
             : (failures.push('produits'), [])
         const orders =
-          ordersResult.status === 'fulfilled'
+          !peutCommandes
+            ? []
+            : ordersResult.status === 'fulfilled'
             ? ordersResult.value
                 .filter((order) =>
                   matches(
@@ -214,10 +231,12 @@ export default function CommandPalette({
                 .map(orderResult)
             : (failures.push('commandes'), [])
         const customers =
-          customersResult.status === 'fulfilled'
+          !peutClients
+            ? []
+            : customersResult.status === 'fulfilled'
             ? customersResult.value.items.slice(0, MAX_RESULTS).map(customerResult)
             : (failures.push('clients'), [])
-        const actions = QUICK_ACTIONS.filter((item) => matches(`${item.label} ${item.keywords}`, trimmed))
+        const actions = actionsDisponibles.filter((item) => matches(`${item.label} ${item.keywords}`, trimmed))
         setResults([...actions, ...products, ...orders, ...customers])
         setSearchError(failures.length ? `Recherche indisponible pour : ${failures.join(', ')}.` : '')
         setActiveIndex(0)
@@ -234,7 +253,7 @@ export default function CommandPalette({
       active = false
       window.clearTimeout(timer)
     }
-  }, [open, query])
+  }, [open, query, actionsDisponibles, peutProduits, peutCommandes, peutClients])
 
   const groupedResults = useMemo(
     () =>

@@ -105,6 +105,44 @@ func TestProprietaireCreeUnCompteAvecSonRole(t *testing.T) {
 	}
 }
 
+func TestProprietaireAttribueLesSectionsAccessibles(t *testing.T) {
+	authAvecRole(t, "patronne@rosera.test", "proprietaire")
+	db := baseComptes(t)
+
+	creation := requete(t, compteCreerHandler(db), http.MethodPost, "/v1/admin/utilisateurs",
+		`{"email":"Fatou@Rosera.test","role":"gestionnaire","motDePasse":"motdepasse-long","sections":["integrations","retours"]}`)
+	if creation.Code != http.StatusCreated {
+		t.Fatalf("création avec sections = %d (%s), attendu 201", creation.Code, creation.Body.String())
+	}
+	var permissions string
+	if err := db.QueryRowContext(context.Background(),
+		`SELECT permissions_json FROM admin_users WHERE email='fatou@rosera.test'`).Scan(&permissions); err != nil {
+		t.Fatal(err)
+	}
+	if permissions != `["integrations","retours"]` {
+		t.Fatalf("permissions stockées = %s", permissions)
+	}
+
+	modification := requete(t, compteModifierHandler(db), http.MethodPatch, "/v1/admin/utilisateurs/u2",
+		`{"sections":["stock"]}`)
+	if modification.Code != http.StatusOK {
+		t.Fatalf("modification des sections = %d (%s), attendu 200", modification.Code, modification.Body.String())
+	}
+	if err := db.QueryRowContext(context.Background(),
+		`SELECT permissions_json FROM admin_users WHERE id='u2'`).Scan(&permissions); err != nil {
+		t.Fatal(err)
+	}
+	if permissions != `["stock"]` {
+		t.Fatalf("permissions mises à jour = %s", permissions)
+	}
+
+	invalid := requete(t, compteModifierHandler(db), http.MethodPatch, "/v1/admin/utilisateurs/u2",
+		`{"sections":["root"]}`)
+	if invalid.Code != http.StatusBadRequest {
+		t.Fatalf("section inconnue = %d (%s), attendu 400", invalid.Code, invalid.Body.String())
+	}
+}
+
 func TestSeuleUneProprietaireGereLesComptes(t *testing.T) {
 	authAvecRole(t, "awa@rosera.test", "gestionnaire")
 	db := baseComptes(t)

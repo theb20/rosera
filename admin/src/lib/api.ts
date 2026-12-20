@@ -1,5 +1,6 @@
 import { getAdminToken } from './auth'
 import type { DashboardData, DashboardRange } from './dashboard'
+import type { AdminSession } from './adminAccess'
 
 /**
  * Adresse du backend.
@@ -80,7 +81,18 @@ export async function downloadAdminFile(path: string, filename: string): Promise
   window.setTimeout(() => URL.revokeObjectURL(url), 0)
 }
 
-export const verifyAdminSession = () => adminApi<{ email: string; name: string }>('/v1/auth/me')
+export const verifyAdminSession = () => adminApi<AdminSession>('/v1/auth/me')
+
+export interface AdminIntegrationStatus {
+  key: string
+  name: string
+  state: 'ready' | 'connected' | 'not-connected' | 'needs-configuration' | 'not-available'
+  detail: string
+  path?: string
+}
+
+export const fetchAdminIntegrations = () =>
+  adminApi<{ services: AdminIntegrationStatus[] }>('/v1/admin/integrations')
 
 export const fetchAdminDashboard = (range: DashboardRange) => {
   const query = new URLSearchParams({

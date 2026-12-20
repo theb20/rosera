@@ -8,6 +8,15 @@ import StatTile from '../ui/StatTile'
 import Table, { EmptyRow, Row } from '../ui/Table'
 import { Chip } from '../ui/Badge'
 import { BTN, BTN_GHOST, FOCUS, INPUT, MUTED, TD } from '../ui/tokens'
+import { GROUPES } from '../routes'
+
+const OPTIONS_SECTIONS = GROUPES.flatMap((groupe) =>
+  groupe.items.map((route) => ({
+    key: route.path || 'dashboard',
+    label: route.label,
+    groupe: groupe.titre ?? 'Vue d’ensemble',
+  })),
+)
 
 /*
  * Comptes du back-office et attribution des rôles.
@@ -30,6 +39,7 @@ interface Compte {
   email: string
   nom: string
   role: string
+  sections?: string[] | null
   statut: 'active' | 'suspended'
   creeLe: string
   creePar?: string
@@ -47,12 +57,14 @@ interface Reponse {
   moi: { email: string; role: string; peutGerer: boolean; peutEcrire: boolean }
   comptes: Compte[]
   roles: RoleDecrit[]
+  sections: string[]
 }
 
 const VIDE: Reponse = {
   moi: { email: '', role: '', peutGerer: false, peutEcrire: false },
   comptes: [],
   roles: [],
+  sections: OPTIONS_SECTIONS.map((section) => section.key),
 }
 
 const dateCourte = (iso?: string) =>
@@ -64,6 +76,7 @@ export default function Users() {
   const [erreur, setErreur] = useState('')
   const [message, setMessage] = useState('')
   const [enCours, setEnCours] = useState('')
+  const [sectionsCompte, setSectionsCompte] = useState<string | null>(null)
 
   const charger = useCallback(async () => {
     setChargement(true)
@@ -83,6 +96,7 @@ export default function Users() {
   }, [charger])
 
   const { moi, comptes, roles } = donnees
+  const compteEdite = comptes.find((compte) => compte.id === sectionsCompte)
   const libelleRole = useMemo(() => {
     const table = new Map(roles.map((r) => [r.cle, r.libelle]))
     return (cle: string) => table.get(cle) ?? cle
@@ -116,6 +130,17 @@ export default function Users() {
           body: JSON.stringify({ role }),
         }),
       `${compte.email} est désormais ${libelleRole(role).toLowerCase()}.`,
+    )
+
+  const changerSections = (compte: Compte, sections: string[]) =>
+    agir(
+      compte.id,
+      () =>
+        adminApi(`/v1/admin/utilisateurs/${compte.id}`, {
+          method: 'PATCH',
+          body: JSON.stringify({ sections }),
+        }),
+      `Les sections accessibles de ${compte.email} ont été mises à jour.`,
     )
 
   const changerStatut = (compte: Compte) => {
@@ -205,16 +230,16 @@ export default function Users() {
             </Card>
           </div>
 
-          {moi.peutGerer && <FormulaireCreation roles={roles} onCree={charger} />}
+          {moi.peutGerer &&           <FormulaireCreation roles={roles} sections={donnees.sections} onCree={charger} />}
 
           <div className="mt-6">
             <Card title="Comptes" subtitle="Un compte suspendu est déconnecté immédiatement." flush>
               <Table
                 caption="Comptes du back-office"
-                columns={['Compte', 'Rôle', 'Accès', 'Dernière connexion', moi.peutGerer ? 'Actions' : '']}
+                columns={['Compte', 'Rôle', 'Sections visibles', 'Accès', 'Dernière connexion', moi.peutGerer ? 'Actions' : '']}
               >
                 {comptes.length === 0 ? (
-                  <EmptyRow colSpan={5}>Aucun compte.</EmptyRow>
+                  <EmptyRow colSpan={6}>Aucun compte.</EmptyRow>
                 ) : (
                   comptes.map((compte) => {
                     const cestMoi = compte.email.toLowerCase() === moi.email.toLowerCase()
@@ -247,6 +272,21 @@ export default function Users() {
                             </Chip>
                           )}
                           {cestMoi && <div className={`mt-1 ${MUTED}`}>Votre compte</div>}
+                        </td>
+                        <td className={TD}>
+                          <div>{compte.role === 'proprietaire' || compte.sections == null
+                            ? 'Toutes'
+                            : `${compte.sections.length} sur ${donnees.sections.length}`}</div>
+                          {moi.peutGerer && !cestMoi && compte.role !== 'proprietaire' && (
+                            <button
+                              type="button"
+                              disabled={occupe}
+                              onClick={() => setSectionsCompte(compte.id)}
+                              className={`${FOCUS} mt-1 text-[12px] font-medium text-accent underline underline-offset-2`}
+                            >
+                              Gérer les sections
+                            </button>
+                          )}
                         </td>
                         <td className={TD}>
                           <Chip tone={compte.statut === 'active' ? 'gris' : 'alerte'}>
@@ -294,10 +334,18 @@ export default function Users() {
           </div>
 
           <p className={`mt-6 ${MUTED}`}>
-            Un rôle ne découpe pas encore les droits par domaine : un gestionnaire peut tout modifier
-            dans la boutique, sauf les comptes et les rôles. Les trois rôles proposés sont les seuls
-            que le serveur sait réellement faire respecter.
+          Les sections cochées sont contrôlées par le serveur à chaque requête. Le rôle Lecteur reste en consultation seule; une propriétaire conserve toujours l’accès complet.
           </p>
+          {compteEdite && compteEdite.role !== 'proprietaire' && moi.peutGerer && (
+          <EditeurSections
+            key={compteEdite.id}
+            compte={compteEdite}
+            toutes={donnees.sections}
+            enCours={enCours === compteEdite.id}
+            onAnnuler={() => setSectionsCompte(null)}
+            onEnregistrer={(sections) => void changerSections(compteEdite, sections)}
+          />
+          )}
         </>
       )}
     </>
@@ -305,10 +353,19 @@ export default function Users() {
 }
 
 /** Création d'un compte. Le mot de passe est posé ici, puis transmis de vive voix. */
-function FormulaireCreation({ roles, onCree }: { roles: RoleDecrit[]; onCree: () => Promise<void> }) {
+function FormulaireCreation({
+  roles,
+  sections,
+  onCree,
+}: {
+  roles: RoleDecrit[]
+  sections: string[]
+  onCree: () => Promise<void>
+}) {
   const [email, setEmail] = useState('')
   const [nom, setNom] = useState('')
   const [role, setRole] = useState('gestionnaire')
+  const [sectionsChoisies, setSectionsChoisies] = useState(sections)
   const [motDePasse, setMotDePasse] = useState('')
   const [envoi, setEnvoi] = useState(false)
   const [erreur, setErreur] = useState('')
@@ -326,7 +383,7 @@ function FormulaireCreation({ roles, onCree }: { roles: RoleDecrit[]; onCree: ()
     try {
       await adminApi('/v1/admin/utilisateurs', {
         method: 'POST',
-        body: JSON.stringify({ email, nom, role, motDePasse }),
+        body: JSON.stringify({ email, nom, role, motDePasse, sections: sectionsChoisies }),
       })
       setSucces(`Compte créé pour ${email.trim().toLowerCase()}. Transmettez-lui son mot de passe : il n’est envoyé par aucun e-mail.`)
       setEmail('')
@@ -391,6 +448,16 @@ function FormulaireCreation({ roles, onCree }: { roles: RoleDecrit[]; onCree: ()
               autoComplete="new-password"
             />
           </label>
+          <details className="rounded-lg border border-filet p-4 sm:col-span-2">
+            <summary className={`${FOCUS} cursor-pointer text-[13px] font-medium text-encre`}>
+              Sections visibles ({sectionsChoisies.length}/{sections.length})
+            </summary>
+            <SectionChecklist
+              sections={sections}
+              choisies={sectionsChoisies}
+              onChange={setSectionsChoisies}
+            />
+          </details>
           <div className="sm:col-span-2 flex items-center gap-3">
             <button type="submit" disabled={envoi} className={`${BTN} ${FOCUS}`}>
               <UserPlus size={16} aria-hidden="true" /> {envoi ? 'Création…' : 'Créer le compte'}
@@ -400,6 +467,108 @@ function FormulaireCreation({ roles, onCree }: { roles: RoleDecrit[]; onCree: ()
           </div>
         </form>
       </Card>
+    </div>
+  )
+}
+
+function EditeurSections({
+  compte,
+  toutes,
+  enCours,
+  onAnnuler,
+  onEnregistrer,
+}: {
+  compte: Compte
+  toutes: string[]
+  enCours: boolean
+  onAnnuler: () => void
+  onEnregistrer: (sections: string[]) => void
+}) {
+  const initiales = compte.sections ?? toutes
+  const [choisies, setChoisies] = useState(() => initiales.filter((section) => toutes.includes(section)))
+  const sansChangement = choisies.length === initiales.length &&
+    choisies.every((section) => initiales.includes(section))
+
+  return (
+    <div className="mt-6">
+      <Card
+        title={`Sections accessibles — ${compte.nom || compte.email}`}
+        subtitle="Décochez les modules que cette personne ne doit pas voir ni appeler."
+      >
+        <SectionChecklist sections={toutes} choisies={choisies} onChange={setChoisies} />
+        <div className="mt-4 flex flex-wrap gap-2">
+          <button
+            type="button"
+            disabled={enCours || sansChangement}
+            onClick={() => onEnregistrer(choisies)}
+            className={`${BTN} ${FOCUS} disabled:opacity-50`}
+          >
+            {enCours ? 'Enregistrement…' : 'Enregistrer les accès'}
+          </button>
+          <button type="button" onClick={onAnnuler} className={`${BTN_GHOST} ${FOCUS}`}>
+            Fermer
+          </button>
+        </div>
+      </Card>
+    </div>
+  )
+}
+
+function SectionChecklist({
+  sections,
+  choisies,
+  onChange,
+}: {
+  sections: string[]
+  choisies: string[]
+  onChange: (sections: string[]) => void
+}) {
+  const toggle = (key: string) => {
+    onChange(
+      choisies.includes(key)
+        ? choisies.filter((section) => section !== key)
+        : [...choisies, key],
+    )
+  }
+
+  return (
+    <div className="mt-3">
+      <div className="mb-3 flex gap-3 text-[12px]">
+        <button type="button" className={`${FOCUS} underline`} onClick={() => onChange(sections)}>
+          Tout sélectionner
+        </button>
+        <button type="button" className={`${FOCUS} underline`} onClick={() => onChange([])}>
+          Tout désélectionner
+        </button>
+      </div>
+      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+        {GROUPES.map((groupe) => {
+          const options = groupe.items.filter((route) => sections.includes(route.path || 'dashboard'))
+          if (options.length === 0) return null
+          return (
+            <fieldset key={groupe.titre ?? 'overview'} className="rounded-lg bg-surface-muted p-3">
+              <legend className="px-1 text-[11px] font-semibold uppercase tracking-wide text-ardoise">
+                {groupe.titre ?? 'Vue d’ensemble'}
+              </legend>
+              <div className="grid gap-2">
+                {options.map((route) => {
+                  const key = route.path || 'dashboard'
+                  return (
+                    <label key={key} className="flex items-center gap-2 text-[12px] text-encre">
+                      <input
+                        type="checkbox"
+                        checked={choisies.includes(key)}
+                        onChange={() => toggle(key)}
+                      />
+                      {route.label}
+                    </label>
+                  )
+                })}
+              </div>
+            </fieldset>
+          )
+        })}
+      </div>
     </div>
   )
 }

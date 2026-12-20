@@ -67,14 +67,3 @@ export function PaniersAbandonnes() {
   return <AbandonedCartsPage />
 }
 
-export function Integrations() {
-  return (
-    <FeatureModule
-      title="Intégrations"
-      subtitle="API, services externes et connecteurs du back-office."
-      features={['API', 'Services externes', 'Webhooks', 'Clés d’intégration', 'Journal des appels']}
-      source="service-integrations"
-    />
-  )
-}
-

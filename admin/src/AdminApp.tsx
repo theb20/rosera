@@ -7,6 +7,7 @@ import { clearAdminToken, getAdminToken } from './lib/auth'
 import { fetchAdminProducts, verifyAdminSession } from './lib/api'
 import { fetchOrders } from './lib/ordersAdmin'
 import { replaceProducts } from './domain/data/products'
+import { adminCanAccess, AdminAccessProvider, type AdminSession } from './lib/adminAccess'
 import { lazyPage } from './lib/lazyPage'
 
 /**
@@ -35,7 +36,7 @@ const Seo = lazyPage(() => import('./pages/Seo'))
 const Personnalisation = lazyPage(() => import('./pages/FeatureModules').then((m) => ({ default: m.Personnalisation })))
 const PaniersAbandonnes = lazyPage(() => import('./pages/FeatureModules').then((m) => ({ default: m.PaniersAbandonnes })))
 const Rapports = lazyPage(() => import('./pages/Reports'))
-const Integrations = lazyPage(() => import('./pages/FeatureModules').then((m) => ({ default: m.Integrations })))
+const Integrations = lazyPage(() => import('./pages/Integrations'))
 const Journal = lazyPage(() => import('./pages/ActivityLog'))
 const Products = lazyPage(() => import('./pages/Products'))
 const ProductDetail = lazyPage(() => import('./pages/ProductDetail'))
@@ -62,11 +63,13 @@ function ProtectedRoute() {
   const location = useLocation()
   const token = getAdminToken()
   const [status, setStatus] = useState<'checking' | 'authorized' | 'unauthorized' | 'unavailable'>('checking')
+  const [session, setSession] = useState<AdminSession | null>(null)
   const [attempt, setAttempt] = useState(0)
 
   useEffect(() => {
     let active = true
     if (!token) {
+      setSession(null)
       setStatus('unauthorized')
       return () => {
         active = false
@@ -74,10 +77,18 @@ function ProtectedRoute() {
     }
 
     setStatus('checking')
-    Promise.all([verifyAdminSession(), fetchAdminProducts(), fetchOrders()])
-      .then(([, { items }]) => {
-        replaceProducts(items)
-        if (active) setStatus('authorized')
+    verifyAdminSession()
+      .then(async (currentSession) => {
+        const preloads: Promise<unknown>[] = []
+        if (adminCanAccess(currentSession, 'produits') || adminCanAccess(currentSession, 'stock')) {
+          preloads.push(fetchAdminProducts().then(({ items }) => replaceProducts(items)))
+        }
+        if (adminCanAccess(currentSession, 'commandes')) preloads.push(fetchOrders())
+        await Promise.all(preloads)
+        if (active) {
+          setSession(currentSession)
+          setStatus('authorized')
+        }
       })
       .catch((error: unknown) => {
         if (!active) return
@@ -118,7 +129,12 @@ function ProtectedRoute() {
       </main>
     )
   }
-  return <Outlet />
+  if (!session) return <Attente />
+  return (
+    <AdminAccessProvider session={session}>
+      <Outlet />
+    </AdminAccessProvider>
+  )
 }
 
 export default function AdminApp() {
