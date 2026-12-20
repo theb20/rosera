@@ -210,6 +210,47 @@ export const createOrOpenAdminCanvaDesign = (templateId: string) =>
     { method: 'POST' },
   )
 
+/** Une étape de la chaîne d'import Canva, telle que le serveur l'a rejouée. */
+export interface AdminCanvaEtapeDiagnostic {
+  etape: number
+  libelle: string
+  etat: 'ok' | 'echec' | 'ignore'
+  detail: string
+  dureeMs: number
+}
+
+/** Un élément de la maquette que le nettoyage n'a pas transmis. */
+export interface AdminCanvaPerte {
+  categorie: string
+  libelle: string
+  detail: string
+}
+
+export interface AdminCanvaFidelite {
+  calquesSource: number
+  lignesProduites: number
+  attendues: AdminCanvaPerte[]
+  aVerifier: AdminCanvaPerte[]
+  resume: string
+}
+
+export interface AdminCanvaDiagnostic {
+  templateId: string
+  designId: string
+  etapes: AdminCanvaEtapeDiagnostic[]
+  conclusion: string
+  reussi: boolean
+  aSuivre: string
+  fidelite?: AdminCanvaFidelite
+  exportHtml?: string
+  emailHtml?: string
+}
+
+export const runAdminCanvaDiagnostic = (templateId: string) =>
+  adminApi<AdminCanvaDiagnostic>(
+    `/v1/admin/email-templates/${encodeURIComponent(templateId)}/canva/diagnostic`,
+  )
+
 export const importAdminCanvaDesign = (templateId: string) =>
   adminApi<AdminEmailTemplate>(
     `/v1/admin/email-templates/${encodeURIComponent(templateId)}/canva/import`,

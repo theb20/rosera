@@ -16,6 +16,7 @@ import {
   Search,
   Send,
   Smartphone,
+  Stethoscope,
   Trash2,
   Upload,
 } from 'lucide-react'
@@ -29,6 +30,7 @@ import {
   duplicateAdminEmailTemplate,
   enqueueAdminEmailTest,
   fetchAdminCanvaStatus,
+  runAdminCanvaDiagnostic,
   fetchAdminCanvaTemplatePreview,
   fetchAdminEmailTestStatus,
   fetchAdminEmailTemplateVersions,
@@ -46,6 +48,7 @@ import {
   type AdminEmailTemplateInput,
   type AdminEmailTemplateVersion,
   type AdminCanvaStatus,
+  type AdminCanvaDiagnostic,
 } from '../lib/api'
 import Button from '../ui/Button'
 import { Chip } from '../ui/Badge'
@@ -288,6 +291,8 @@ export default function Emails() {
   const [pendingTest, setPendingTest] = useState<AdminEmailTest | null>(null)
 
   const [canvaStatus, setCanvaStatus] = useState<AdminCanvaStatus | null>(null)
+  const [diagnostic, setDiagnostic] = useState<AdminCanvaDiagnostic | null>(null)
+  const [diagnosticEnCours, setDiagnosticEnCours] = useState(false)
   const [canvaLoading, setCanvaLoading] = useState(true)
   const [canvaBusyAction, setCanvaBusyAction] = useState<'open' | 'import' | 'create' | 'publish' | 'unpublish' | ''>('')
 
@@ -711,6 +716,25 @@ export default function Emails() {
       echec(cause, 'Impossible de désactiver le design Canva.')
     } finally {
       setCanvaBusyAction('')
+    }
+  }
+
+  /*
+   * Rejoue la chaîne d'import sans rien enregistrer, et affiche où elle casse.
+   *
+   * Le rapport est aussi écrit dans les journaux du serveur : si l'onglet se
+   * ferme pendant l'opération, la trace reste consultable côté Railway.
+   */
+  async function lancerDiagnostic(item: AdminEmailTemplate) {
+    const target = canvaTemplateTarget(item)
+    setDiagnosticEnCours(true)
+    setDiagnostic(null)
+    try {
+      setDiagnostic(await runAdminCanvaDiagnostic(target.id))
+    } catch (cause) {
+      echec(cause, 'Le diagnostic n’a pas pu être exécuté.')
+    } finally {
+      setDiagnosticEnCours(false)
     }
   }
 
@@ -1313,6 +1337,143 @@ export default function Emails() {
                               À refaire si Canva refuse d’ouvrir un design : la connexion doit porter le compte
                               avec lequel vous êtes identifiée dans ce navigateur.
                             </span>
+                          )}
+                        </div>
+                      )}
+
+                      {!canvaLoading && canvaStatus?.configured && (
+                        <div className="grid gap-3 rounded-xl border border-filet-clair bg-surface-muted px-4 py-3">
+                          <div className="flex flex-wrap items-center justify-between gap-3">
+                            <div>
+                              <p className="text-[13px] font-medium text-encre">Diagnostic de l’import</p>
+                              <p className={MUTED}>
+                                Rejoue les étapes une par une, sans rien enregistrer, et indique laquelle bloque.
+                              </p>
+                            </div>
+                            <Button
+                              variant="secondary"
+                              loading={diagnosticEnCours}
+                              disabled={diagnosticEnCours || canvaOccupe}
+                              icon={<Stethoscope size={16} aria-hidden="true" />}
+                              onClick={() => void lancerDiagnostic(selected)}
+                            >
+                              {diagnosticEnCours ? 'Analyse…' : 'Lancer le diagnostic'}
+                            </Button>
+                          </div>
+
+                          {diagnostic && (
+                            <div className="grid gap-2" role="status" aria-live="polite">
+                              <ol className="grid gap-1">
+                                {diagnostic.etapes.map((etape) => (
+                                  <li
+                                    key={etape.etape}
+                                    className="flex gap-2 rounded-lg bg-canvas px-3 py-2 text-[12px] leading-relaxed"
+                                  >
+                                    <span aria-hidden="true" className="shrink-0">
+                                      {etape.etat === 'ok' ? '✅' : etape.etat === 'echec' ? '❌' : '⏭️'}
+                                    </span>
+                                    <span className="min-w-0">
+                                      <span className="font-medium text-encre">{etape.libelle}</span>
+                                      <span className="sr-only">
+                                        {etape.etat === 'ok'
+                                          ? ' : réussie'
+                                          : etape.etat === 'echec'
+                                            ? ' : en échec'
+                                            : ' : non exécutée'}
+                                      </span>
+                                      {etape.detail && (
+                                        <span
+                                          className={
+                                            etape.etat === 'echec'
+                                              ? ' block text-status-danger-text'
+                                              : ' block text-ardoise'
+                                          }
+                                        >
+                                          {etape.detail}
+                                        </span>
+                                      )}
+                                    </span>
+                                  </li>
+                                ))}
+                              </ol>
+                              <p
+                                className={`rounded-lg px-3 py-2 text-[12px] leading-relaxed ${
+                                  diagnostic.reussi && !diagnostic.fidelite?.aVerifier.length
+                                    ? 'bg-status-success text-status-success-text'
+                                    : 'bg-status-danger text-status-danger-text'
+                                }`}
+                              >
+                                <strong>{diagnostic.conclusion}</strong>
+                                {diagnostic.aSuivre && <> {diagnostic.aSuivre}</>}
+                              </p>
+
+                              {diagnostic.fidelite && (
+                                <div className="grid gap-2">
+                                  <p className="text-[12px] text-ardoise">{diagnostic.fidelite.resume}</p>
+
+                                  {diagnostic.fidelite.aVerifier.length > 0 && (
+                                    <div className="grid gap-1 rounded-lg border border-status-danger-text/20 bg-status-danger px-3 py-2">
+                                      <p className="text-[12px] font-medium text-status-danger-text">
+                                        Pertes inattendues — {diagnostic.fidelite.aVerifier.length}
+                                      </p>
+                                      <ul className="grid gap-1">
+                                        {diagnostic.fidelite.aVerifier.map((perte, index) => (
+                                          <li key={`${perte.categorie}-${perte.libelle}-${index}`} className="text-[12px] leading-relaxed text-status-danger-text">
+                                            <span className="font-medium">{perte.categorie} · {perte.libelle}</span>
+                                            <span className="block opacity-80">{perte.detail}</span>
+                                          </li>
+                                        ))}
+                                      </ul>
+                                    </div>
+                                  )}
+
+                                  {diagnostic.fidelite.attendues.length > 0 && (
+                                    <details className="rounded-lg bg-canvas px-3 py-2">
+                                      <summary className="cursor-pointer text-[12px] text-ardoise">
+                                        Retraits volontaires — {diagnostic.fidelite.attendues.length} (ce qui doit disparaître)
+                                      </summary>
+                                      <ul className="mt-2 grid gap-1">
+                                        {diagnostic.fidelite.attendues.map((perte, index) => (
+                                          <li key={`${perte.categorie}-${perte.libelle}-${index}`} className="text-[12px] leading-relaxed text-ardoise">
+                                            <span className="font-medium text-encre">{perte.libelle}</span>
+                                            <span className="block">{perte.detail}</span>
+                                          </li>
+                                        ))}
+                                      </ul>
+                                    </details>
+                                  )}
+                                </div>
+                              )}
+
+                              {diagnostic.exportHtml && diagnostic.emailHtml && (
+                                <div className="grid gap-2">
+                                  <p className="text-[12px] font-medium text-encre">
+                                    Comparaison visuelle
+                                  </p>
+                                  <p className={MUTED}>
+                                    À gauche la maquette Canva telle qu’exportée, à droite l’e-mail réellement
+                                    produit. C’est ce HTML de droite qui part aux clientes.
+                                  </p>
+                                  <div className="grid gap-2 md:grid-cols-2">
+                                    {([
+                                      ['Design Canva (source)', diagnostic.exportHtml],
+                                      ['E-mail produit (envoyé)', diagnostic.emailHtml],
+                                    ] as const).map(([titre, html]) => (
+                                      <figure key={titre} className="grid gap-1">
+                                        <figcaption className={MUTED}>{titre}</figcaption>
+                                        <iframe
+                                          title={titre}
+                                          srcDoc={html}
+                                          sandbox=""
+                                          referrerPolicy="no-referrer"
+                                          className="h-80 w-full rounded-lg border border-filet-clair bg-white"
+                                        />
+                                      </figure>
+                                    ))}
+                                  </div>
+                                </div>
+                              )}
+                            </div>
                           )}
                         </div>
                       )}

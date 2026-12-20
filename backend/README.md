@@ -314,6 +314,40 @@ l’import. **L’aperçu du back-office affiche exactement le HTML qui part à
 l’envoi** — les deux passent par `RendreCanva` sur le contenu stocké ; aucun
 style n’est autorisé pour la seule iframe.
 
+### Diagnostiquer un import
+
+Le bouton **Diagnostic** de l’onglet Canva rejoue la chaîne complète sans rien
+enregistrer, et dit où elle casse : configuration, connexion, jeton, design
+lié, export, conversion, texte de repli, puis comparaison entre le modèle
+enregistré et ce que Canva renvoie aujourd’hui. Cette dernière étape répond à
+la question la plus trompeuse — « j’ai corrigé, mais l’aperçu n’a pas
+changé » — car la conversion ne s’applique qu’au moment de l’import : tant
+qu’il n’a pas abouti, l’aperçu et les e-mails continuent d’utiliser la version
+précédente.
+
+Le diagnostic produit aussi un **rapport de fidélité** qui compare la maquette
+juste après l’inlining, quand elle est encore intacte, au HTML final, et
+sépare deux choses que l’on confondait :
+
+- les **retraits volontaires** (`position`, `top`, `left`, `z-index`,
+  `transform`, `overflow`, `height`, `width`, les `svg`, les blocs `<style>`),
+  chacun avec sa raison — les voir disparaître est normal ;
+- les **pertes inattendues** : une couleur, une police, une image, un texte,
+  un lien ou une propriété que rien ne reprend. C’est la liste à lire quand le
+  rendu s’écarte du design.
+
+Deux garde-fous évitent que ce rapport crie au loup : les variables Go sont
+rétablies des deux côtés avant comparaison, pour ne pas passer pour des liens
+perdus ; et le pardon accordé à `width`, dont la charge passe au tableau de
+contenu, est compensé par une vérification que ce tableau existe bien, qu’il a
+une largeur et qu’il est centré.
+
+Le rapport est **journalisé côté serveur avant d’être renvoyé**, et le
+diagnostic s’exécute sur un contexte détaché de la requête : fermer l’onglet
+n’efface plus la trace, ce qui était la cause des `context canceled` observés
+sans autre information. Enfin, le back-office affiche les deux HTML côte à
+côte dans des iframes cloisonnées — la maquette exportée et l’e-mail produit.
+
 Le rendu n’a pas été vérifié dans de vrais Gmail ou Outlook : la structure
 produite suit leurs contraintes connues, sans test réel en boîte de réception.
 `cmd/admin/canva_layout_test.go` et `cmd/admin/canva_test.go` fixent la liste

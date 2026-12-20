@@ -49,6 +49,7 @@ func main() {
 	mux.HandleFunc("POST /v1/admin/email-templates/{id}/canva/design", canvaDesignHandler(db))
 	mux.HandleFunc("GET /v1/admin/email-templates/{id}/canva/preview", canvaTemplatePreviewHandler(db))
 	mux.HandleFunc("POST /v1/admin/email-templates/{id}/canva/import", canvaTemplateImportHandler(db))
+	mux.HandleFunc("GET /v1/admin/email-templates/{id}/canva/diagnostic", canvaDiagnosticHandler(db))
 	mux.HandleFunc("POST /v1/admin/email-templates/{id}/canva/customize", embeddedCanvaCopyHandler(db))
 	mux.HandleFunc("POST /v1/admin/email-templates/{id}/canva/publish", publishCanvaOverrideHandler(db))
 	mux.HandleFunc("POST /v1/admin/email-templates/{id}/canva/unpublish", unpublishCanvaOverrideHandler(db))

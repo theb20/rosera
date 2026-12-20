@@ -659,10 +659,26 @@ func canvaTemplateImportHandler(db *database.DB) http.HandlerFunc {
 		exportedHTML, err := exportCanvaEmailHTML(ctx, db, record.CanvaDesignID)
 		if err != nil {
 			log.Printf("export Canva design %s: %v", record.CanvaDesignID, err)
-			if errors.Is(err, context.DeadlineExceeded) {
-				httpx.Error(w, http.StatusGatewayTimeout, "l’export Canva prend trop de temps ; réessayez dans quelques instants")
-			} else {
-				httpx.Error(w, http.StatusBadGateway, "Canva n’a pas pu fournir un export HTML autonome exploitable")
+			// Chaque cause mène à un geste différent : se reconnecter, attendre,
+			// ou corriger la configuration. Les confondre dans un seul message
+			// d'export obligeait à fouiller les journaux.
+			switch {
+			case errors.Is(err, errCanvaNotConfigured):
+				httpx.Error(w, http.StatusServiceUnavailable,
+					"Canva n’est pas configuré sur le serveur ; vérifiez les variables CANVA_*")
+			case errors.Is(err, errCanvaNotConnected), errors.Is(err, errCanvaReconnect):
+				httpx.Error(w, http.StatusPreconditionRequired,
+					"Canva a refusé la connexion ; reconnectez le compte depuis l’onglet Canva, "+
+						"puis relancez le diagnostic si le problème persiste")
+			case errors.Is(err, context.Canceled):
+				httpx.Error(w, http.StatusRequestTimeout,
+					"l’import a été interrompu avant la fin ; laissez l’onglet ouvert pendant l’export")
+			case errors.Is(err, context.DeadlineExceeded):
+				httpx.Error(w, http.StatusGatewayTimeout,
+					"l’export Canva prend trop de temps ; réessayez dans quelques instants")
+			default:
+				httpx.Error(w, http.StatusBadGateway,
+					"Canva n’a pas pu fournir un export HTML autonome exploitable")
 			}
 			return
 		}
@@ -967,12 +983,40 @@ func firstHTMLFromZip(content []byte) (string, error) {
 	return result, nil
 }
 
+/*
+ * canvaEtapesConversion garde chaque état intermédiaire de l'import.
+ *
+ * Sans ces états, une perte de rendu est indétectable : on ne voit que
+ * l'export d'origine et le résultat final, sans savoir laquelle des trois
+ * transformations a mangé quoi. Le diagnostic s'en sert pour dire ce qui a
+ * disparu et à quelle étape.
+ */
+type canvaEtapesConversion struct {
+	Source    string
+	Inline    string
+	Normalise string
+	Nettoye   string
+}
+
+// sanitizeCanvaEmailHTML rend le HTML prêt pour l'e-mail.
 func sanitizeCanvaEmailHTML(source string) (string, error) {
+	etapes, err := convertirCanvaEmailHTML(source)
+	if err != nil {
+		return "", err
+	}
+	return etapes.Nettoye, nil
+}
+
+// convertirCanvaEmailHTML fait le même travail en conservant les états
+// intermédiaires, pour que le diagnostic puisse les comparer.
+func convertirCanvaEmailHTML(source string) (canvaEtapesConversion, error) {
+	etapes := canvaEtapesConversion{Source: source}
 	protected := canvaTemplateURLsForSanitizer.Replace(source)
 	inlined, err := inliner.Inline(protected)
 	if err != nil {
-		return "", fmt.Errorf("inline Canva email styles: %w", err)
+		return etapes, fmt.Errorf("inline Canva email styles: %w", err)
 	}
+	etapes.Inline = inlined
 
 	/*
 	 * Les calques de Canva deviennent des tableaux ici, entre l'inlining et le
@@ -989,8 +1033,9 @@ func sanitizeCanvaEmailHTML(source string) (string, error) {
 	 */
 	normalized, err := normalizeCanvaLayout(inlined)
 	if err != nil {
-		return "", err
+		return etapes, err
 	}
+	etapes.Normalise = normalized
 
 	policy := bluemonday.NewPolicy()
 	policy.AllowElements(
@@ -1060,11 +1105,12 @@ func sanitizeCanvaEmailHTML(source string) (string, error) {
 	policy.AllowURLSchemes("https", "mailto")
 	policy.AllowRelativeURLs(false)
 	sanitized := canvaTemplateURLsAfterSanitizer.Replace(policy.Sanitize(normalized))
+	etapes.Nettoye = sanitized
 	if strings.TrimSpace(sanitized) == "" || countHTMLTags(source, "img") != countHTMLTags(sanitized, "img") ||
 		!canvaImageSourcesAreSafe(source) {
-		return "", errors.New("Canva export contains unsupported or unsafe image resources")
+		return etapes, errors.New("Canva export contains unsupported or unsafe image resources")
 	}
-	return sanitized, nil
+	return etapes, nil
 }
 
 func canvaImageSourcesAreSafe(source string) bool {
