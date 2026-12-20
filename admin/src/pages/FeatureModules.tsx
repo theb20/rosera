@@ -59,18 +59,6 @@ export function Fournisseurs() {
   )
 }
 
-export function Utilisateurs() {
-  return (
-    <FeatureModule
-      title="Utilisateurs & permissions"
-      subtitle="Comptes administrateurs, employés, rôles et traçabilité des accès."
-      features={['Comptes administrateurs', 'Gestion des employés', 'Rôles et permissions', 'Historique des connexions', 'Journal des activités']}
-      workflow={['Créer un compte', 'Attribuer un rôle', 'Définir les permissions', 'Suivre les connexions', 'Auditer les actions']}
-      source="service-identites"
-    />
-  )
-}
-
 export function Personnalisation() {
   return <ContentSettings />
 }

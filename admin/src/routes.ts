@@ -118,7 +118,7 @@ export const GROUPES: Array<{ titre: string | null; items: AdminRoute[] }> = [
     items: [
       { path: 'integrations', label: 'Intégrations', icon: Plug, hint: 'API et services externes.' },
       { path: 'reglages', label: 'Réglages', icon: Settings, hint: 'Identité, coordonnées, devise, mentions légales.' },
-      { path: 'utilisateurs', label: 'Utilisateurs', icon: ShieldUser, hint: 'Comptes, employés, rôles et accès.' },
+      { path: 'utilisateurs', label: 'Utilisateurs & rôles', icon: ShieldUser, hint: 'Comptes du back-office, rôles et accès.' },
       { path: 'journal', label: 'Journal d’activité', icon: ScrollText, hint: 'Traçabilité des actions administratives.' },
     ],
   },

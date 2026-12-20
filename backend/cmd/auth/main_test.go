@@ -225,3 +225,56 @@ func TestMotDePasseJamaisStockeEnClair(t *testing.T) {
 		t.Fatal("deux comptes au même mot de passe partagent la même empreinte: le sel n'est pas par compte")
 	}
 }
+
+// Le rôle doit voyager avec la session: c'est lui que les autres services
+// interrogent pour savoir qui a le droit d'écrire.
+func TestLaSessionPorteLeRoleEtSuitLaSuspension(t *testing.T) {
+	db, err := database.Open(filepath.Join(t.TempDir(), "rosera.sqlite"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	creerAdmin(t, db, "lectrice@example.test", "Lectrice", "long-test-password")
+	if _, err := db.Exec(`UPDATE admin_users SET role='lecteur' WHERE email='lectrice@example.test'`); err != nil {
+		t.Fatal(err)
+	}
+
+	limiter := &loginAttempts{failures: make(map[string]failureWindow)}
+	response := httptest.NewRecorder()
+	loginHandler(db, limiter).ServeHTTP(response, httptest.NewRequest(http.MethodPost, "/v1/auth/login",
+		strings.NewReader(`{"email":"lectrice@example.test","password":"long-test-password"}`)))
+	if response.Code != http.StatusOK {
+		t.Fatalf("login status = %d, %s", response.Code, response.Body.String())
+	}
+	var credentials struct {
+		AccessToken string `json:"accessToken"`
+	}
+	if err := json.Unmarshal(response.Body.Bytes(), &credentials); err != nil {
+		t.Fatal(err)
+	}
+
+	request := httptest.NewRequest(http.MethodGet, "/v1/auth/me", nil)
+	request.Header.Set("Authorization", "Bearer "+credentials.AccessToken)
+	me := httptest.NewRecorder()
+	sessionHandler(db).ServeHTTP(me, request)
+	var session struct {
+		Role string `json:"role"`
+	}
+	if err := json.Unmarshal(me.Body.Bytes(), &session); err != nil {
+		t.Fatal(err)
+	}
+	if session.Role != "lecteur" {
+		t.Errorf("rôle rendu = %q, attendu lecteur", session.Role)
+	}
+
+	// Suspendre doit couper l'accès tout de suite, sans attendre l'expiration
+	// du jeton: sinon retirer un accès ne veut rien dire.
+	if _, err := db.Exec(`UPDATE admin_users SET status='suspended' WHERE email='lectrice@example.test'`); err != nil {
+		t.Fatal(err)
+	}
+	apres := httptest.NewRecorder()
+	sessionHandler(db).ServeHTTP(apres, request)
+	if apres.Code != http.StatusUnauthorized {
+		t.Errorf("session d’un compte suspendu = %d, attendu 401", apres.Code)
+	}
+}

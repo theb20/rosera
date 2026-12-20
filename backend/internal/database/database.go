@@ -229,7 +229,10 @@ func (db *DB) migrate(ctx context.Context) error {
 	if err := db.migrateVersion22(ctx); err != nil {
 		return err
 	}
-	return db.migrateVersion23(ctx)
+	if err := db.migrateVersion23(ctx); err != nil {
+		return err
+	}
+	return db.migrateVersion24(ctx)
 }
 
 func (db *DB) migrateVersion2(ctx context.Context) error {
@@ -1353,6 +1356,57 @@ func (db *DB) migrateVersion23(ctx context.Context) error {
 	}
 	if err := tx.Commit(); err != nil {
 		return fmt.Errorf("commit schema migration 23: %w", err)
+	}
+	return nil
+}
+
+/*
+ * migrateVersion24 donne un rôle à chaque compte administrateur.
+ *
+ * Jusqu'ici, tout compte connecté pouvait tout faire : un préparateur de
+ * commandes avait le même pouvoir que la propriétaire, y compris sur les
+ * prix et les comptes. Trois rôles suffisent à couvrir la boutique, et
+ * surtout ils sont tous les trois applicables sans deviner :
+ *
+ *   - `proprietaire` : tout, y compris créer des comptes et attribuer les
+ *     rôles ;
+ *   - `gestionnaire` : tout le back-office, sauf la gestion des comptes ;
+ *   - `lecteur` : lecture seule, aucune écriture nulle part.
+ *
+ * Les comptes déjà créés deviennent `proprietaire`. C'est le seul choix sûr :
+ * ils avaient tous les droits, et les déclasser en silence enfermerait la
+ * propriétaire hors de sa propre boutique. La valeur par défaut pour les
+ * comptes à venir est `gestionnaire`, le moindre pouvoir utile.
+ */
+func (db *DB) migrateVersion24(ctx context.Context) error {
+	var version int
+	if err := db.QueryRowContext(ctx, `SELECT COALESCE(MAX(version), 0) FROM schema_migrations`).Scan(&version); err != nil {
+		return fmt.Errorf("read schema version: %w", err)
+	}
+	if version >= 24 {
+		return nil
+	}
+
+	tx, err := db.BeginTx(ctx, nil)
+	if err != nil {
+		return fmt.Errorf("begin schema migration 24: %w", err)
+	}
+	defer tx.Rollback()
+
+	for _, statement := range []string{
+		`ALTER TABLE admin_users ADD COLUMN role TEXT NOT NULL DEFAULT 'gestionnaire'
+			CHECK(role IN ('proprietaire','gestionnaire','lecteur'))`,
+		`UPDATE admin_users SET role='proprietaire'`,
+		`ALTER TABLE admin_users ADD COLUMN created_by TEXT NOT NULL DEFAULT ''`,
+		`CREATE INDEX IF NOT EXISTS idx_admin_users_role ON admin_users(role,email)`,
+		`INSERT OR IGNORE INTO schema_migrations(version) VALUES (24)`,
+	} {
+		if _, err := tx.ExecContext(ctx, statement); err != nil {
+			return fmt.Errorf("apply database schema migration 24: %w", err)
+		}
+	}
+	if err := tx.Commit(); err != nil {
+		return fmt.Errorf("commit schema migration 24: %w", err)
 	}
 	return nil
 }

@@ -1939,16 +1939,7 @@ func activeValue(input productInput) int {
 }
 
 func requireAdmin(w http.ResponseWriter, r *http.Request) bool {
-	ok, err := authz.Admin(r)
-	if err != nil {
-		log.Printf("admin authentication check: %v", err)
-		httpx.Error(w, http.StatusServiceUnavailable, "authentication service unavailable")
-		return false
-	}
-	if !ok {
-		httpx.Error(w, http.StatusUnauthorized, "admin authentication required")
-		return false
-	}
+	_, ok := authz.Exiger(w, r)
 	return ok
 }
 

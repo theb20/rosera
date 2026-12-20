@@ -6,6 +6,7 @@
 //
 //	go run ./cmd/adminuser -list
 //	go run ./cmd/adminuser -email frederick@example.com -name "Frederick Ahobaut"
+//	go run ./cmd/adminuser -email frederick@example.com -role lecteur
 //	go run ./cmd/adminuser -email frederick@example.com -suspend
 //
 // Le mot de passe n'est jamais passé en argument: il serait visible dans
@@ -44,6 +45,7 @@ func run() error {
 		email    = flag.String("email", "", "adresse e-mail du compte à créer ou mettre à jour")
 		name     = flag.String("name", "", "nom affiché dans le back-office")
 		list     = flag.Bool("list", false, "lister les comptes existants")
+		role     = flag.String("role", "", "rôle: proprietaire, gestionnaire ou lecteur (défaut: gestionnaire à la création, inchangé ensuite)")
 		suspend  = flag.Bool("suspend", false, "suspendre le compte (connexion refusée)")
 		activate = flag.Bool("activate", false, "réactiver un compte suspendu")
 		dataDir  = flag.String("data", env("DATA_DIR", "./data"), "dossier contenant rosera.sqlite")
@@ -69,6 +71,15 @@ func run() error {
 		return fmt.Errorf("adresse e-mail invalide: %q", adresse)
 	}
 
+	// Le rôle est validé ici plutôt que laissé à la contrainte SQLite: une
+	// faute de frappe doit dire laquelle, pas « CHECK constraint failed ».
+	roleDemande := strings.ToLower(strings.TrimSpace(*role))
+	switch roleDemande {
+	case "", "proprietaire", "gestionnaire", "lecteur":
+	default:
+		return fmt.Errorf("rôle inconnu: %q (proprietaire, gestionnaire ou lecteur)", *role)
+	}
+
 	if *suspend || *activate {
 		if *suspend && *activate {
 			return errors.New("-suspend et -activate s'excluent")
@@ -89,6 +100,23 @@ func run() error {
 		}
 		fmt.Printf("%s: statut = %s\n", adresse, statut)
 		return nil
+	}
+
+	// Changer un rôle ne demande pas de mot de passe: l'exiger obligerait à
+	// réinitialiser l'accès de quelqu'un pour pouvoir le promouvoir. Sur un
+	// compte qui existe déjà, `-role` ne fait donc que cela. Sur une adresse
+	// inconnue, on continue vers la création, où le rôle sert de rôle initial.
+	if roleDemande != "" {
+		resultat, err := db.ExecContext(ctx,
+			`UPDATE admin_users SET role=?,updated_at=? WHERE email=? COLLATE NOCASE`,
+			roleDemande, maintenant(), adresse)
+		if err != nil {
+			return err
+		}
+		if lignes, _ := resultat.RowsAffected(); lignes > 0 {
+			fmt.Printf("%s: rôle = %s\n", adresse, roleDemande)
+			return nil
+		}
 	}
 
 	motDePasse, err := lireMotDePasse()
@@ -117,13 +145,18 @@ func run() error {
 		if nom == "" {
 			nom = adresse
 		}
+		roleNouveau := roleDemande
+		if roleNouveau == "" {
+			roleNouveau = "gestionnaire"
+		}
 		if _, err := db.ExecContext(ctx, `INSERT INTO admin_users
-			(id,email,name,password_hash,password_salt,password_iterations,status,created_at,updated_at)
-			VALUES(?,?,?,?,?,?,'active',?,?)`,
-			uuid.NewString(), adresse, nom, hash, sel, password.Iterations, maintenant(), maintenant()); err != nil {
+			(id,email,name,password_hash,password_salt,password_iterations,status,role,created_by,created_at,updated_at)
+			VALUES(?,?,?,?,?,?,'active',?,'cli',?,?)`,
+			uuid.NewString(), adresse, nom, hash, sel, password.Iterations, roleNouveau,
+			maintenant(), maintenant()); err != nil {
 			return err
 		}
-		fmt.Printf("compte administrateur créé: %s (%s)\n", adresse, nom)
+		fmt.Printf("compte administrateur créé: %s (%s, %s)\n", adresse, nom, roleNouveau)
 		return nil
 	case err != nil:
 		return err
@@ -151,19 +184,20 @@ func run() error {
 
 func listerComptes(ctx context.Context, db *database.DB) error {
 	rows, err := db.QueryContext(ctx,
-		`SELECT email,name,status,created_at,COALESCE(last_login_at,'jamais') FROM admin_users ORDER BY email`)
+		`SELECT email,name,role,status,created_at,COALESCE(last_login_at,'jamais') FROM admin_users ORDER BY email`)
 	if err != nil {
 		return err
 	}
 	defer rows.Close()
 	vide := true
 	for rows.Next() {
-		var email, nom, statut, cree, connexion string
-		if err := rows.Scan(&email, &nom, &statut, &cree, &connexion); err != nil {
+		var email, nom, role, statut, cree, connexion string
+		if err := rows.Scan(&email, &nom, &role, &statut, &cree, &connexion); err != nil {
 			return err
 		}
 		vide = false
-		fmt.Printf("%-34s  %-24s  %-9s  créé %s  dernière connexion %s\n", email, nom, statut, cree, connexion)
+		fmt.Printf("%-34s  %-24s  %-13s  %-9s  créé %s  dernière connexion %s\n",
+			email, nom, role, statut, cree, connexion)
 	}
 	if vide {
 		fmt.Println("aucun compte administrateur")

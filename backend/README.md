@@ -156,9 +156,15 @@ demandé sur l’entrée standard, sans écho :
 go run ./cmd/adminuser -email vous@example.com -name "Votre Nom"  # créer
 go run ./cmd/adminuser -email vous@example.com                    # changer le mot de passe
 go run ./cmd/adminuser -list                                      # lister
+go run ./cmd/adminuser -email awa@example.com -role lecteur       # changer le rôle
 go run ./cmd/adminuser -email ancien@example.com -suspend         # couper l'accès
 go run ./cmd/adminuser -email ancien@example.com -activate        # rétablir
 ```
+
+Sur un compte qui existe déjà, `-role` ne fait que changer le rôle : il ne
+demande pas de mot de passe, car il faudrait sinon réinitialiser l’accès de
+quelqu’un pour pouvoir le promouvoir. Sur une adresse inconnue, il sert de rôle
+initial à la création.
 
 En conteneur, l’image embarque le binaire mais son point d’entrée est le
 lanceur, il faut donc le court-circuiter :
@@ -172,6 +178,54 @@ un script non interactif, le mot de passe peut être lu depuis un tube
 (`printf %s "$MDP" | go run ./cmd/adminuser -email …`) ; dans ce cas il n’est
 pas redemandé en confirmation. Changer un mot de passe ferme toutes les
 sessions ouvertes de ce compte.
+
+### Rôles et attribution des accès
+
+La migration 24 ajoute `role` et `created_by` à `admin_users`. Trois rôles, et
+seulement trois, parce que ce sont les trois que le serveur sait réellement
+faire respecter :
+
+| Rôle | Ce qu’il peut faire |
+| --- | --- |
+| `proprietaire` | Tout, y compris créer des comptes et attribuer des rôles. |
+| `gestionnaire` | Tout le back-office, sauf les comptes et les rôles. |
+| `lecteur` | Consultation seule : toute écriture est refusée. |
+
+Un rôle par domaine (« marketing », « magasinière ») aurait l’air plus fin,
+mais rien dans le code ne saurait l’appliquer : ce serait une étiquette qui
+laisse croire à une restriction inexistante. Tant que les droits ne sont pas
+découpés par domaine, ces trois-là sont les seuls honnêtes.
+
+L’application tient en deux règles, posées à un seul endroit chacune :
+
+- `authz.Exiger` refuse toute méthode autre que GET ou HEAD à un `lecteur`.
+  C’est le seul point traversé par toutes les routes de tous les services ;
+  une liste de routes « en écriture » tenue à la main se serait désynchronisée
+  dès la route suivante, et le rôle n’aurait plus rien protégé.
+- `exigerProprietaire` (service admin) réserve `/v1/admin/utilisateurs` au
+  propriétaire. Un gestionnaire qui pourrait se promouvoir rendrait la
+  hiérarchie décorative.
+
+Le rôle est relu dans `admin_users` à chaque appel à `/v1/auth/me`, et non figé
+à la connexion : retirer des droits prend effet tout de suite, pas à
+l’expiration du jeton. La même requête joint `status='active'`, donc suspendre
+un compte déconnecte immédiatement ; ses jetons sont en plus supprimés.
+
+Deux refus peuvent surprendre, et sont voulus : on ne modifie ni son propre
+rôle ni son propre accès, et il reste toujours au moins un `proprietaire`
+actif. Sans ces deux garde-fous, la seule propriétaire pouvait se rétrograder
+d’un clic et plus personne ne pouvait rendre un rôle à personne.
+
+Les comptes qui existaient avant la migration passent `proprietaire` : ils
+avaient déjà tous les pouvoirs, et les rétrograder en silence aurait fermé la
+porte de l’intérieur. Les comptes créés ensuite sont `gestionnaire` par défaut.
+
+L’écran `/utilisateurs` du back-office crée les comptes, change les rôles,
+suspend et réinitialise les mots de passe. Il n’applique rien : masquer un
+bouton n’est pas une protection, les refus viennent du serveur. Chaque
+opération écrit un événement d’audit (`admin_account.create`, `.update`,
+`.password`) ; le mot de passe n’y figure jamais, ni en clair ni haché. Il
+n’est envoyé par aucun e-mail : il se transmet de vive voix.
 
 Les migrations SQLite 8, 9 et 10 ajoutent respectivement `site_content` pour
 les bannières et le menu, `carts` pour le suivi des paniers et le coût unitaire

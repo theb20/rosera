@@ -28,7 +28,7 @@ const Marketing = lazyPage(() => import('./pages/FeatureModules').then((m) => ({
 const Notifications = lazyPage(() => import('./pages/Notifications'))
 const Emails = lazyPage(() => import('./pages/Emails'))
 const Fournisseurs = lazyPage(() => import('./pages/FeatureModules').then((m) => ({ default: m.Fournisseurs })))
-const Utilisateurs = lazyPage(() => import('./pages/FeatureModules').then((m) => ({ default: m.Utilisateurs })))
+const Utilisateurs = lazyPage(() => import('./pages/Users'))
 const Comptabilite = lazyPage(() => import('./pages/Accounting'))
 const RegistreFinancier = lazyPage(() => import('./pages/FinancialLedger'))
 const Seo = lazyPage(() => import('./pages/Seo'))

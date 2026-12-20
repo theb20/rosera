@@ -62,6 +62,10 @@ func main() {
 	mux.HandleFunc("GET /v1/admin/email-tests/{id}", emailTestStatusHandler(db))
 	mux.HandleFunc("/v1/admin/audit", auditHandler(db))
 	mux.HandleFunc("GET /v1/admin/finances", financeHandler(db))
+	mux.HandleFunc("GET /v1/admin/utilisateurs", comptesHandler(db))
+	mux.HandleFunc("POST /v1/admin/utilisateurs", compteCreerHandler(db))
+	mux.HandleFunc("PATCH /v1/admin/utilisateurs/{id}", compteModifierHandler(db))
+	mux.HandleFunc("POST /v1/admin/utilisateurs/{id}/mot-de-passe", compteMotDePasseHandler(db))
 	mux.HandleFunc("/v1/admin/reports/orders.csv", ordersCSV(db))
 	mux.HandleFunc("/v1/admin/reports/operations.csv", operationsCSV(db))
 
@@ -288,17 +292,8 @@ func safeCSVField(value string) string {
 }
 
 func requireAdmin(w http.ResponseWriter, r *http.Request) bool {
-	ok, err := authz.Admin(r)
-	if err != nil {
-		log.Printf("admin authentication check: %v", err)
-		httpx.Error(w, http.StatusServiceUnavailable, "authentication service unavailable")
-		return false
-	}
-	if !ok {
-		httpx.Error(w, http.StatusUnauthorized, "admin authentication required")
-		return false
-	}
-	return true
+	_, ok := authz.Exiger(w, r)
+	return ok
 }
 
 func parseAuditTime(value string) (time.Time, error) {
