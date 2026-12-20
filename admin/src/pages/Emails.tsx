@@ -1,5 +1,24 @@
-import { Fragment, useEffect, useMemo, useRef, useState, type FormEvent } from 'react'
-import { Copy, Download, Eye, History, Pencil, Plus, RotateCcw, Save, Search, Trash2 } from 'lucide-react'
+import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } from 'react'
+import {
+  Copy,
+  Download,
+  ExternalLink,
+  Eye,
+  FileCode2,
+  History,
+  Mail,
+  Monitor,
+  Pencil,
+  Plus,
+  PowerOff,
+  RotateCcw,
+  Save,
+  Search,
+  Send,
+  Smartphone,
+  Trash2,
+  Upload,
+} from 'lucide-react'
 import writeXlsxFile from 'write-excel-file/browser'
 import {
   completeAdminCanvaOAuth,
@@ -28,12 +47,33 @@ import {
   type AdminEmailTemplateVersion,
   type AdminCanvaStatus,
 } from '../lib/api'
-import Card from '../ui/Card'
+import Button from '../ui/Button'
+import { Chip } from '../ui/Badge'
+import EmptyState from '../ui/EmptyState'
 import PageHeader from '../ui/PageHeader'
 import SourceNotice from '../ui/SourceNotice'
-import StatTile from '../ui/StatTile'
-import Table, { EmptyRow, Row } from '../ui/Table'
-import { FOCUS, INPUT, MUTED, TD } from '../ui/tokens'
+import { Skeleton } from '../ui/Skeleton'
+import { useToast } from '../ui/Toast'
+import { FOCUS, INPUT, MUTED } from '../ui/tokens'
+
+/*
+ * Atelier des e-mails : la liste à gauche, le modèle ouvert à droite.
+ *
+ * L'écran était un tableau de sept colonnes dont la dernière empilait jusqu'à
+ * neuf liens soulignés, et chaque action — tester, apercevoir, historique —
+ * dépliait une ligne sous celle qu'on lisait. Travailler sur un modèle
+ * demandait de le retrouver dans la largeur, puis de suivre un dépliage qui
+ * poussait tout le reste vers le bas.
+ *
+ * Un gestionnaire de modèles se consulte comme une messagerie : on choisit à
+ * gauche, on travaille à droite, et rien ne bouge autour. Les deux volets
+ * défilent séparément — la liste reste en place pendant qu'on fait défiler un
+ * aperçu de 1 200 pixels de haut.
+ *
+ * Les confirmations passent par les notifications plutôt que par des bandeaux
+ * empilés en haut de page : six bandeaux possibles repoussaient le contenu
+ * d'autant, et c'est le contenu qu'on est venu voir.
+ */
 
 const titreCell = (value: string) => ({
   value,
@@ -63,6 +103,30 @@ const nouveauModele: AdminEmailTemplateInput = {
   design: designInitiale,
 }
 
+const CATEGORIES_MODELE = [
+  'Personnalisé',
+  'Compte',
+  'Sécurité du compte',
+  'Commande',
+  'Paiement',
+  'Remboursement',
+  'Avis produit',
+  'Marketing',
+]
+
+/** Identifiant du modèle en cours de création : il n'existe pas encore côté serveur. */
+const BROUILLON = '@nouveau'
+
+type Onglet = 'apercu' | 'contenu' | 'versions' | 'test' | 'canva'
+
+const LIBELLES_ONGLETS: Record<Onglet, string> = {
+  apercu: 'Aperçu',
+  contenu: 'Contenu',
+  versions: 'Versions',
+  test: 'Test',
+  canva: 'Canva',
+}
+
 function canvaTemplateTarget(item: AdminEmailTemplate): AdminEmailTemplate {
   if (item.source !== 'embedded' || !item.canvaTemplateId) return item
   return {
@@ -75,45 +139,163 @@ function canvaTemplateTarget(item: AdminEmailTemplate): AdminEmailTemplate {
   }
 }
 
+/** Un modèle a-t-il un rendu HTML consultable, et par quel chemin ? */
+function sourceApercu(item: AdminEmailTemplate): 'design' | 'canva' | 'aucun' {
+  const canvaHtml = item.source === 'embedded' ? item.canvaTemplateHasHTML : item.hasCanvaHTML
+  if (canvaHtml) return 'canva'
+  if (item.design) return 'design'
+  return 'aucun'
+}
+
+/**
+ * Le volet d'aperçu.
+ *
+ * Hors du corps de la page parce qu'il est rendu depuis deux branches — la
+ * lecture et l'édition. Défini à l'intérieur, React le démonterait à chaque
+ * frappe et l'iframe repartirait blanche.
+ */
+function PanneauApercu({
+  html,
+  chargement,
+  erreur,
+  largeur,
+  onLargeur,
+  titre,
+  fichierHtml,
+}: {
+  html: string
+  chargement: boolean
+  erreur: string
+  largeur: 'mobile' | 'bureau'
+  onLargeur: (valeur: 'mobile' | 'bureau') => void
+  titre: string
+  fichierHtml?: string
+}) {
+  return (
+    <div className="flex min-h-full flex-col">
+      <div className="flex flex-wrap items-center justify-between gap-3 border-b border-filet-clair px-5 py-2.5">
+        <p className="text-[12px] text-ardoise">
+          {chargement ? 'Rendu en cours…' : 'Rendu du serveur, avec des données fictives.'}
+        </p>
+        <div className="flex gap-1" role="group" aria-label="Largeur de l’aperçu">
+          {([['bureau', Monitor, 'Bureau'], ['mobile', Smartphone, 'Mobile']] as const).map(([valeur, Icone, libelle]) => (
+            <button
+              key={valeur}
+              type="button"
+              aria-pressed={largeur === valeur}
+              onClick={() => onLargeur(valeur)}
+              className={`${FOCUS} inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-[12px] font-medium transition-colors ${
+                largeur === valeur ? 'bg-accent text-accent-foreground' : 'text-ardoise hover:bg-surface-muted'
+              }`}
+            >
+              <Icone size={14} aria-hidden="true" /> {libelle}
+            </button>
+          ))}
+        </div>
+      </div>
+
+      <div className="flex-1 bg-canvas p-4">
+        {erreur ? (
+          <EmptyState title="Aperçu indisponible" description={erreur} />
+        ) : html ? (
+          <div
+            className={`mx-auto h-full overflow-hidden rounded-xl border border-filet bg-white transition-[max-width] duration-200 ${
+              largeur === 'mobile' ? 'max-w-[390px]' : 'max-w-full'
+            }`}
+          >
+            {/* `sandbox` vide : le HTML d'un modèle ne doit ni exécuter de
+                script, ni atteindre la page qui l'affiche. */}
+            <iframe
+              title={`Aperçu — ${titre}`}
+              sandbox=""
+              srcDoc={html}
+              className="h-full min-h-[32rem] w-full bg-white"
+            />
+          </div>
+        ) : chargement ? (
+          <Skeleton className="mx-auto h-full min-h-[32rem] max-w-[640px]" label="Chargement de l’aperçu" />
+        ) : (
+          <EmptyState
+            icon={<FileCode2 size={24} aria-hidden="true" />}
+            title="Pas d’aperçu pour ce modèle"
+            description={
+              fichierHtml
+                ? `Ce gabarit est rendu par le service Go à partir de ${fichierHtml}. Créez-en une copie Canva pour en obtenir un rendu consultable ici.`
+                : 'Ce gabarit est rendu par le service Go et n’expose pas de rendu consultable.'
+            }
+          />
+        )}
+      </div>
+    </div>
+  )
+}
+
+/** Ligne de définition, pour les fiches en lecture seule. */
+function Ligne({ label, children }: { label: string; children: ReactNode }) {
+  return (
+    <div className="grid gap-0.5 border-b border-filet-clair py-2.5 last:border-0 sm:grid-cols-[180px_minmax(0,1fr)] sm:gap-4">
+      <dt className="text-[12px] uppercase tracking-[.04em] text-ardoise">{label}</dt>
+      <dd className="min-w-0 break-words text-[13px] text-encre">{children}</dd>
+    </div>
+  )
+}
+
 export default function Emails() {
+  const { toast } = useToast()
+
   const [items, setItems] = useState<AdminEmailTemplate[]>([])
   const [total, setTotal] = useState(0)
   const [query, setQuery] = useState('')
   const [category, setCategory] = useState('')
   const [loading, setLoading] = useState(true)
   const [exporting, setExporting] = useState(false)
-  const [testFor, setTestFor] = useState('')
+  const [loadError, setLoadError] = useState('')
+
+  const [selectedId, setSelectedId] = useState('')
+  const [tab, setTab] = useState<Onglet>('apercu')
+
+  const [editing, setEditing] = useState(false)
+  const [editor, setEditor] = useState<AdminEmailTemplateInput>(nouveauModele)
+  const [saving, setSaving] = useState(false)
+
+  const [previewHtml, setPreviewHtml] = useState('')
+  const [previewLoading, setPreviewLoading] = useState(false)
+  const [previewError, setPreviewError] = useState('')
+  const [largeurApercu, setLargeurApercu] = useState<'mobile' | 'bureau'>('bureau')
+
+  const [versions, setVersions] = useState<AdminEmailTemplateVersion[]>([])
+  const [versionsLoading, setVersionsLoading] = useState(false)
+
   const [testRecipient, setTestRecipient] = useState('')
   const [testing, setTesting] = useState(false)
   const [pendingTest, setPendingTest] = useState<AdminEmailTest | null>(null)
-  const [testError, setTestError] = useState('')
-  const [testNotice, setTestNotice] = useState('')
-  const [error, setError] = useState('')
-  const [notice, setNotice] = useState('')
-  const [editorOpen, setEditorOpen] = useState(false)
-  const [editingId, setEditingId] = useState('')
-  const [editor, setEditor] = useState<AdminEmailTemplateInput>(nouveauModele)
-  const [saving, setSaving] = useState(false)
-  const [previewHtml, setPreviewHtml] = useState('')
-  const [historyFor, setHistoryFor] = useState('')
-  const [versions, setVersions] = useState<AdminEmailTemplateVersion[]>([])
+
   const [canvaStatus, setCanvaStatus] = useState<AdminCanvaStatus | null>(null)
   const [canvaLoading, setCanvaLoading] = useState(true)
-  const [canvaError, setCanvaError] = useState('')
-  const [canvaBusyFor, setCanvaBusyFor] = useState('')
   const [canvaBusyAction, setCanvaBusyAction] = useState<'open' | 'import' | 'create' | 'publish' | 'unpublish' | ''>('')
-  const [canvaPreviewFor, setCanvaPreviewFor] = useState('')
-  const [canvaPreviewHtml, setCanvaPreviewHtml] = useState('')
+
   const canvaOAuthCallbackPending = useRef(
     new URL(window.location.href).searchParams.has('code') ||
       new URL(window.location.href).searchParams.has('state'),
   )
+  /* Les aperçus s'enchaînent plus vite qu'ils ne reviennent : on ne garde que
+     la réponse de la dernière demande, sinon une requête lente écrase celle
+     qui l'a suivie et l'aperçu montre un état déjà corrigé. */
+  const apercuDemande = useRef(0)
 
-  async function reloadTemplates() {
+  const echec = useCallback(
+    (cause: unknown, repli: string) => {
+      toast(cause instanceof Error ? cause.message : repli, 'error')
+    },
+    [toast],
+  )
+
+  const reloadTemplates = useCallback(async () => {
     const result = await fetchAdminEmailTemplates()
     setItems(result.items)
     setTotal(result.total)
-  }
+    return result.items
+  }, [])
 
   useEffect(() => {
     let active = true
@@ -125,7 +307,7 @@ export default function Emails() {
       })
       .catch((cause: unknown) => {
         if (!active) return
-        setError(cause instanceof Error ? cause.message : 'Impossible de charger les modèles d’e-mail.')
+        setLoadError(cause instanceof Error ? cause.message : 'Impossible de charger les modèles d’e-mail.')
       })
       .finally(() => {
         if (active) setLoading(false)
@@ -146,7 +328,7 @@ export default function Emails() {
         if (active) setCanvaStatus(status)
       })
       .catch((cause: unknown) => {
-        if (active) setCanvaError(cause instanceof Error ? cause.message : 'Impossible de vérifier Canva.')
+        if (active) echec(cause, 'Impossible de vérifier Canva.')
       })
       .finally(() => {
         if (active) setCanvaLoading(false)
@@ -154,7 +336,7 @@ export default function Emails() {
     return () => {
       active = false
     }
-  }, [])
+  }, [echec])
 
   useEffect(() => {
     const url = new URL(window.location.href)
@@ -165,23 +347,22 @@ export default function Emails() {
 
     window.history.replaceState({}, '', `${url.pathname}${url.hash}`)
     if (oauthError) {
-      setCanvaError('Connexion Canva annulée ou refusée.')
+      toast('Connexion Canva annulée ou refusée.', 'error')
       return
     }
     if (!code || !state) {
-      setCanvaError('Réponse de connexion Canva incomplète. Recommencez la connexion.')
+      toast('Réponse de connexion Canva incomplète. Recommencez la connexion.', 'error')
       return
     }
     completeAdminCanvaOAuth(code, state)
       .then((status) => {
         setCanvaStatus(status)
-        setCanvaError('')
-        setNotice('Canva est connecté. Vous pouvez maintenant créer ou ouvrir un design e-mail.')
+        toast('Canva est connecté. Vous pouvez maintenant créer ou ouvrir un design e-mail.', 'success')
       })
       .catch((cause: unknown) => {
-        setCanvaError(cause instanceof Error ? cause.message : 'Impossible de terminer la connexion Canva.')
+        echec(cause, 'Impossible de terminer la connexion Canva.')
       })
-  }, [])
+  }, [echec, toast])
 
   const categories = useMemo(
     () => [...new Set(items.map((item) => item.category))].sort((a, b) => a.localeCompare(b, 'fr')),
@@ -205,17 +386,154 @@ export default function Emails() {
     })
   }, [category, items, query])
 
+  /** La liste, regroupée par catégorie : c'est ainsi qu'on cherche un modèle. */
+  const groupes = useMemo(() => {
+    const parCategorie = new Map<string, AdminEmailTemplate[]>()
+    for (const item of filtered) {
+      const liste = parCategorie.get(item.category)
+      if (liste) liste.push(item)
+      else parCategorie.set(item.category, [item])
+    }
+    return [...parCategorie.entries()].sort(([a], [b]) => a.localeCompare(b, 'fr'))
+  }, [filtered])
+
+  const creating = selectedId === BROUILLON
+  const selected = creating ? undefined : items.find((item) => item.id === selectedId)
+
+  // Au premier chargement, un volet de droite vide n'apprend rien : on ouvre le
+  // premier modèle de la liste.
+  useEffect(() => {
+    if (selectedId || filtered.length === 0) return
+    setSelectedId(filtered[0].id)
+  }, [filtered, selectedId])
+
+  // Un modèle filtré hors de la liste ne doit pas rester ouvert à droite.
+  useEffect(() => {
+    if (!selectedId || creating) return
+    if (!filtered.some((item) => item.id === selectedId)) {
+      setSelectedId(filtered[0]?.id ?? '')
+      setEditing(false)
+    }
+  }, [creating, filtered, selectedId])
+
+  const onglets = useMemo<Onglet[]>(() => {
+    /* En édition, « Contenu » et « Aperçu » et rien d'autre : versions, test et
+       Canva portent sur un modèle enregistré, et leur formulaire d'envoi
+       s'imbriquerait dans celui de l'éditeur — ce qu'un navigateur ne sait pas
+       faire. */
+    if (creating || editing) return ['contenu', 'apercu']
+    if (!selected) return []
+    const liste: Onglet[] = ['apercu', 'contenu']
+    if (selected.source === 'custom') liste.push('versions')
+    liste.push('test')
+    if (canvaStatus?.configured) liste.push('canva')
+    return liste
+  }, [canvaStatus?.configured, creating, editing, selected])
+
+  /*
+   * Changer de modèle vide ce qui appartenait au précédent : son historique et
+   * le suivi de son e-mail de test.
+   *
+   * L'onglet courant et le mode édition, eux, ne sont pas touchés ici.
+   * « Dupliquer » et « Nouveau modèle » changent le modèle ouvert et ouvrent
+   * l'éditeur dans le même geste ; un effet qui refermerait l'éditeur à chaque
+   * changement de sélection annulerait précisément ce geste-là. C'est donc le
+   * clic dans la liste qui remet l'atelier à plat — le seul endroit où changer
+   * de modèle signifie « je passe à autre chose ».
+   */
+  useEffect(() => {
+    setVersions([])
+    setPendingTest(null)
+    setPreviewError('')
+  }, [selectedId])
+
+  useEffect(() => {
+    if (onglets.length > 0 && !onglets.includes(tab)) setTab(onglets[0])
+  }, [onglets, tab])
+
+  /** Charge l'aperçu du modèle ouvert, tant qu'on ne le modifie pas. */
+  const chargerApercu = useCallback(
+    async (item: AdminEmailTemplate) => {
+      const demande = ++apercuDemande.current
+      setPreviewLoading(true)
+      setPreviewError('')
+      try {
+        const voie = sourceApercu(item)
+        let html = ''
+        if (voie === 'canva') {
+          html = (await fetchAdminCanvaTemplatePreview(canvaTemplateTarget(item).id)).html
+        } else if (voie === 'design' && item.design) {
+          html = (await previewAdminEmailTemplate(item.design)).html
+        }
+        if (demande === apercuDemande.current) setPreviewHtml(html)
+      } catch (cause) {
+        if (demande === apercuDemande.current) {
+          setPreviewHtml('')
+          setPreviewError(cause instanceof Error ? cause.message : 'Impossible de charger l’aperçu.')
+        }
+      } finally {
+        if (demande === apercuDemande.current) setPreviewLoading(false)
+      }
+    },
+    [],
+  )
+
+  useEffect(() => {
+    if (editing || creating) return
+    if (!selected) {
+      setPreviewHtml('')
+      return
+    }
+    if (sourceApercu(selected) === 'aucun') {
+      setPreviewHtml('')
+      setPreviewLoading(false)
+      return
+    }
+    void chargerApercu(selected)
+  }, [chargerApercu, creating, editing, selected])
+
+  /*
+   * Aperçu vivant pendant l'édition.
+   *
+   * Le rendu est fait par le serveur — c'est lui qui applique l'échappement et
+   * le gabarit —, donc chaque frappe ne peut pas déclencher un appel. Un demi-
+   * tour de seconde d'inactivité suffit à ce que l'aperçu suive la frappe sans
+   * la suivre lettre à lettre.
+   */
+  useEffect(() => {
+    if (!editing && !creating) return
+    const minuteur = window.setTimeout(() => {
+      const demande = ++apercuDemande.current
+      setPreviewLoading(true)
+      previewAdminEmailTemplate(editor.design)
+        .then((preview) => {
+          if (demande === apercuDemande.current) {
+            setPreviewHtml(preview.html)
+            setPreviewError('')
+          }
+        })
+        .catch((cause: unknown) => {
+          if (demande === apercuDemande.current) {
+            setPreviewError(cause instanceof Error ? cause.message : 'Impossible de prévisualiser le modèle.')
+          }
+        })
+        .finally(() => {
+          if (demande === apercuDemande.current) setPreviewLoading(false)
+        })
+    }, 500)
+    return () => window.clearTimeout(minuteur)
+  }, [creating, editing, editor.design])
+
   function openCreateEditor() {
-    setEditingId('')
     setEditor({ ...nouveauModele, design: { ...designInitiale } })
     setPreviewHtml('')
-    setError('')
-    setEditorOpen(true)
+    setSelectedId(BROUILLON)
+    setEditing(true)
+    setTab('contenu')
   }
 
   function openEditEditor(item: AdminEmailTemplate) {
     if (!item.design) return
-    setEditingId(item.id)
     setEditor({
       name: item.name,
       description: item.description ?? '',
@@ -223,129 +541,120 @@ export default function Emails() {
       version: item.version,
       design: { ...item.design },
     })
-    setPreviewHtml('')
-    setError('')
-    setEditorOpen(true)
+    setSelectedId(item.id)
+    setEditing(true)
+    setTab('contenu')
   }
 
   async function saveTemplate(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
     setSaving(true)
-    setError('')
-    setNotice('')
     try {
-      if (editingId) {
-        await updateAdminEmailTemplate(editingId, editor)
-        setNotice('Modèle enregistré. Une nouvelle version a été créée.')
+      if (creating) {
+        const cree = await createAdminEmailTemplate(editor)
+        await reloadTemplates()
+        setSelectedId(cree.id)
+        toast('Modèle créé comme brouillon.', 'success')
       } else {
-        await createAdminEmailTemplate(editor)
-        setNotice('Modèle créé comme brouillon.')
+        await updateAdminEmailTemplate(selectedId, editor)
+        await reloadTemplates()
+        toast('Modèle enregistré. Une nouvelle version a été créée.', 'success')
       }
-      await reloadTemplates()
-      setEditorOpen(false)
-      setPreviewHtml('')
+      setEditing(false)
+      setTab('apercu')
     } catch (cause) {
-      setError(cause instanceof Error ? cause.message : 'Impossible d’enregistrer le modèle.')
+      echec(cause, 'Impossible d’enregistrer le modèle.')
     } finally {
       setSaving(false)
     }
   }
 
-  async function previewTemplate() {
-    setError('')
-    try {
-      const preview = await previewAdminEmailTemplate(editor.design)
-      setPreviewHtml(preview.html)
-    } catch (cause) {
-      setError(cause instanceof Error ? cause.message : 'Impossible de prévisualiser le modèle.')
-    }
-  }
-
   async function duplicateTemplate(item: AdminEmailTemplate) {
-    setError('')
     try {
       const copy = await duplicateAdminEmailTemplate(item.id)
       await reloadTemplates()
       openEditEditor(copy)
-      setNotice('Copie créée comme brouillon. Modifiez-la avant tout envoi.')
+      toast('Copie créée comme brouillon. Modifiez-la avant tout envoi.', 'success')
     } catch (cause) {
-      setError(cause instanceof Error ? cause.message : 'Impossible de dupliquer le modèle.')
+      echec(cause, 'Impossible de dupliquer le modèle.')
     }
   }
 
   async function removeTemplate(item: AdminEmailTemplate) {
     if (!window.confirm(`Supprimer définitivement « ${item.name} » et son historique ?`)) return
-    setError('')
     try {
       await deleteAdminEmailTemplate(item.id)
-      await reloadTemplates()
-      setNotice('Modèle personnalisé supprimé.')
+      const restants = await reloadTemplates()
+      setSelectedId(restants[0]?.id ?? '')
+      toast('Modèle personnalisé supprimé.', 'success')
     } catch (cause) {
-      setError(cause instanceof Error ? cause.message : 'Impossible de supprimer le modèle.')
+      echec(cause, 'Impossible de supprimer le modèle.')
     }
   }
 
-  async function showHistory(item: AdminEmailTemplate) {
-    setError('')
-    try {
-      const result = await fetchAdminEmailTemplateVersions(item.id)
-      setVersions(result.items)
-      setHistoryFor(item.id)
-    } catch (cause) {
-      setError(cause instanceof Error ? cause.message : 'Impossible de charger l’historique.')
-    }
-  }
+  const showHistory = useCallback(
+    async (item: AdminEmailTemplate) => {
+      setVersionsLoading(true)
+      try {
+        const result = await fetchAdminEmailTemplateVersions(item.id)
+        setVersions(result.items)
+      } catch (cause) {
+        echec(cause, 'Impossible de charger l’historique.')
+      } finally {
+        setVersionsLoading(false)
+      }
+    },
+    [echec],
+  )
+
+  // L'historique se charge à l'ouverture de son onglet : le demander avec la
+  // liste ferait un appel par modèle pour une information rarement consultée.
+  useEffect(() => {
+    if (tab !== 'versions' || !selected || selected.source !== 'custom') return
+    void showHistory(selected)
+  }, [selected, showHistory, tab])
 
   async function restoreVersion(item: AdminEmailTemplate, version: AdminEmailTemplateVersion) {
     if (!window.confirm(`Restaurer la version ${version.version} ? La version actuelle sera conservée dans l’historique.`)) return
-    setError('')
     try {
       await restoreAdminEmailTemplateVersion(item.id, version.id)
       await reloadTemplates()
       await showHistory(item)
-      setNotice(`La version ${version.version} a été restaurée comme nouvelle version.`)
+      toast(`La version ${version.version} a été restaurée comme nouvelle version.`, 'success')
     } catch (cause) {
-      setError(cause instanceof Error ? cause.message : 'Impossible de restaurer cette version.')
+      echec(cause, 'Impossible de restaurer cette version.')
     }
   }
 
   async function connectCanva() {
-    setCanvaError('')
     try {
       const { authorizationUrl } = await startAdminCanvaOAuth()
       window.location.assign(authorizationUrl)
     } catch (cause) {
-      setCanvaError(cause instanceof Error ? cause.message : 'Impossible de démarrer la connexion Canva.')
+      echec(cause, 'Impossible de démarrer la connexion Canva.')
     }
   }
 
   async function createCanvaCopy(item: AdminEmailTemplate) {
-    setCanvaBusyFor(item.id)
     setCanvaBusyAction('create')
-    setCanvaError('')
     try {
       const copy = await createAdminCanvaCopyForEmbedded(item.id)
       await reloadTemplates()
       const result = await createOrOpenAdminCanvaDesign(copy.id)
       window.location.assign(result.editUrl)
     } catch (cause) {
-      setCanvaError(cause instanceof Error ? cause.message : 'Impossible de créer le brouillon Canva.')
-      setCanvaBusyFor('')
+      echec(cause, 'Impossible de créer le brouillon Canva.')
       setCanvaBusyAction('')
     }
   }
 
   async function openCanvaDesign(item: AdminEmailTemplate) {
-    const target = canvaTemplateTarget(item)
-    setCanvaBusyFor(item.id)
     setCanvaBusyAction('open')
-    setCanvaError('')
     try {
-      const result = await createOrOpenAdminCanvaDesign(target.id)
+      const result = await createOrOpenAdminCanvaDesign(canvaTemplateTarget(item).id)
       window.location.assign(result.editUrl)
     } catch (cause) {
-      setCanvaError(cause instanceof Error ? cause.message : 'Impossible d’ouvrir le design Canva.')
-      setCanvaBusyFor('')
+      echec(cause, 'Impossible d’ouvrir le design Canva.')
       setCanvaBusyAction('')
     }
   }
@@ -353,83 +662,59 @@ export default function Emails() {
   async function publishCanvaDraft(item: AdminEmailTemplate) {
     const target = canvaTemplateTarget(item)
     if (!window.confirm(`Publier la version ${target.version} ? Les prochains e-mails automatiques utiliseront ce design.`)) return
-    setCanvaBusyFor(item.id)
     setCanvaBusyAction('publish')
-    setCanvaError('')
     try {
       await publishAdminCanvaTemplate(target.id)
       await reloadTemplates()
-      setNotice('Le design Canva est publié. Les prochains e-mails automatiques utiliseront cette version.')
+      toast('Le design Canva est publié. Les prochains e-mails automatiques utiliseront cette version.', 'success')
     } catch (cause) {
-      setCanvaError(cause instanceof Error ? cause.message : 'Impossible de publier le design Canva.')
+      echec(cause, 'Impossible de publier le design Canva.')
     } finally {
-      setCanvaBusyFor('')
       setCanvaBusyAction('')
     }
   }
 
   async function unpublishCanvaDraft(item: AdminEmailTemplate) {
-    const target = canvaTemplateTarget(item)
     if (!window.confirm('Désactiver le design Canva ? Les e-mails automatiques reviendront au modèle intégré Go.')) return
-    setCanvaBusyFor(item.id)
     setCanvaBusyAction('unpublish')
-    setCanvaError('')
     try {
-      await unpublishAdminCanvaTemplate(target.id)
+      await unpublishAdminCanvaTemplate(canvaTemplateTarget(item).id)
       await reloadTemplates()
-      setNotice('Le design Canva est désactivé. Les e-mails automatiques utilisent de nouveau le modèle intégré Go.')
+      toast('Le design Canva est désactivé. Les e-mails automatiques utilisent de nouveau le modèle intégré Go.', 'success')
     } catch (cause) {
-      setCanvaError(cause instanceof Error ? cause.message : 'Impossible de désactiver le design Canva.')
+      echec(cause, 'Impossible de désactiver le design Canva.')
     } finally {
-      setCanvaBusyFor('')
       setCanvaBusyAction('')
     }
   }
 
   async function importCanvaExport(item: AdminEmailTemplate) {
     const target = canvaTemplateTarget(item)
-    setCanvaBusyFor(item.id)
     setCanvaBusyAction('import')
-    setCanvaError('')
-    setCanvaPreviewHtml('')
     try {
       const updated = await importAdminCanvaDesign(target.id)
-      await reloadTemplates()
-      const preview = await fetchAdminCanvaTemplatePreview(target.id)
-      setCanvaPreviewFor(item.id)
-      setCanvaPreviewHtml(preview.html)
-      setNotice(`Export Canva importé et enregistré comme version ${updated.version}.`)
+      const rafraichis = await reloadTemplates()
+      const courant = rafraichis.find((candidate) => candidate.id === item.id) ?? item
+      setTab('apercu')
+      await chargerApercu(courant)
+      toast(`Export Canva importé et enregistré comme version ${updated.version}.`, 'success')
     } catch (cause) {
-      setCanvaError(cause instanceof Error ? cause.message : 'Impossible d’importer le design Canva.')
+      echec(cause, 'Impossible d’importer le design Canva.')
     } finally {
-      setCanvaBusyFor('')
       setCanvaBusyAction('')
-    }
-  }
-
-  async function previewCanvaExport(item: AdminEmailTemplate) {
-    setCanvaError('')
-    try {
-      const preview = await fetchAdminCanvaTemplatePreview(canvaTemplateTarget(item).id)
-      setCanvaPreviewFor(item.id)
-      setCanvaPreviewHtml(preview.html)
-    } catch (cause) {
-      setCanvaError(cause instanceof Error ? cause.message : 'Impossible de charger l’aperçu Canva.')
     }
   }
 
   async function sendTest(event: FormEvent<HTMLFormElement>, item: AdminEmailTemplate) {
     event.preventDefault()
     setTesting(true)
-    setTestError('')
-    setTestNotice('')
     try {
       const testTemplateId = item.source === 'embedded' && item.canvaTemplateHasHTML
         ? item.canvaTemplateId ?? item.id
         : item.id
       const queued = await enqueueAdminEmailTest(testTemplateId, testRecipient)
       setPendingTest(queued)
-      setTestNotice(`Test mis en file pour ${queued.recipient} ; en attente de confirmation du fournisseur…`)
+      toast(`Test mis en file pour ${queued.recipient} ; en attente du fournisseur…`)
 
       let status = queued
       for (let attempt = 0; attempt < 20 && status.status === 'en-attente'; attempt += 1) {
@@ -439,17 +724,16 @@ export default function Emails() {
 
       if (status.status === 'envoye') {
         setPendingTest(null)
-        setTestNotice(`E-mail de test envoyé par le fournisseur à ${status.recipient}.`)
+        toast(`E-mail de test envoyé par le fournisseur à ${status.recipient}.`, 'success')
       } else if (status.status === 'abandonne') {
         setPendingTest(null)
-        setTestError(status.lastError || 'Le fournisseur a refusé l’envoi de l’e-mail de test.')
-        setTestNotice('')
+        toast(status.lastError || 'Le fournisseur a refusé l’envoi de l’e-mail de test.', 'error')
       } else {
         setPendingTest(status)
-        setTestNotice(`L’e-mail reste en file d’attente pour ${status.recipient}. La confirmation du fournisseur n’est pas encore arrivée.`)
+        toast(`L’e-mail reste en file d’attente pour ${status.recipient}.`)
       }
     } catch (cause) {
-      setTestError(cause instanceof Error ? cause.message : 'Impossible d’envoyer l’e-mail de test.')
+      echec(cause, 'Impossible d’envoyer l’e-mail de test.')
     } finally {
       setTesting(false)
     }
@@ -458,22 +742,20 @@ export default function Emails() {
   async function checkTestStatus() {
     if (!pendingTest) return
     setTesting(true)
-    setTestError('')
     try {
       const status = await fetchAdminEmailTestStatus(pendingTest.id)
       if (status.status === 'envoye') {
         setPendingTest(null)
-        setTestNotice(`E-mail de test envoyé par le fournisseur à ${status.recipient}.`)
+        toast(`E-mail de test envoyé par le fournisseur à ${status.recipient}.`, 'success')
       } else if (status.status === 'abandonne') {
         setPendingTest(null)
-        setTestError(status.lastError || 'Le fournisseur a refusé l’envoi de l’e-mail de test.')
-        setTestNotice('')
+        toast(status.lastError || 'Le fournisseur a refusé l’envoi de l’e-mail de test.', 'error')
       } else {
         setPendingTest(status)
-        setTestNotice(`L’e-mail reste en file d’attente pour ${status.recipient}.`)
+        toast(`L’e-mail reste en file d’attente pour ${status.recipient}.`)
       }
     } catch (cause) {
-      setTestError(cause instanceof Error ? cause.message : 'Impossible de vérifier l’état de l’e-mail.')
+      echec(cause, 'Impossible de vérifier l’état de l’e-mail.')
     } finally {
       setTesting(false)
     }
@@ -481,8 +763,6 @@ export default function Emails() {
 
   async function exportWorkbook() {
     setExporting(true)
-    setError('')
-    setNotice('')
     try {
       const headings = ['Catégorie', 'Modèle', 'Identifiant', 'Source', 'Déclencheur', 'Destinataire', 'Objet', 'Fichier HTML', 'Fichier texte', 'Mise en page']
       const inventory = [
@@ -524,159 +804,63 @@ export default function Emails() {
         ],
         { fontFamily: 'Aptos', fontSize: 10 },
       ).toFile('rosera-inventaire-modeles-email.xlsx')
-      setNotice(`${filtered.length} modèle${filtered.length === 1 ? '' : 's'} exporté${filtered.length === 1 ? '' : 's'} dans le classeur Excel.`)
+      toast(`${filtered.length} modèle${filtered.length === 1 ? '' : 's'} exporté${filtered.length === 1 ? '' : 's'} dans le classeur Excel.`, 'success')
     } catch (cause) {
-      setError(cause instanceof Error ? cause.message : 'Impossible de créer le classeur Excel.')
+      echec(cause, 'Impossible de créer le classeur Excel.')
     } finally {
       setExporting(false)
     }
   }
 
+  const majDesign = (champ: keyof AdminEmailDesign, valeur: string) =>
+    setEditor((current) => ({ ...current, design: { ...current.design, [champ]: valeur } }))
+
+  const canvaOccupe = canvaBusyAction !== ''
+
   return (
     <>
       <PageHeader
-        title="Gestion des e-mails"
-        subtitle="Inventaire des modèles intégrés et gestion des modèles personnalisés."
+        title="E-mails"
+        subtitle="Modèles transactionnels : aperçu, contenu, versions et envoi de test."
         action={
           <div className="flex flex-wrap gap-2">
-            <button type="button" onClick={openCreateEditor} className={`${FOCUS} inline-flex h-9 items-center gap-2 rounded bg-noir px-4 text-[13px] font-medium text-white hover:bg-[#35353b]`}>
-              <Plus size={16} aria-hidden="true" /> Nouveau modèle
-            </button>
-            <button
-              type="button"
-              disabled={loading || exporting || filtered.length === 0}
+            <Button icon={<Plus size={16} aria-hidden="true" />} onClick={openCreateEditor}>
+              Nouveau modèle
+            </Button>
+            <Button
+              variant="secondary"
+              icon={<Download size={16} aria-hidden="true" />}
+              disabled={loading || filtered.length === 0}
+              loading={exporting}
               onClick={() => void exportWorkbook()}
-              className={`${FOCUS} inline-flex h-9 items-center gap-2 rounded border border-filet bg-white px-4 text-[13px] font-medium text-encre hover:bg-fond disabled:cursor-not-allowed disabled:opacity-50`}
             >
-              <Download size={16} aria-hidden="true" />
               {exporting ? 'Création du classeur…' : 'Exporter en Excel'}
-            </button>
+            </Button>
           </div>
         }
       />
-      <SourceNotice source="serveur" fichier="API /v1/admin/email-templates · catalogue Go + modèles personnalisés" />
 
-      {error && (
-        <div role="alert" className="mb-4 rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-[13px] text-red-800">
-          {error}{' '}
+      {loadError && (
+        <div role="alert" className="mb-4 rounded-lg border border-status-danger-text/30 bg-status-danger px-4 py-3 text-[13px] text-status-danger-text">
+          {loadError}{' '}
           <button type="button" className="underline" onClick={() => window.location.reload()}>Réessayer</button>
         </div>
       )}
-      {canvaError && <p role="alert" className="mb-4 rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-[13px] text-red-800">{canvaError}</p>}
-      {testError && <p role="alert" className="mb-4 rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-[13px] text-red-800">{testError}</p>}
-      {testNotice && <p role="status" className="mb-4 rounded-lg border border-filet bg-white px-4 py-3 text-[13px] text-encre">{testNotice}</p>}
-      {notice && <p role="status" className="mb-4 rounded-lg border border-filet bg-white px-4 py-3 text-[13px] text-encre">{notice}</p>}
 
-      <div className="mt-5">
-        <Card title="Éditeur Canva" subtitle="Canva s’ouvre dans un onglet dédié ; importer crée un brouillon. Une publication explicite est nécessaire pour changer les e-mails envoyés aux clients.">
-          <div className="flex flex-wrap items-center justify-between gap-4 p-5">
-            <p className="max-w-3xl text-[13px] leading-relaxed text-ardoise">
-              {canvaLoading
-                ? 'Vérification de la connexion Canva…'
-                : canvaStatus?.connected
-                  ? 'Canva est connecté. Créez ou ouvrez le design, modifiez-le dans Canva, puis revenez ici pour importer et tester le brouillon. Les modèles intégrés ne changent qu’après publication explicite.'
-                  : canvaStatus?.configured
-                    ? 'L’application Canva est configurée sur le serveur, mais aucun compte Canva n’est encore connecté.'
-                    : 'Il manque les identifiants Canva côté backend. Configurez les variables CANVA_* indiquées dans la documentation du backend.'}
-            </p>
-            {!canvaLoading && canvaStatus?.configured && (
-              <button
-                type="button"
-                onClick={() => void connectCanva()}
-                className={`${FOCUS} inline-flex h-9 items-center rounded bg-noir px-4 text-[13px] font-medium text-white hover:bg-[#35353b]`}
-              >
-                {canvaStatus.connected ? 'Reconnecter Canva' : 'Connecter Canva'}
-              </button>
-            )}
-          </div>
-        </Card>
-      </div>
-
-      <div className="grid grid-cols-3 gap-4 max-xl:grid-cols-2 max-sm:grid-cols-1">
-        <StatTile label="Modèles au total" value={total} hint="Intégrés et personnalisés" />
-        <StatTile label="Catégories" value={categories.length} hint="Familles de messages transactionnels" />
-        <StatTile label="Affichés" value={filtered.length} hint="Selon la recherche et le filtre actifs" />
-      </div>
-
-      {editorOpen && (
-        <div className="mt-6">
-          <Card title={editingId ? 'Modifier le modèle' : 'Créer un modèle'} subtitle="Le contenu est du texte simple ; le rendu HTML applique automatiquement l’échappement de sécurité.">
-            <form onSubmit={(event) => void saveTemplate(event)} className="space-y-5 p-5">
-              <div className="grid gap-4 md:grid-cols-3">
-                <label className="flex flex-col gap-1.5 text-[13px] text-encre">
-                  Nom du modèle
-                  <input required maxLength={120} value={editor.name} onChange={(event) => setEditor({ ...editor, name: event.target.value })} className={INPUT} />
-                </label>
-                <label className="flex flex-col gap-1.5 text-[13px] text-encre">
-                  Catégorie
-                  <select value={editor.category} onChange={(event) => setEditor({ ...editor, category: event.target.value })} className={`${INPUT} bg-white`}>
-                    {['Personnalisé', 'Compte', 'Sécurité du compte', 'Commande', 'Paiement', 'Remboursement', 'Avis produit', 'Marketing'].map((value) => <option key={value}>{value}</option>)}
-                  </select>
-                </label>
-                <label className="flex flex-col gap-1.5 text-[13px] text-encre">
-                  Description
-                  <input maxLength={500} value={editor.description} onChange={(event) => setEditor({ ...editor, description: event.target.value })} className={INPUT} />
-                </label>
-                <label className="flex flex-col gap-1.5 text-[13px] text-encre md:col-span-3">
-                  Objet de l’e-mail
-                  <input required maxLength={160} value={editor.design.subject} onChange={(event) => setEditor({ ...editor, design: { ...editor.design, subject: event.target.value } })} className={INPUT} />
-                </label>
-                <label className="flex flex-col gap-1.5 text-[13px] text-encre md:col-span-3">
-                  Pré-en-tête
-                  <input maxLength={200} value={editor.design.preheader} onChange={(event) => setEditor({ ...editor, design: { ...editor.design, preheader: event.target.value } })} className={INPUT} />
-                </label>
-                <label className="flex flex-col gap-1.5 text-[13px] text-encre md:col-span-3">
-                  Titre
-                  <input required maxLength={120} value={editor.design.title} onChange={(event) => setEditor({ ...editor, design: { ...editor.design, title: event.target.value } })} className={INPUT} />
-                </label>
-                <label className="flex flex-col gap-1.5 text-[13px] text-encre md:col-span-3">
-                  Message
-                  <textarea required maxLength={8000} rows={7} value={editor.design.body} onChange={(event) => setEditor({ ...editor, design: { ...editor.design, body: event.target.value } })} className={`${INPUT} resize-y`} />
-                  <span className={MUTED}>Variables disponibles : {'{{.FirstName}}'}, {'{{.ShopName}}'}, {'{{.SiteURL}}'}, {'{{.ContactEmail}}'}.</span>
-                </label>
-                <label className="flex flex-col gap-1.5 text-[13px] text-encre">
-                  Texte du bouton (facultatif)
-                  <input maxLength={80} value={editor.design.actionLabel} onChange={(event) => setEditor({ ...editor, design: { ...editor.design, actionLabel: event.target.value } })} className={INPUT} />
-                </label>
-                <label className="flex flex-col gap-1.5 text-[13px] text-encre md:col-span-2">
-                  Lien du bouton (HTTPS ou chemin interne)
-                  <input type="text" maxLength={2048} value={editor.design.actionUrl} onChange={(event) => setEditor({ ...editor, design: { ...editor.design, actionUrl: event.target.value } })} placeholder="https://rosera.ci/ ou /compte" className={INPUT} />
-                </label>
-                <label className="flex items-center gap-3 text-[13px] text-encre">
-                  Couleur principale
-                  <input type="color" value={editor.design.primaryColor} onChange={(event) => setEditor({ ...editor, design: { ...editor.design, primaryColor: event.target.value } })} className="h-9 w-12 rounded border border-filet bg-white p-1" />
-                </label>
-                <label className="flex items-center gap-3 text-[13px] text-encre">
-                  Couleur de fond
-                  <input type="color" value={editor.design.backgroundColor} onChange={(event) => setEditor({ ...editor, design: { ...editor.design, backgroundColor: event.target.value } })} className="h-9 w-12 rounded border border-filet bg-white p-1" />
-                </label>
-              </div>
-              {previewHtml && (
-                <div className="overflow-hidden rounded-lg border border-filet">
-                  <div className="border-b border-filet-clair bg-fond px-4 py-2 text-[12px] font-medium text-ardoise">Aperçu sécurisé — données fictives</div>
-                  <iframe title="Aperçu du modèle d’e-mail" sandbox="" srcDoc={previewHtml} className="h-[520px] w-full bg-white" />
-                </div>
-              )}
-              <div className="flex flex-wrap gap-2">
-                <button type="button" onClick={() => void previewTemplate()} className={`${FOCUS} inline-flex h-9 items-center gap-2 rounded border border-filet bg-white px-4 text-[13px] font-medium text-encre`}>
-                  <Eye size={16} aria-hidden="true" /> Prévisualiser
-                </button>
-                <button type="submit" disabled={saving} className={`${FOCUS} inline-flex h-9 items-center gap-2 rounded bg-noir px-4 text-[13px] font-medium text-white disabled:opacity-50`}>
-                  <Save size={16} aria-hidden="true" /> {saving ? 'Enregistrement…' : 'Enregistrer'}
-                </button>
-                <button type="button" onClick={() => setEditorOpen(false)} className={`${FOCUS} h-9 rounded border border-filet bg-white px-4 text-[13px] font-medium text-encre`}>Annuler</button>
-              </div>
-            </form>
-          </Card>
-        </div>
-      )}
-
-      <div className="mt-6">
-        <Card flush title="Modèles présents" subtitle="Les modèles intégrés restent protégés. Créez une copie Canva, testez-la, puis publiez-la explicitement pour remplacer le modèle client.">
-          <div className="flex flex-wrap gap-3 p-5">
-            <label className="relative min-w-[220px] flex-1">
+      {/*
+        Hauteur calée sur la fenêtre pour que les deux volets défilent chez eux
+        plutôt que d'allonger la page. Le retrait couvre la barre noire, les
+        marges de la charpente, le fil d'Ariane et l'en-tête ; `min-h` garde
+        l'atelier utilisable sur un portable, où le calcul ne laisserait qu'une
+        bande.
+      */}
+      <div className="grid gap-4 lg:h-[calc(100dvh-17rem)] lg:min-h-[34rem] lg:grid-cols-[clamp(17rem,24vw,21rem)_minmax(0,1fr)]">
+        {/* ── Volet de gauche : chercher et choisir ──────────────────────── */}
+        <aside className="flex min-h-0 flex-col overflow-hidden rounded-2xl border border-filet bg-surface shadow-[var(--rosera-shadow-card)]">
+          <div className="grid gap-2 border-b border-filet-clair p-3">
+            <label className="relative block">
               <span className="sr-only">Rechercher un modèle</span>
-              <Search size={16} aria-hidden="true" className="absolute left-3 top-1/2 -translate-y-1/2 text-ardoise" />
+              <Search size={16} aria-hidden="true" className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-ardoise" />
               <input
                 type="search"
                 value={query}
@@ -685,214 +869,502 @@ export default function Emails() {
                 className={`${INPUT} pl-9`}
               />
             </label>
-            <label className="flex min-w-[200px] flex-col gap-1">
+            <label className="block">
               <span className="sr-only">Filtrer par catégorie</span>
-              <select value={category} onChange={(event) => setCategory(event.target.value)} className={`${INPUT} bg-white`}>
-                <option value="">Toutes les catégories</option>
-                {categories.map((name) => <option key={name} value={name}>{name}</option>)}
+              <select value={category} onChange={(event) => setCategory(event.target.value)} className={INPUT}>
+                <option value="">Toutes les catégories ({items.length})</option>
+                {categories.map((name) => (
+                  <option key={name} value={name}>
+                    {name} ({items.filter((item) => item.category === name).length})
+                  </option>
+                ))}
               </select>
             </label>
           </div>
-          <Table caption="Inventaire des modèles d’e-mail" columns={['Catégorie', 'Modèle', 'Déclencheur', 'Destinataire', 'Objet', 'Source et fichiers', 'Actions']}>
-            {filtered.length === 0 ? (
-              <EmptyRow colSpan={7}>{loading ? 'Chargement des modèles…' : 'Aucun modèle correspondant.'}</EmptyRow>
-            ) : filtered.map((item) => (
-              <Fragment key={item.id}>
-                <Row>
-                  <td className={TD}><span className="rounded-full bg-fond px-2.5 py-1 text-[12px]">{item.category}</span></td>
-                  <td className={TD}><span className="block font-medium">{item.name}</span><span className="font-mono text-[11px] text-ardoise">{item.id}</span></td>
-                  <td className={TD}>{item.trigger || '—'}</td>
-                  <td className={TD}>{item.recipient || '—'}</td>
-                  <td className={TD}>{item.subject}</td>
-                  <td className={`${TD} whitespace-nowrap font-mono text-[11px]`}>
-                    <span className="block font-sans text-[12px]">{item.source === 'custom' ? `Personnalisé · v${item.version} · ${item.status}` : 'Intégré au service Go'}</span>
-                    {item.source === 'embedded' && item.canvaTemplateId && (
-                      <span className="mt-1 block font-sans text-[12px]">
-                        {item.canvaTemplateActive
-                          ? `Canva actif · version publiée ${item.canvaPublishedVersion}`
-                          : `Brouillon Canva · v${item.canvaTemplateVersion}`}
-                        {item.canvaTemplateActive && item.canvaTemplateVersion !== item.canvaPublishedVersion
-                          ? ` · v${item.canvaTemplateVersion} en attente de publication`
-                          : ''}
-                      </span>
-                    )}
-                    {item.htmlFile && <span className="mt-1 block">{item.htmlFile} · {item.textFile} · {item.layoutFile}</span>}
-                  </td>
-                  <td className={TD}>
-                    <div className="flex flex-wrap gap-x-3 gap-y-2 text-[12px]">
-                      {item.source === 'custom' && (
-                        <>
-                          <button type="button" onClick={() => openEditEditor(item)} className={`${FOCUS} inline-flex items-center gap-1 underline`}><Pencil size={13} aria-hidden="true" /> Modifier</button>
-                          <button type="button" onClick={() => void duplicateTemplate(item)} className={`${FOCUS} inline-flex items-center gap-1 underline`}><Copy size={13} aria-hidden="true" /> Dupliquer</button>
-                          <button type="button" onClick={() => void showHistory(item)} className={`${FOCUS} inline-flex items-center gap-1 underline`}><History size={13} aria-hidden="true" /> Versions</button>
-                          <button type="button" onClick={() => void removeTemplate(item)} className={`${FOCUS} inline-flex items-center gap-1 text-red-700 underline`}><Trash2 size={13} aria-hidden="true" /> Supprimer</button>
-                          {canvaStatus?.connected && (
-                            <>
-                              <button type="button" disabled={canvaBusyFor === item.id} onClick={() => void openCanvaDesign(item)} className={`${FOCUS} inline-flex items-center gap-1 underline disabled:opacity-50`}>
-                                {canvaBusyFor === item.id && canvaBusyAction === 'open' ? 'Ouverture…' : item.hasCanvaDesign ? 'Ouvrir Canva' : 'Créer dans Canva'}
-                              </button>
-                              <button type="button" disabled={!item.hasCanvaDesign || canvaBusyFor === item.id} onClick={() => void importCanvaExport(item)} className={`${FOCUS} inline-flex items-center gap-1 underline disabled:opacity-50`}>
-                                {canvaBusyFor === item.id && canvaBusyAction === 'import' ? 'Import…' : 'Importer Canva'}
-                              </button>
-                              {item.hasCanvaHTML && (
-                                <button type="button" onClick={() => void previewCanvaExport(item)} className={`${FOCUS} inline-flex items-center gap-1 underline`}>
-                                  Aperçu Canva
-                                </button>
-                              )}
-                            </>
-                          )}
-                        </>
-                      )}
-                      {item.source === 'embedded' && canvaStatus?.connected && (
-                        item.canvaTemplateId ? (
-                          <>
-                            <button type="button" disabled={canvaBusyFor === item.id} onClick={() => void openCanvaDesign(item)} className={`${FOCUS} inline-flex items-center gap-1 underline disabled:opacity-50`}>
-                              {canvaBusyFor === item.id && canvaBusyAction === 'open' ? 'Ouverture…' : item.canvaTemplateHasDesign ? 'Ouvrir Canva' : 'Créer dans Canva'}
-                            </button>
-                            <button type="button" disabled={!item.canvaTemplateHasDesign || canvaBusyFor === item.id} onClick={() => void importCanvaExport(item)} className={`${FOCUS} inline-flex items-center gap-1 underline disabled:opacity-50`}>
-                              {canvaBusyFor === item.id && canvaBusyAction === 'import' ? 'Import…' : 'Importer Canva'}
-                            </button>
-                            {item.canvaTemplateHasHTML && (
-                              <button type="button" onClick={() => void previewCanvaExport(item)} className={`${FOCUS} inline-flex items-center gap-1 underline`}>
-                                Aperçu Canva
-                              </button>
-                            )}
-                            {item.canvaTemplateHasHTML &&
-                              (!item.canvaTemplateActive || item.canvaTemplateVersion !== item.canvaPublishedVersion) && (
-                              <button type="button" disabled={canvaBusyFor === item.id} onClick={() => void publishCanvaDraft(item)} className={`${FOCUS} inline-flex items-center gap-1 font-medium text-emerald-800 underline disabled:opacity-50`}>
-                                {canvaBusyFor === item.id && canvaBusyAction === 'publish' ? 'Publication…' : 'Publier pour les clients'}
-                              </button>
-                            )}
-                            {item.canvaTemplateActive && (
-                              <button type="button" disabled={canvaBusyFor === item.id} onClick={() => void unpublishCanvaDraft(item)} className={`${FOCUS} inline-flex items-center gap-1 text-red-700 underline disabled:opacity-50`}>
-                                {canvaBusyFor === item.id && canvaBusyAction === 'unpublish' ? 'Désactivation…' : 'Désactiver Canva'}
-                              </button>
-                            )}
-                          </>
-                        ) : (
-                          <button type="button" disabled={canvaBusyFor === item.id} onClick={() => void createCanvaCopy(item)} className={`${FOCUS} inline-flex items-center gap-1 underline disabled:opacity-50`}>
-                            {canvaBusyFor === item.id && canvaBusyAction === 'create' ? 'Création…' : 'Créer une copie Canva'}
-                          </button>
-                        )
-                      )}
-                      <button
-                        type="button"
-                        disabled={testing || pendingTest?.status === 'en-attente' || item.status === 'archive'}
-                        onClick={() => {
-                          setTestFor((current) => current === item.id ? '' : item.id)
-                          setTestError('')
-                          setTestNotice('')
-                        }}
-                        className={`${FOCUS} whitespace-nowrap underline underline-offset-4 disabled:opacity-50`}
-                      >
-                        {testFor === item.id
-                          ? 'Fermer test'
-                          : item.source === 'embedded' && item.canvaTemplateHasHTML
-                            ? 'Tester le brouillon Canva'
-                            : 'Envoyer un test'}
-                      </button>
-                    </div>
-                  </td>
-                </Row>
-                {canvaBusyFor === item.id && canvaBusyAction === 'import' && (
-                  <tr key={`${item.id}-canva-import-progress`} className="border-t border-filet-clair bg-[#f8f9fa]">
-                    <td colSpan={7} className="px-6 py-4">
-                      <div role="status" aria-live="polite" className="space-y-2">
-                        <p className="text-[12px] text-ardoise">
-                          Canva prépare l’export, puis ROSERA l’importe. Cela peut prendre jusqu’à une minute.
-                        </p>
-                        <progress aria-label="Import Canva en cours" className="h-2 w-full accent-noir" />
-                      </div>
-                    </td>
-                  </tr>
-                )}
-                {testFor === item.id && (
-                  <tr key={`${item.id}-test`} className="border-t border-filet-clair bg-[#f8f9fa]">
-                    <td colSpan={7} className="px-6 py-4">
-                      <form onSubmit={(event) => void sendTest(event, item)} className="flex flex-wrap items-end gap-3">
-                        <label className="flex min-w-[250px] flex-1 flex-col gap-1.5 text-[13px] text-encre">
-                          Adresse destinataire
-                          <input
-                            type="email"
-                            required
-                            autoComplete="email"
-                            maxLength={254}
-                            value={testRecipient}
-                            onChange={(event) => setTestRecipient(event.target.value)}
-                            placeholder="nom@exemple.com"
-                            className={INPUT}
-                          />
-                        </label>
-                        <button
-                          type="submit"
-                          disabled={testing || pendingTest?.status === 'en-attente' || !testRecipient.trim()}
-                          className={`${FOCUS} inline-flex h-9 items-center rounded bg-noir px-4 text-[13px] font-medium text-white hover:bg-[#35353b] disabled:cursor-not-allowed disabled:opacity-50`}
-                        >
-                          {testing ? 'Envoi en cours…' : 'Envoyer le test'}
-                        </button>
-                        {pendingTest?.status === 'en-attente' && (
+
+          <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain">
+            {loading ? (
+              <div className="grid gap-3 p-3" aria-busy="true" aria-label="Chargement des modèles">
+                {Array.from({ length: 7 }, (_, index) => <Skeleton key={index} className="h-14" />)}
+              </div>
+            ) : filtered.length === 0 ? (
+              <EmptyState
+                icon={<Mail size={24} aria-hidden="true" />}
+                title="Aucun modèle"
+                description={query || category ? 'Aucun modèle ne correspond à cette recherche.' : 'Le catalogue est vide.'}
+              />
+            ) : (
+              groupes.map(([nom, membres]) => (
+                <section key={nom}>
+                  <h2 className="sticky top-0 z-10 border-b border-filet-clair bg-surface-muted/95 px-3 py-1.5 text-[11px] font-semibold uppercase tracking-[.08em] text-ardoise backdrop-blur">
+                    {nom} <span className="font-normal">· {membres.length}</span>
+                  </h2>
+                  <ul>
+                    {membres.map((item) => {
+                      const actif = item.id === selectedId
+                      return (
+                        <li key={item.id}>
                           <button
                             type="button"
-                            disabled={testing}
-                            onClick={() => void checkTestStatus()}
-                            className={`${FOCUS} inline-flex h-9 items-center rounded border border-filet bg-white px-4 text-[13px] font-medium text-encre disabled:opacity-50`}
+                            aria-current={actif ? 'true' : undefined}
+                            onClick={() => {
+                              setSelectedId(item.id)
+                              setEditing(false)
+                              setTab('apercu')
+                            }}
+                            className={`${FOCUS} block w-full border-b border-filet-clair px-3 py-2.5 text-left transition-colors ${
+                              actif ? 'bg-accent-soft' : 'hover:bg-surface-muted'
+                            }`}
                           >
-                            Vérifier l’état
+                            <span className={`block truncate text-[13px] ${actif ? 'font-semibold text-encre' : 'font-medium text-encre'}`}>
+                              {item.name}
+                            </span>
+                            <span className="mt-0.5 block truncate text-[12px] text-ardoise">{item.subject}</span>
+                            <span className="mt-1.5 flex flex-wrap gap-1">
+                              {item.source === 'custom' ? (
+                                <Chip>Personnalisé · v{item.version}</Chip>
+                              ) : (
+                                <Chip>Intégré</Chip>
+                              )}
+                              {item.canvaTemplateActive && <Chip tone="noir">Canva en ligne</Chip>}
+                              {item.canvaTemplateId && !item.canvaTemplateActive && <Chip>Brouillon Canva</Chip>}
+                            </span>
                           </button>
-                        )}
-                        <p className={`${MUTED} basis-full`}>
-                          {item.source === 'embedded' && item.canvaTemplateHasHTML
-                            ? 'Envoi du brouillon Canva avec des données fictives. Aucun changement de compte, commande ou paiement ne sera effectué.'
-                            : 'Envoi du modèle avec des données fictives. Aucun changement de compte, commande ou paiement ne sera effectué.'}
-                        </p>
-                      </form>
-                    </td>
-                  </tr>
-                )}
-                {canvaPreviewFor === item.id && canvaPreviewHtml && (
-                  <tr key={`${item.id}-canva-preview`} className="border-t border-filet-clair bg-[#f8f9fa]">
-                    <td colSpan={7} className="px-6 py-4">
-                      <div className="mb-2 flex items-center justify-between text-[12px] text-ardoise">
-                        <span>Aperçu de l’HTML importé — version ROSERA {item.canvaTemplateVersion ?? item.version}</span>
-                        <button type="button" onClick={() => setCanvaPreviewFor('')} className={`${FOCUS} underline`}>Fermer</button>
-                      </div>
-                      <iframe title={`Aperçu Canva — ${item.name}`} sandbox="" srcDoc={canvaPreviewHtml} className="h-[520px] w-full rounded border border-filet bg-white" />
-                    </td>
-                  </tr>
-                )}
-              </Fragment>
-            ))}
-          </Table>
-          {historyFor && (
-            <div className="border-t border-filet-clair bg-fond px-5 py-4">
-              <div className="mb-3 flex items-center justify-between gap-4">
-                <h3 className="text-[13px] font-semibold">Historique des versions</h3>
-                <button type="button" onClick={() => setHistoryFor('')} className={`${FOCUS} text-[12px] underline`}>Fermer</button>
-              </div>
-              <ul className="space-y-2">
-                {versions.map((version) => (
-                  <li key={version.id} className="flex flex-wrap items-center justify-between gap-3 rounded border border-filet bg-white px-3 py-2 text-[12px]">
-                    <span>Version {version.version} · {new Date(version.createdAt).toLocaleString('fr-FR')}</span>
-                    <button type="button" onClick={() => {
-                      const item = items.find((candidate) => candidate.id === historyFor)
-                      if (item) void restoreVersion(item, version)
-                    }} className={`${FOCUS} inline-flex items-center gap-1 underline`}><RotateCcw size={13} aria-hidden="true" /> Restaurer</button>
-                  </li>
-                ))}
-              </ul>
-            </div>
-          )}
-          <p className={`${MUTED} border-t border-filet-clair px-6 py-3`}>
-            {loading ? 'Connexion au serveur…' : `${filtered.length} sur ${total} modèle${total === 1 ? '' : 's'}.`}
+                        </li>
+                      )
+                    })}
+                  </ul>
+                </section>
+              ))
+            )}
+          </div>
+
+          <p className={`${MUTED} border-t border-filet-clair px-3 py-2`}>
+            {loading
+              ? 'Connexion au serveur…'
+              : `${filtered.length} sur ${total} modèle${total === 1 ? '' : 's'} · ${categories.length} catégorie${categories.length === 1 ? '' : 's'}`}
           </p>
-        </Card>
+        </aside>
+
+        {/* ── Volet de droite : le modèle ouvert ─────────────────────────── */}
+        <section className="flex min-h-0 flex-col overflow-hidden rounded-2xl border border-filet bg-surface shadow-[var(--rosera-shadow-card)]">
+          {!creating && !selected ? (
+            <EmptyState
+              icon={<Mail size={28} aria-hidden="true" />}
+              title="Aucun modèle ouvert"
+              description="Choisissez un modèle dans la liste pour en voir l’aperçu, le contenu et ses versions."
+            />
+          ) : (
+            <>
+              <header className="flex flex-wrap items-start justify-between gap-3 border-b border-filet-clair px-5 py-4">
+                <div className="min-w-0">
+                  <h2 className="truncate text-[17px] font-semibold tracking-tight text-encre">
+                    {creating ? 'Nouveau modèle' : selected?.name}
+                  </h2>
+                  <p className="mt-0.5 truncate text-[12px] text-ardoise">
+                    {creating ? 'Brouillon jamais envoyé' : <span className="font-mono">{selected?.id}</span>}
+                  </p>
+                </div>
+
+                {selected && !editing && (
+                  <div className="flex flex-wrap gap-2">
+                    {selected.source === 'custom' && (
+                      <>
+                        <Button size="sm" variant="secondary" icon={<Pencil size={15} aria-hidden="true" />} onClick={() => openEditEditor(selected)}>
+                          Modifier
+                        </Button>
+                        <Button size="sm" variant="secondary" icon={<Copy size={15} aria-hidden="true" />} onClick={() => void duplicateTemplate(selected)}>
+                          Dupliquer
+                        </Button>
+                        <Button size="sm" variant="danger" icon={<Trash2 size={15} aria-hidden="true" />} onClick={() => void removeTemplate(selected)}>
+                          Supprimer
+                        </Button>
+                      </>
+                    )}
+                    {selected.source === 'embedded' && (
+                      <span className="inline-flex items-center gap-1.5 rounded-lg bg-surface-muted px-3 py-2 text-[12px] text-ardoise">
+                        <FileCode2 size={14} aria-hidden="true" /> Lecture seule
+                      </span>
+                    )}
+                  </div>
+                )}
+
+                {editing && (
+                  <div className="flex flex-wrap gap-2">
+                    <Button size="sm" variant="ghost" onClick={() => { setEditing(false); if (creating) setSelectedId(filtered[0]?.id ?? '') }}>
+                      Annuler
+                    </Button>
+                    <Button size="sm" form="formulaire-modele" type="submit" loading={saving} icon={<Save size={15} aria-hidden="true" />}>
+                      {saving ? 'Enregistrement…' : 'Enregistrer'}
+                    </Button>
+                  </div>
+                )}
+              </header>
+
+              <nav aria-label="Sections du modèle" className="flex shrink-0 gap-1 overflow-x-auto border-b border-filet-clair px-3">
+                {onglets.map((identifiant) => (
+                  <button
+                    key={identifiant}
+                    type="button"
+                    aria-current={tab === identifiant ? 'page' : undefined}
+                    onClick={() => setTab(identifiant)}
+                    className={`${FOCUS} -mb-px whitespace-nowrap border-b-2 px-3 py-2.5 text-[13px] font-medium transition-colors ${
+                      tab === identifiant
+                        ? 'border-accent text-encre'
+                        : 'border-transparent text-ardoise hover:text-encre'
+                    }`}
+                  >
+                    {LIBELLES_ONGLETS[identifiant]}
+                  </button>
+                ))}
+              </nav>
+
+              {editing ? (
+                /* L'éditeur enveloppe les deux onglets, pas seulement le sien :
+                   le bouton « Enregistrer » de l'en-tête vise ce formulaire par
+                   son `id`, et resterait sans effet si quitter l'onglet
+                   Contenu le démontait. */
+                <form
+                  id="formulaire-modele"
+                  onSubmit={(event) => void saveTemplate(event)}
+                  className="min-h-0 flex-1 overflow-y-auto overscroll-contain"
+                >
+                  {tab === 'contenu' && (
+                    <div className="grid gap-4 p-5">
+                      <div className="grid gap-4 md:grid-cols-3">
+                        <label className="flex flex-col gap-1.5 text-[13px] font-medium text-encre">
+                          Nom du modèle
+                          <input required maxLength={120} value={editor.name} onChange={(event) => setEditor({ ...editor, name: event.target.value })} className={INPUT} />
+                        </label>
+                        <label className="flex flex-col gap-1.5 text-[13px] font-medium text-encre">
+                          Catégorie
+                          <select value={editor.category} onChange={(event) => setEditor({ ...editor, category: event.target.value })} className={INPUT}>
+                            {CATEGORIES_MODELE.map((value) => <option key={value}>{value}</option>)}
+                          </select>
+                        </label>
+                        <label className="flex flex-col gap-1.5 text-[13px] font-medium text-encre">
+                          Description
+                          <input maxLength={500} value={editor.description} onChange={(event) => setEditor({ ...editor, description: event.target.value })} className={INPUT} />
+                        </label>
+                    </div>
+
+                    <label className="flex flex-col gap-1.5 text-[13px] font-medium text-encre">
+                      Objet de l’e-mail
+                      <input required maxLength={160} value={editor.design.subject} onChange={(event) => majDesign('subject', event.target.value)} className={INPUT} />
+                    </label>
+                    <label className="flex flex-col gap-1.5 text-[13px] font-medium text-encre">
+                      Pré-en-tête
+                      <input maxLength={200} value={editor.design.preheader} onChange={(event) => majDesign('preheader', event.target.value)} className={INPUT} />
+                      <span className={MUTED}>Première ligne affichée par la messagerie, après l’objet.</span>
+                    </label>
+                    <label className="flex flex-col gap-1.5 text-[13px] font-medium text-encre">
+                      Titre
+                      <input required maxLength={120} value={editor.design.title} onChange={(event) => majDesign('title', event.target.value)} className={INPUT} />
+                    </label>
+                    <label className="flex flex-col gap-1.5 text-[13px] font-medium text-encre">
+                      Message
+                      <textarea required maxLength={8000} rows={9} value={editor.design.body} onChange={(event) => majDesign('body', event.target.value)} className={`${INPUT} resize-y py-2.5`} />
+                      <span className={MUTED}>Variables disponibles : {'{{.FirstName}}'}, {'{{.ShopName}}'}, {'{{.SiteURL}}'}, {'{{.ContactEmail}}'}.</span>
+                    </label>
+
+                    <div className="grid gap-4 md:grid-cols-3">
+                      <label className="flex flex-col gap-1.5 text-[13px] font-medium text-encre">
+                        Texte du bouton (facultatif)
+                        <input maxLength={80} value={editor.design.actionLabel} onChange={(event) => majDesign('actionLabel', event.target.value)} className={INPUT} />
+                      </label>
+                      <label className="flex flex-col gap-1.5 text-[13px] font-medium text-encre md:col-span-2">
+                        Lien du bouton (HTTPS ou chemin interne)
+                        <input type="text" maxLength={2048} value={editor.design.actionUrl} onChange={(event) => majDesign('actionUrl', event.target.value)} placeholder="https://rosera.ci/ ou /compte" className={INPUT} />
+                      </label>
+                    </div>
+
+                    <div className="flex flex-wrap gap-6 rounded-xl border border-filet-clair bg-surface-muted/50 p-4">
+                      <label className="flex items-center gap-3 text-[13px] font-medium text-encre">
+                        Couleur principale
+                        <input type="color" value={editor.design.primaryColor} onChange={(event) => majDesign('primaryColor', event.target.value)} className="h-9 w-12 rounded border border-filet bg-surface p-1" />
+                      </label>
+                      <label className="flex items-center gap-3 text-[13px] font-medium text-encre">
+                        Couleur de fond
+                        <input type="color" value={editor.design.backgroundColor} onChange={(event) => majDesign('backgroundColor', event.target.value)} className="h-9 w-12 rounded border border-filet bg-surface p-1" />
+                      </label>
+                      <p className={`${MUTED} basis-full`}>
+                        L’aperçu se met à jour pendant la frappe. Le contenu est du texte simple ; le rendu HTML applique
+                        automatiquement l’échappement de sécurité.
+                      </p>
+                    </div>
+
+                    <div className="flex flex-wrap gap-2">
+                      <Button type="submit" loading={saving} icon={<Save size={16} aria-hidden="true" />}>
+                        {saving ? 'Enregistrement…' : 'Enregistrer'}
+                      </Button>
+                      <Button type="button" variant="secondary" icon={<Eye size={16} aria-hidden="true" />} onClick={() => setTab('apercu')}>
+                        Voir l’aperçu
+                      </Button>
+                    </div>
+                    </div>
+                  )}
+
+                  {tab === 'apercu' && (
+                  <PanneauApercu
+                    html={previewHtml}
+                    chargement={previewLoading}
+                    erreur={previewError}
+                    largeur={largeurApercu}
+                    onLargeur={setLargeurApercu}
+                    titre={creating ? 'nouveau modèle' : selected?.name ?? ''}
+                    fichierHtml={selected?.htmlFile}
+                  />
+                  )}
+                </form>
+              ) : (
+                <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain">
+                  {tab === 'apercu' && (
+                  <PanneauApercu
+                    html={previewHtml}
+                    chargement={previewLoading}
+                    erreur={previewError}
+                    largeur={largeurApercu}
+                    onLargeur={setLargeurApercu}
+                    titre={creating ? 'nouveau modèle' : selected?.name ?? ''}
+                    fichierHtml={selected?.htmlFile}
+                  />
+                  )}
+
+                  {tab === 'contenu' && selected && (
+                    <dl className="px-5 py-3">
+                      <Ligne label="Catégorie">{selected.category}</Ligne>
+                      <Ligne label="Objet">{selected.subject}</Ligne>
+                      {selected.description && <Ligne label="Description">{selected.description}</Ligne>}
+                      <Ligne label="Déclencheur">{selected.trigger || '—'}</Ligne>
+                      <Ligne label="Destinataire">{selected.recipient || '—'}</Ligne>
+                      <Ligne label="Source">
+                        {selected.source === 'custom'
+                          ? `Personnalisé · version ${selected.version} · ${selected.status}`
+                          : 'Intégré au service Go'}
+                      </Ligne>
+                      {selected.htmlFile && (
+                        <Ligne label="Fichiers">
+                          <span className="font-mono text-[12px]">
+                            {selected.htmlFile} · {selected.textFile} · {selected.layoutFile}
+                          </span>
+                        </Ligne>
+                      )}
+                      {selected.canvaTemplateId && (
+                        <Ligne label="Canva">
+                          {selected.canvaTemplateActive
+                            ? `Actif · version publiée ${selected.canvaPublishedVersion}`
+                            : `Brouillon · v${selected.canvaTemplateVersion}`}
+                          {selected.canvaTemplateActive && selected.canvaTemplateVersion !== selected.canvaPublishedVersion
+                            ? ` · v${selected.canvaTemplateVersion} en attente de publication`
+                            : ''}
+                        </Ligne>
+                      )}
+                    </dl>
+                  )}
+
+                  {tab === 'contenu' && selected?.source === 'embedded' && (
+                    <p className="mx-5 mb-5 rounded-lg border border-status-warning-text/20 bg-status-warning px-4 py-3 text-[13px] leading-relaxed text-status-warning-text">
+                      Les modèles intégrés Go restent protégés : leur contenu ne se modifie pas ici. Pour les changer,
+                      créez une copie Canva depuis l’onglet Canva, testez-la, puis publiez-la explicitement.
+                    </p>
+                  )}
+
+                  {/* ── Versions ───────────────────────────────────────────── */}
+                  {tab === 'versions' && selected && (
+                    <div className="p-5">
+                      {versionsLoading ? (
+                        <div className="grid gap-2" aria-busy="true">
+                          {Array.from({ length: 4 }, (_, index) => <Skeleton key={index} className="h-11" />)}
+                        </div>
+                      ) : versions.length === 0 ? (
+                        <EmptyState
+                          icon={<History size={24} aria-hidden="true" />}
+                          title="Aucune version antérieure"
+                          description="L’historique se remplit à chaque enregistrement du modèle."
+                        />
+                      ) : (
+                        <ul className="grid gap-2">
+                          {versions.map((version) => (
+                            <li key={version.id} className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-filet-clair px-4 py-3 text-[13px]">
+                              <span className="min-w-0">
+                                <span className="font-medium text-encre">Version {version.version}</span>
+                                <span className="block text-[12px] text-ardoise">
+                                  {new Date(version.createdAt).toLocaleString('fr-FR')}
+                                  {version.createdBy ? ` · ${version.createdBy}` : ''}
+                                </span>
+                              </span>
+                              <Button
+                                size="sm"
+                                variant="secondary"
+                                icon={<RotateCcw size={14} aria-hidden="true" />}
+                                onClick={() => void restoreVersion(selected, version)}
+                              >
+                                Restaurer
+                              </Button>
+                            </li>
+                          ))}
+                        </ul>
+                      )}
+                    </div>
+                  )}
+
+                  {/* ── Test ───────────────────────────────────────────────── */}
+                  {tab === 'test' && selected && (
+                    <form onSubmit={(event) => void sendTest(event, selected)} className="grid max-w-xl gap-4 p-5">
+                      <label className="flex flex-col gap-1.5 text-[13px] font-medium text-encre">
+                        Adresse destinataire
+                        <input
+                          type="email"
+                          required
+                          autoComplete="email"
+                          maxLength={254}
+                          value={testRecipient}
+                          onChange={(event) => setTestRecipient(event.target.value)}
+                          placeholder="nom@exemple.com"
+                          className={INPUT}
+                        />
+                      </label>
+                      <p className={MUTED}>
+                        {selected.source === 'embedded' && selected.canvaTemplateHasHTML
+                          ? 'Envoi du brouillon Canva avec des données fictives. Aucun changement de compte, commande ou paiement ne sera effectué.'
+                          : 'Envoi du modèle avec des données fictives. Aucun changement de compte, commande ou paiement ne sera effectué.'}
+                      </p>
+                      <div className="flex flex-wrap gap-2">
+                        <Button
+                          type="submit"
+                          loading={testing}
+                          disabled={pendingTest?.status === 'en-attente' || selected.status === 'archive' || !testRecipient.trim()}
+                          icon={<Send size={16} aria-hidden="true" />}
+                        >
+                          {testing ? 'Envoi en cours…' : 'Envoyer le test'}
+                        </Button>
+                        {pendingTest?.status === 'en-attente' && (
+                          <Button type="button" variant="secondary" disabled={testing} onClick={() => void checkTestStatus()}>
+                            Vérifier l’état
+                          </Button>
+                        )}
+                      </div>
+                      {pendingTest?.status === 'en-attente' && (
+                        <p role="status" className="rounded-lg border border-filet-clair bg-surface-muted px-4 py-3 text-[13px] text-ardoise">
+                          En file d’attente pour {pendingTest.recipient}. La confirmation du fournisseur n’est pas encore arrivée.
+                        </p>
+                      )}
+                      {selected.status === 'archive' && (
+                        <p className={MUTED}>Ce modèle est archivé : l’envoi de test est désactivé.</p>
+                      )}
+                    </form>
+                  )}
+
+                  {/* ── Canva ──────────────────────────────────────────────── */}
+                  {tab === 'canva' && selected && (
+                    <div className="grid gap-4 p-5">
+                      <p className="text-[13px] leading-relaxed text-ardoise">
+                        {canvaLoading
+                          ? 'Vérification de la connexion Canva…'
+                          : canvaStatus?.connected
+                            ? 'Canva s’ouvre dans un onglet dédié. Modifiez le design, revenez ici pour l’importer et le tester : les e-mails envoyés aux clients ne changent qu’après une publication explicite.'
+                            : canvaStatus?.configured
+                              ? 'L’application Canva est configurée sur le serveur, mais aucun compte Canva n’est encore connecté.'
+                              : 'Il manque les identifiants Canva côté backend. Configurez les variables CANVA_* indiquées dans la documentation du backend.'}
+                      </p>
+
+                      {!canvaLoading && canvaStatus?.configured && !canvaStatus.connected && (
+                        <div>
+                          <Button onClick={() => void connectCanva()}>Connecter Canva</Button>
+                        </div>
+                      )}
+
+                      {canvaStatus?.connected && (
+                        <>
+                          {canvaBusyAction === 'import' && (
+                            <div role="status" aria-live="polite" className="grid gap-2 rounded-xl border border-filet-clair bg-surface-muted px-4 py-3">
+                              <p className="text-[12px] text-ardoise">
+                                Canva prépare l’export, puis ROSERA l’importe. Cela peut prendre jusqu’à une minute.
+                              </p>
+                              <progress aria-label="Import Canva en cours" className="h-2 w-full accent-accent" />
+                            </div>
+                          )}
+
+                          <div className="flex flex-wrap gap-2">
+                            {selected.source === 'embedded' && !selected.canvaTemplateId ? (
+                              <Button
+                                loading={canvaBusyAction === 'create'}
+                                disabled={canvaOccupe}
+                                icon={<Copy size={16} aria-hidden="true" />}
+                                onClick={() => void createCanvaCopy(selected)}
+                              >
+                                {canvaBusyAction === 'create' ? 'Création…' : 'Créer une copie Canva'}
+                              </Button>
+                            ) : (
+                              <>
+                                <Button
+                                  variant="secondary"
+                                  loading={canvaBusyAction === 'open'}
+                                  disabled={canvaOccupe}
+                                  icon={<ExternalLink size={16} aria-hidden="true" />}
+                                  onClick={() => void openCanvaDesign(selected)}
+                                >
+                                  {(selected.source === 'embedded' ? selected.canvaTemplateHasDesign : selected.hasCanvaDesign)
+                                    ? 'Ouvrir dans Canva'
+                                    : 'Créer dans Canva'}
+                                </Button>
+                                <Button
+                                  variant="secondary"
+                                  loading={canvaBusyAction === 'import'}
+                                  disabled={
+                                    canvaOccupe ||
+                                    !(selected.source === 'embedded' ? selected.canvaTemplateHasDesign : selected.hasCanvaDesign)
+                                  }
+                                  icon={<Upload size={16} aria-hidden="true" />}
+                                  onClick={() => void importCanvaExport(selected)}
+                                >
+                                  {canvaBusyAction === 'import' ? 'Import…' : 'Importer depuis Canva'}
+                                </Button>
+                                {(selected.source === 'embedded' ? selected.canvaTemplateHasHTML : selected.hasCanvaHTML) &&
+                                  (!selected.canvaTemplateActive ||
+                                    selected.canvaTemplateVersion !== selected.canvaPublishedVersion) && (
+                                    <Button
+                                      loading={canvaBusyAction === 'publish'}
+                                      disabled={canvaOccupe}
+                                      onClick={() => void publishCanvaDraft(selected)}
+                                    >
+                                      {canvaBusyAction === 'publish' ? 'Publication…' : 'Publier pour les clients'}
+                                    </Button>
+                                  )}
+                                {selected.canvaTemplateActive && (
+                                  <Button
+                                    variant="danger"
+                                    loading={canvaBusyAction === 'unpublish'}
+                                    disabled={canvaOccupe}
+                                    icon={<PowerOff size={16} aria-hidden="true" />}
+                                    onClick={() => void unpublishCanvaDraft(selected)}
+                                  >
+                                    {canvaBusyAction === 'unpublish' ? 'Désactivation…' : 'Désactiver Canva'}
+                                  </Button>
+                                )}
+                              </>
+                            )}
+                          </div>
+
+                          <p className="rounded-lg border border-status-warning-text/20 bg-status-warning px-4 py-3 text-[13px] leading-relaxed text-status-warning-text">
+                            Une copie Canva importée reste un brouillon isolé jusqu’à sa publication. Les variables dynamiques
+                            comme {'{{.FirstName}}'}, {'{{.ShopName}}'} et {'{{.Data.Numero}}'} doivent être ajoutées dans Canva
+                            pour conserver les informations propres à chaque cliente ou commande.
+                          </p>
+                        </>
+                      )}
+                    </div>
+                  )}
+                </div>
+              )}
+            </>
+          )}
+        </section>
       </div>
 
-      <p className="mt-4 rounded-lg border border-[#e5d7b4] bg-[#fffaf0] px-5 py-4 text-[13px] leading-relaxed text-ardoise">
-        Les modèles intégrés Go restent protégés. Une copie Canva importée reste un brouillon isolé jusqu’à sa publication ;
-        les variables dynamiques comme {'{{.FirstName}}'}, {'{{.ShopName}}'} et {'{{.Data.Numero}}'} doivent être ajoutées dans Canva
-        pour conserver les informations propres à chaque cliente ou commande.
-      </p>
+      <div className="mt-4">
+        <SourceNotice source="serveur" fichier="API /v1/admin/email-templates · catalogue Go + modèles personnalisés" />
+      </div>
     </>
   )
 }

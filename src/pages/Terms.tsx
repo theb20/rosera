@@ -4,6 +4,11 @@ import ToFill from '../components/editorial/ToFill'
 import { SHOP, formatPrice } from '../config'
 import { CART } from '../data/cartConfig'
 import { ROUTES } from '../routes'
+import { STATIC_PAGES } from '../data/staticPages'
+
+/* Titre, résumé et adresse : voir `data/staticPages.ts`. Ils sont partagés avec
+   le HTML pré-rendu au build, qui est ce que lisent les moteurs. */
+const PAGE = STATIC_PAGES.terms
 
 /**
  * Conditions générales de vente.
@@ -165,9 +170,9 @@ export default function Terms() {
 
   return (
     <EditorialPage
-      title="Conditions générales"
-      description={`Conditions générales de vente de ${SHOP.name} : commande, paiement, livraison, rétractation.`}
-      path={ROUTES.terms}
+      title={PAGE.title}
+      description={PAGE.description}
+      path={PAGE.path}
       sections={sections}
       intro={
         <p>

@@ -2,9 +2,30 @@
 User-agent: *
 Allow: /
 
-# Pages propres à chaque visiteur ou sans contenu à indexer.
-Disallow: /panier
-Disallow: /login
+# Les pages privées — panier, compte, connexion, tunnel de commande, suivi de
+# commande — ne sont pas bloquées ici : elles portent toutes `noindex`, et un
+# robot doit pouvoir lire la page pour le voir. Interdites d'exploration, leur
+# adresse resterait dans les résultats, sans titre ni résumé, parce que le
+# moteur n'aurait jamais eu le droit d'aller lire qu'elle n'y a pas sa place.
+#
+# Ce qui est bloqué ci-dessous n'est pas une page mais une combinaison de
+# filtres : un même rayon y revient sous des centaines d'adresses, et les faire
+# explorer épuise le budget d'exploration pendant que les fiches produit
+# attendent leur tour. Les rayons eux-mêmes (`?cat=`, `?tag=`) restent ouverts :
+# ils ont leur propre texte et leur propre lien canonique.
 Disallow: /*?q=
+Disallow: /*&q=
+Disallow: /*?vue=
+Disallow: /*?marque=
+Disallow: /*&marque=
+Disallow: /*?tri=
+Disallow: /*&tri=
+Disallow: /*&cat=
+Disallow: /*&tag=
+
+# Les images font les résultats visuels d'une boutique de beauté : aucun robot
+# d'images n'est bloqué.
+User-agent: Googlebot-Image
+Allow: /
 
 Sitemap: https://rosera.ci/sitemap.xml

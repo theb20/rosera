@@ -2,6 +2,11 @@ import { Link } from 'react-router-dom'
 import EditorialPage, { type Section } from '../components/editorial/EditorialPage'
 import { SHOP } from '../config'
 import { ROUTES } from '../routes'
+import { STATIC_PAGES } from '../data/staticPages'
+
+/* Titre, résumé et adresse : voir `data/staticPages.ts`. Ils sont partagés avec
+   le HTML pré-rendu au build, qui est ce que lisent les moteurs. */
+const PAGE = STATIC_PAGES.about
 
 /**
  * À propos, et ce que le pied de page y range : engagements, recrutement,
@@ -100,9 +105,9 @@ export default function About() {
 
   return (
     <EditorialPage
-      title="À propos"
-      description={`${SHOP.name}, parfumerie à Abidjan : la maison, ses engagements, le recrutement et la presse.`}
-      path={ROUTES.about}
+      title={PAGE.title}
+      description={PAGE.description}
+      path={PAGE.path}
       intro={<p>{SHOP.slogan}</p>}
       sections={sections}
     />

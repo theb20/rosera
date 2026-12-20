@@ -1,6 +1,9 @@
 import EditorialPage, { Bullets } from '../components/editorial/EditorialPage'
-import { SHOP } from '../config'
-import { ROUTES } from '../routes'
+import { STATIC_PAGES } from '../data/staticPages'
+
+/* Titre, résumé et adresse : voir `data/staticPages.ts`. Ils sont partagés avec
+   le HTML pré-rendu au build, qui est ce que lisent les moteurs. */
+const PAGE = STATIC_PAGES.accessibility
 
 /**
  * Déclaration d’accessibilité.
@@ -13,9 +16,9 @@ import { ROUTES } from '../routes'
 export default function Accessibility() {
   return (
     <EditorialPage
-      title="Accessibilité"
-      description={`Ce qui a été fait pour rendre ${SHOP.name} utilisable par tous, et ce qui reste à faire.`}
-      path={ROUTES.accessibility}
+      title={PAGE.title}
+      description={PAGE.description}
+      path={PAGE.path}
       intro={
         <p>
           Un site de vente doit pouvoir être utilisé au clavier, à la voix, en gros caractères et sans souris.

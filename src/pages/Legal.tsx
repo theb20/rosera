@@ -1,7 +1,11 @@
 import EditorialPage, { Facts, type Section } from '../components/editorial/EditorialPage'
 import ToFill from '../components/editorial/ToFill'
 import { SHOP } from '../config'
-import { ROUTES } from '../routes'
+import { STATIC_PAGES } from '../data/staticPages'
+
+/* Titre, résumé et adresse : voir `data/staticPages.ts`. Ils sont partagés avec
+   le HTML pré-rendu au build, qui est ce que lisent les moteurs. */
+const PAGE = STATIC_PAGES.legal
 
 /**
  * Mentions légales.
@@ -105,9 +109,9 @@ export default function Legal() {
 
   return (
     <EditorialPage
-      title="Mentions légales"
-      description={`Éditeur, hébergement, propriété intellectuelle et modération du site ${SHOP.name}.`}
-      path={ROUTES.legal}
+      title={PAGE.title}
+      description={PAGE.description}
+      path={PAGE.path}
       sections={sections}
     />
   )

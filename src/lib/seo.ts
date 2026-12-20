@@ -16,6 +16,15 @@ export const SITE = {
   locale: 'fr_FR',
   /** Image des aperçus de partage. En JPG/PNG : les réseaux refusent le SVG. */
   defaultImage: '/imgs/og-image.jpg',
+  /**
+   * Dimensions de `defaultImage`, déclarées aux réseaux sociaux.
+   *
+   * Sans elles, Facebook et WhatsApp téléchargent l'image avant de savoir s'ils
+   * peuvent la mettre en grand : le premier partage d'un lien sort alors en
+   * vignette, et le cache garde ce mauvais format plusieurs jours.
+   */
+  imageWidth: 1280,
+  imageHeight: 654,
 } as const
 
 /** `/` → `https://ton-domaine.fr/`. Une URL déjà absolue est rendue telle quelle. */
@@ -51,13 +60,41 @@ export function shareableUrl(path: string): string {
  * un résultat de recherche, qu’un texte seul ne suffit pas à obtenir.
  */
 export function organizationLd() {
+  const { email, phone, address } = SHOP.contact
+
   return {
     '@context': 'https://schema.org',
-    '@type': 'Organization',
+    // `OnlineStore` plutôt qu'`Organization` : Google y rattache le nom du
+    // marchand, le logo et les avis vendeur, qu'une organisation générique
+    // n'obtient pas.
+    '@type': 'OnlineStore',
+    // Une identité stable, que les autres blocs peuvent citer : sans elle,
+    // chaque page déclare une maison de plus portant le même nom.
+    '@id': `${SITE.url}/#organisation`,
     name: SHOP.name,
     url: SITE.url,
     logo: absoluteUrl('/android-chrome-512x512.png'),
+    image: absoluteUrl(SITE.defaultImage),
     slogan: SHOP.slogan,
+    description: `${SHOP.name} — maquillage, soins et parfums sélectionnés pour sublimer toutes les femmes.`,
+    currenciesAccepted: SHOP.currency,
+    // Les coordonnées ne sont déclarées que renseignées : un champ vide vaut
+    // mieux qu'une adresse inventée, qu'un moteur confronte à ses propres
+    // sources et retient contre le site.
+    ...(email ? { email } : {}),
+    ...(phone ? { telephone: phone } : {}),
+    ...(address ? { address: { '@type': 'PostalAddress', streetAddress: address } } : {}),
+    ...(email || phone
+      ? {
+          contactPoint: {
+            '@type': 'ContactPoint',
+            contactType: 'customer service',
+            availableLanguage: ['fr'],
+            ...(email ? { email } : {}),
+            ...(phone ? { telephone: phone } : {}),
+          },
+        }
+      : {}),
   }
 }
 
@@ -66,9 +103,11 @@ export function websiteLd() {
   return {
     '@context': 'https://schema.org',
     '@type': 'WebSite',
+    '@id': `${SITE.url}/#site`,
     name: SHOP.name,
     url: SITE.url,
     inLanguage: 'fr-FR',
+    publisher: { '@id': `${SITE.url}/#organisation` },
     potentialAction: {
       '@type': 'SearchAction',
       target: {
@@ -85,6 +124,20 @@ function schemaPrice(amount: number): string {
   return SHOP.currency === 'EUR' ? (amount / 100).toFixed(2) : String(amount)
 }
 
+/**
+ * Validité du prix annoncé.
+ *
+ * Google attend une date au-delà de laquelle l'offre n'engage plus. Sans elle,
+ * la Search Console signale l'offre comme incomplète ; avec une date passée,
+ * elle la rejette. Six mois glissants : assez long pour ne pas expirer entre
+ * deux mises en ligne, assez court pour rester une promesse tenable.
+ */
+function priceValidUntil(): string {
+  const date = new Date()
+  date.setMonth(date.getMonth() + 6)
+  return date.toISOString().slice(0, 10)
+}
+
 export function productLd(product: Product, path: string, image: string) {
   return {
     '@context': 'https://schema.org',
@@ -92,16 +145,42 @@ export function productLd(product: Product, path: string, image: string) {
     name: product.name,
     description: product.description,
     sku: product.id,
+    mpn: product.id,
     image: [absoluteUrl(image)],
     brand: { '@type': 'Brand', name: product.brand },
     category: product.category,
+    inLanguage: 'fr-FR',
+    // Contenance et teinte, quand la fiche en porte une : ce sont elles qui
+    // distinguent deux fiches sœurs aux noms presque identiques, et sans elles
+    // un moteur les prend pour la même page publiée deux fois.
+    ...(product.volume ? { size: product.volume } : {}),
+    ...(product.shadeLabel ? { color: product.shadeLabel } : {}),
     offers: {
       '@type': 'Offer',
       url: absoluteUrl(path),
       price: schemaPrice(product.price),
       priceCurrency: SHOP.currency,
-      availability: 'https://schema.org/InStock',
+      priceValidUntil: priceValidUntil(),
+      // Le stock n'est affirmé que connu : `undefined` veut dire « non
+      // renseigné », pas « épuisé » (voir `Product.stock`).
+      availability:
+        product.stock === undefined
+          ? 'https://schema.org/InStock'
+          : product.stock > 0
+            ? 'https://schema.org/InStock'
+            : 'https://schema.org/OutOfStock',
       itemCondition: 'https://schema.org/NewCondition',
+      seller: { '@id': `${SITE.url}/#organisation` },
+      hasMerchantReturnPolicy: {
+        '@type': 'MerchantReturnPolicy',
+        applicableCountry: 'CI',
+        returnPolicyCategory: 'https://schema.org/MerchantReturnFiniteReturnWindow',
+        merchantReturnDays: SHOP.returnDays,
+        // Ni `returnFees` ni `returnMethod` : les conditions générales ne
+        // tranchent ni la gratuité du retour ni son acheminement. Les omettre
+        // vaut un avertissement dans la Search Console ; les inventer vaut une
+        // promesse que la boutique devrait tenir.
+      },
     },
     // Déclarée seulement s’il y a de vrais avis : une note sans avis derrière
     // est un faux signal, et Google sanctionne les données structurées fausses.
@@ -127,6 +206,35 @@ export function breadcrumbLd(trail: [label: string, path: string][]) {
       position: index + 1,
       name,
       item: absoluteUrl(path),
+    })),
+  }
+}
+
+/**
+ * Liste de produits d'une page de rayon ou de collection.
+ *
+ * Elle dit au moteur que la page est une vitrine et dans quel ordre les
+ * produits y figurent. C'est ce qui permet au résultat de pointer la bonne
+ * fiche plutôt que le haut de la liste, et ce qui distingue un rayon d'une
+ * page dupliquée de plus : sans elle, six rayons au même gabarit se
+ * ressemblent trop pour être indexés séparément.
+ */
+export function itemListLd(
+  items: { name: string; path: string }[],
+  { name, path }: { name: string; path: string },
+) {
+  return {
+    '@context': 'https://schema.org',
+    '@type': 'ItemList',
+    name,
+    url: absoluteUrl(path),
+    numberOfItems: items.length,
+    itemListOrder: 'https://schema.org/ItemListOrderAscending',
+    itemListElement: items.map((item, index) => ({
+      '@type': 'ListItem',
+      position: index + 1,
+      name: item.name,
+      url: absoluteUrl(item.path),
     })),
   }
 }

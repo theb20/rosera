@@ -4,6 +4,11 @@ import EditorialPage, { Bullets, type Section } from '../components/editorial/Ed
 import ToFill from '../components/editorial/ToFill'
 import { SHOP } from '../config'
 import { ROUTES } from '../routes'
+import { STATIC_PAGES } from '../data/staticPages'
+
+/* Titre, résumé et adresse : voir `data/staticPages.ts`. Ils sont partagés avec
+   le HTML pré-rendu au build, qui est ce que lisent les moteurs. */
+const PAGE = STATIC_PAGES.privacy
 
 /**
  * Politique de confidentialité.
@@ -168,9 +173,9 @@ export default function Privacy() {
 
   return (
     <EditorialPage
-      title="Confidentialité"
-      description={`Ce que ${SHOP.name} recueille, ce qu’elle en fait, et comment exercer vos droits.`}
-      path={ROUTES.privacy}
+      title={PAGE.title}
+      description={PAGE.description}
+      path={PAGE.path}
       sections={sections}
       intro={
         <p>

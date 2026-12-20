@@ -74,6 +74,15 @@ export default function Seo({
       <meta property="og:image" content={cover} />
       <meta property="og:image:secure_url" content={cover} />
       <meta property="og:image:type" content={image.toLowerCase().endsWith('.png') ? 'image/png' : image.toLowerCase().endsWith('.webp') ? 'image/webp' : 'image/jpeg'} />
+      {/* Les dimensions ne sont déclarées que pour l'image par défaut, la seule
+          dont on les connaisse. Annoncées à tort sur une photo produit, elles
+          feraient recadrer l'aperçu par les réseaux. */}
+      {image === SITE.defaultImage && (
+        <>
+          <meta property="og:image:width" content={String(SITE.imageWidth)} />
+          <meta property="og:image:height" content={String(SITE.imageHeight)} />
+        </>
+      )}
       <meta property="og:image:alt" content={fullTitle} />
 
       <meta name="twitter:card" content="summary_large_image" />

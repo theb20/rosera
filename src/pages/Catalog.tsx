@@ -2,11 +2,12 @@
 import { useEffect, useMemo, useState, useSyncExternalStore } from 'react'
 import { useSearchParams } from 'react-router-dom'
 import { CATEGORIES, catalogVersion, getCatalogProducts, isGift, subscribeCatalog, type Category } from '../data/products'
+import { productPath } from '../routes'
 import ProductCard from '../components/ProductCard'
 import Seo from '../components/Seo'
 import { SHOP } from '../config'
 import { ROUTES } from '../routes'
-import { breadcrumbLd } from '../lib/seo'
+import { breadcrumbLd, itemListLd, organizationLd, websiteLd } from '../lib/seo'
 import { CATALOG_HERO, getCatalogHero } from '../data/catalogHero'
 import FlipText from '../components/FlipText'
 import { DEFAULT_HEADER_BANNERS, isHeaderBanner } from '../data/headerBanners'
@@ -82,6 +83,75 @@ export default function Catalog() {
   const canonicalPath =
     ROUTES.catalog + (cat ? `?cat=${cat}` : tag ? `?tag=${tag}` : '')
 
+  /*
+   * Une description par rayon, écrite depuis les données du rayon lui-même.
+   *
+   * La phrase générique d’avant — « Maquillage : notre sélection beauté. » —
+   * était la même à six mots près sur les six rayons : des résumés qui se
+   * ressemblent à ce point, Google les réécrit lui-même, en piochant un bout
+   * de page au hasard. La ligne de rayon et le nombre de références suffisent
+   * à les séparer.
+   */
+  const categoryDef = cat ? CATEGORIES.find((item) => item.id === cat) : undefined
+  const compte = list.length
+
+  const seoDescription = (() => {
+    if (q) return `Résultats de recherche pour « ${q} » dans le catalogue ${SHOP.name}.`
+    if (categoryDef) {
+      const rayons = categoryDef.subcategories.map((sub) => sub.label.toLowerCase()).slice(0, 4).join(', ')
+      // Le nombre n’est annoncé qu’une fois le catalogue reçu : au premier
+      // rendu la liste est vide, et « 0 référence » resterait dans la page
+      // servie aux robots.
+      return compte > 0
+        ? `${categoryDef.label} ${SHOP.name} : ${rayons}. ${compte} référence${compte > 1 ? 's' : ''} choisie${compte > 1 ? 's' : ''} une à une, ${categoryDef.tagline.toLowerCase()}.`
+        : `${categoryDef.label} ${SHOP.name} : ${rayons}. ${categoryDef.tagline}.`
+    }
+    if (tag === 'nouveautes') return `Les dernières arrivées ${SHOP.name} : maquillage, soins et parfums tout juste entrés au catalogue.`
+    if (tag === 'promos') return `Les offres beauté ${SHOP.name} : maquillage, soins et parfums à prix réduit, tant qu’il y en a.`
+    if (tag === 'best') return `Les meilleures ventes ${SHOP.name} : les maquillages, soins et parfums que nos clientes reprennent.`
+    if (tag === 'cadeaux') return `Idées cadeaux ${SHOP.name} : coffrets, parfums et rituels de soin à offrir, pour tous les budgets.`
+    if (view === 'catalogue') return `Tout le catalogue ${SHOP.name} : maquillage, soin visage, parfums, corps, cheveux et homme, réunis sur une seule page.`
+    return `Maquillage, soins et parfums sélectionnés pour sublimer toutes les femmes. Découvrez le catalogue ${SHOP.name}.`
+  })()
+
+  const seoData = useMemo(() => {
+    /* Le catalogue étant l’accueil, « Accueil » et « Catalogue » ne font plus
+       qu’un seul maillon : deux entrées pour la même URL ne diraient rien à
+       Google et brouilleraient le fil d’Ariane. */
+    const fil = breadcrumbLd(
+      cat || tag
+        ? [['Catalogue', ROUTES.catalog], [title, canonicalPath]]
+        : [['Catalogue', ROUTES.catalog]]
+    )
+
+    /*
+     * L’identité de la maison et la recherche interne sont déclarées sur `/`,
+     * et seulement là : c’est la page que Google retient comme racine du site,
+     * et les répéter sur chaque rayon y ferait autant de maisons homonymes.
+     *
+     * Elles vivaient dans `pages/Home.tsx`, qui n’est plus routé depuis que le
+     * catalogue est l’accueil — elles n’étaient donc plus servies du tout.
+     */
+    const identite = isLanding || (!cat && !tag && !q) ? [organizationLd(), websiteLd()] : []
+
+    // La vitrine n’est déclarée que lorsqu’il y a des produits à lister, et
+    // jamais sur une recherche libre, qui n’est pas indexée.
+    const vitrine =
+      !q && list.length > 0
+        ? [
+            itemListLd(
+              list.slice(0, 50).map((product) => ({
+                name: `${product.name} — ${product.brand}`,
+                path: productPath(product.id),
+              })),
+              { name: title, path: canonicalPath },
+            ),
+          ]
+        : []
+
+    return [...identite, fil, ...vitrine]
+  }, [cat, tag, q, isLanding, title, canonicalPath, list])
+
   const setCat = (c: string | null) => {
     const next = new URLSearchParams()
     if (c) next.set('cat', c)
@@ -107,22 +177,11 @@ export default function Catalog() {
     <div className="min-h-screen bg-white text-neutral-900">
 
       <Seo
-        title={isLanding ? `${SHOP.name} — maquillage, soins et parfums` : title}
-        description={
-          cat
-            ? `${title} : notre sélection beauté.`
-            : `Découvrez le catalogue ${SHOP.name} : maquillage, soins, parfums, corps, cheveux et homme.`
-        }
+        title={isLanding ? `${SHOP.name}, maquillage, soins et parfums` : title}
+        description={seoDescription}
         path={canonicalPath}
         noindex={Boolean(q)}
-        /* Le catalogue étant l’accueil, « Accueil » et « Catalogue » ne font
-           plus qu’un seul maillon : deux entrées pour la même URL ne diraient
-           rien à Google et brouilleraient le fil d’Ariane. */
-        jsonLd={breadcrumbLd(
-          cat || tag
-            ? [['Catalogue', ROUTES.catalog], [title, canonicalPath]]
-            : [['Catalogue', ROUTES.catalog]]
-        )}
+        jsonLd={seoData}
       />
 
       {isLanding ? (

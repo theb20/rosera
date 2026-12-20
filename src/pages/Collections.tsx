@@ -10,6 +10,7 @@ import Seo from '../components/Seo'
 import { ROUTES } from '../routes'
 import { breadcrumbLd } from '../lib/seo'
 import { SHOP } from '../config'
+import { STATIC_PAGES } from '../data/staticPages'
 
 gsap.registerPlugin(ScrollTrigger)
 
@@ -180,9 +181,9 @@ export default function Collections() {
   return (
     <div ref={root} className="bg-white">
       <Seo
-        title="Les collections"
-        description={`Toutes les collections ${SHOP.name} : parfums, maquillage, soin, corps, cheveux et homme. Six univers, une même exigence.`}
-        path={ROUTES.collections}
+        title={STATIC_PAGES.collections.title}
+        description={STATIC_PAGES.collections.description}
+        path={STATIC_PAGES.collections.path}
         jsonLd={[
           breadcrumbLd([
             ['Accueil', ROUTES.home],

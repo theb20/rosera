@@ -26,6 +26,7 @@ export default function EditorialPage({
   sections,
   children,
   updated,
+  noindex = false,
 }: {
   title: string
   intro?: ReactNode
@@ -35,10 +36,12 @@ export default function EditorialPage({
   children?: ReactNode
   /** Date de dernière révision, pour les textes qui engagent. */
   updated?: string
+  /** À mettre sur les pages sans intérêt pour la recherche : suivi de commande, outils réservés au client. */
+  noindex?: boolean
 }) {
   return (
     <div className="bg-white">
-      <Seo title={title} description={description} path={path} />
+      <Seo title={title} description={description} path={path} noindex={noindex} />
 
       <header className="mx-auto w-full max-w-[1180px] px-5 pt-16 md:px-8 md:pt-20">
         <nav aria-label="Fil d’Ariane" className="flex items-center gap-1.5 text-[13px] text-[#6b6b73]">

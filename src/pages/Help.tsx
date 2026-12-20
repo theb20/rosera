@@ -5,6 +5,11 @@ import { CART, SHIPPING_METHODS } from '../data/cartConfig'
 import { PAYMENT_METHODS } from '../data/paymentMethods'
 import { PRODUCTS } from '../data/products'
 import { ROUTES } from '../routes'
+import { STATIC_PAGES } from '../data/staticPages'
+
+/* Titre, résumé et adresse : voir `data/staticPages.ts`. Ils sont partagés avec
+   le HTML pré-rendu au build, qui est ce que lisent les moteurs. */
+const PAGE = STATIC_PAGES.help
 
 /**
  * Centre d’aide.
@@ -270,9 +275,9 @@ export default function Help() {
 
   return (
     <EditorialPage
-      title="Aide"
-      description="Livraison, retours, paiement, fidélité : les réponses aux questions les plus fréquentes."
-      path={ROUTES.help}
+      title={PAGE.title}
+      description={PAGE.description}
+      path={PAGE.path}
       intro={
         <p>
           Les réponses aux questions qui reviennent le plus souvent. Si la vôtre n’y figure pas, la dernière

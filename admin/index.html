@@ -3,6 +3,12 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <!-- La police est appelée depuis la feuille de style, donc découverte
+         tardivement : ces deux liens ouvrent la connexion pendant que le CSS
+         se charge, et évitent au texte de s'afficher d'abord dans la police
+         système puis de sauter. -->
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <!-- Un back-office n’a rien à faire dans un moteur de recherche. -->
     <meta name="robots" content="noindex, nofollow" />
     <title>Back-office ROSERA</title>

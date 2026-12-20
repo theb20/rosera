@@ -84,6 +84,11 @@ export default function TrackOrder() {
       title="Suivre une commande"
       description="Retrouvez l’état de votre commande à partir de son numéro."
       path={ROUTES.trackOrder}
+      /* Réservée à une cliente identifiée : la page n'a aucun contenu à
+         proposer à une visiteuse venue d'une recherche. Elle reste explorable
+         — sinon ce `noindex` ne serait jamais lu, et l'adresse resterait
+         listée dans les résultats, sans titre ni résumé. */
+      noindex
       intro={
         <p>
           Saisissez le numéro de commande et l’e-mail ou le téléphone utilisés lors de l’achat. Le suivi transporteur

@@ -1,3 +1,16 @@
+/*
+ * La police du back-office est celle de la boutique : Inter, et elle seule.
+ *
+ * Elle était déjà déclarée plus bas, mais jamais chargée — aucun appel de
+ * fonte dans ce fichier ni dans `index.html`. Le navigateur retombait donc
+ * silencieusement sur la suite de secours : SF Pro sur Mac, Segoe UI sur
+ * Windows. D'où deux interfaces qui ne se ressemblaient pas, alors que leurs
+ * feuilles de style annonçaient la même chose.
+ *
+ * Mêmes graisses que `src/index.css` de la boutique, pour que les deux tirent
+ * le même fichier du cache du navigateur plutôt que deux variantes voisines.
+ */
+@import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap');
 @import 'tailwindcss';
 
 @theme {
@@ -22,8 +35,14 @@
   --color-status-danger-text: var(--rosera-danger-text);
   --color-status-info: var(--rosera-info);
   --color-status-info-text: var(--rosera-info-text);
-  --font-sans: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;
-  --font-display: 'Cormorant Garamond', Georgia, 'Times New Roman', serif;
+  /* La suite de secours est celle de la boutique, à l'identique : si Inter
+     n'arrive pas, les deux interfaces tombent sur la même police plutôt que
+     de diverger une seconde fois. */
+  --font-sans: 'Inter', 'Helvetica Neue', Helvetica, Arial, sans-serif;
+  /* Les titres étaient en Garamond. La boutique a renoncé à ses six familles
+     pour n'en garder qu'une : un back-office en serif à côté d'une boutique
+     en grotesque se lisait comme un autre produit. */
+  --font-display: 'Inter', 'Helvetica Neue', Helvetica, Arial, sans-serif;
 }
 
 :root {
@@ -170,6 +189,6 @@ body {
     padding: 24px;
     background: #fff;
     color: #111;
-    font-family: Arial, sans-serif;
+    font-family: 'Inter', Arial, sans-serif;
   }
 }

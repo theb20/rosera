@@ -2,7 +2,11 @@ import type { ReactNode } from 'react'
 import EditorialPage, { Facts } from '../components/editorial/EditorialPage'
 import SupportRequestForm from '../components/SupportRequestForm'
 import { SHOP } from '../config'
-import { ROUTES } from '../routes'
+import { STATIC_PAGES } from '../data/staticPages'
+
+/* Titre, résumé et adresse : voir `data/staticPages.ts`. Ils sont partagés avec
+   le HTML pré-rendu au build, qui est ce que lisent les moteurs. */
+const PAGE = STATIC_PAGES.contact
 
 export default function Contact() {
   const { contact } = SHOP
@@ -26,9 +30,9 @@ export default function Contact() {
 
   return (
     <EditorialPage
-      title="Nous contacter"
-      description="Contactez l’équipe ROSERA pour une question sur un produit, une commande ou un partenariat."
-      path={ROUTES.contact}
+      title={PAGE.title}
+      description={PAGE.description}
+      path={PAGE.path}
       intro={
         <p>
           Une question sur un produit ou une commande ? Écrivez à notre service client. Ajoutez votre numéro de
