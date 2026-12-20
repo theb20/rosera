@@ -61,16 +61,31 @@ Vérifications ciblées :
 
 ```sh
 npm run build --prefix admin
-npm test -- admin/src/lib/formatting.test.ts admin/src/ui/DataTable.test.ts
+npm test -- admin/src
 ```
+
+## Navigation
+
+La barre latérale répartit les écrans en sept groupes repliables. L’étoile
+épingle ou retire un écran des favoris, mémorisés dans le navigateur. Les
+compteurs de commandes à confirmer, de produits à stock faible et d’avis en
+attente ne s’affichent que lorsqu’une valeur est disponible.
+
+**Ctrl/Cmd + K** ouvre la recherche globale des produits, commandes et clients,
+ainsi que les actions « Créer un produit » et « Voir les commandes à confirmer ».
+Les flèches, Entrée et Échap permettent de l’utiliser au clavier. Le filtre de
+statut des commandes est conservé dans le paramètre URL `statut`.
 
 ## Les écrans
 
-**Pilotage** — Tableau de bord.
-**Vente** — Commandes (liste, détail), Clients, Fidélité, Promotions.
-**Catalogue** — Produits (liste, fiche, ajout à l’unité, ajout en masse),
-Marques, Catégories, Collections, Stock, Avis.
-**Exploitation** — Livraison, Paiements, Contenu, Réglages.
+**Vue d’ensemble** — Tableau de bord, Statistiques.
+**Ventes & clients** — Commandes, Clients, Service client, Retours & remboursements.
+**Catalogue** — Produits, Marques, Catégories, Collections, Stock, Portefeuille, Avis.
+**Marketing & fidélité** — Fidélité, Promotions, Marketing, Gestion des e-mails.
+**Opérations** — Fournisseurs, Livraison, Paiements, Paniers abandonnés,
+Notifications, Comptabilité.
+**Contenu & analyse** — Contenu, SEO, Personnalisation, Rapports.
+**Administration** — Intégrations, Réglages, Utilisateurs, Journal d’activité.
 
 ## Ajouter des produits
 

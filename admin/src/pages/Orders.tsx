@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
-import { Link } from 'react-router-dom'
+import { Link, useSearchParams } from 'react-router-dom'
 import { formatPrice } from '../domain/config'
 import { STATUS_LABEL, type Order, type OrderStatus } from '../domain/lib/orders'
 import Card from '../ui/Card'
@@ -20,6 +20,9 @@ const FILTRES: Array<{ id: 'tout' | OrderStatus; label: string }> = [
   { id: 'livree', label: STATUS_LABEL.livree },
   { id: 'annulee', label: STATUS_LABEL.annulee },
 ]
+
+const isOrderStatus = (value: string | null): value is OrderStatus =>
+  value !== null && FILTRES.some((option) => option.id === value && option.id !== 'tout')
 
 /** Un filtre par statut, comme les onglets d’une console. */
 function Onglets({
@@ -56,8 +59,27 @@ export default function Orders() {
   const [toutes, setToutes] = useState<Order[]>([])
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
-  const [filtre, setFiltre] = useState<'tout' | OrderStatus>('tout')
+  const [searchParams, setSearchParams] = useSearchParams()
+  const statutURL = searchParams.get('statut')
+  const filtre: 'tout' | OrderStatus = isOrderStatus(statutURL) ? statutURL : 'tout'
   const { query } = useSearch()
+
+  useEffect(() => {
+    if (statutURL === null || isOrderStatus(statutURL)) return
+    const next = new URLSearchParams(searchParams)
+    next.delete('statut')
+    setSearchParams(next, { replace: true })
+  }, [searchParams, setSearchParams, statutURL])
+
+  const changeFilter = useCallback(
+    (status: 'tout' | OrderStatus) => {
+      const next = new URLSearchParams(searchParams)
+      if (status === 'tout') next.delete('statut')
+      else next.set('statut', status)
+      setSearchParams(next, { replace: true })
+    },
+    [searchParams, setSearchParams],
+  )
 
   const loadOrders = useCallback(() => {
     setLoading(true)
@@ -99,7 +121,7 @@ export default function Orders() {
         </div>
       )}
 
-      <Onglets actif={filtre} compte={compte} onChange={setFiltre} />
+      <Onglets actif={filtre} compte={compte} onChange={changeFilter} />
 
       <Card flush>
         <Table
