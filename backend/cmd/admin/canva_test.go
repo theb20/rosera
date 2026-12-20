@@ -440,3 +440,70 @@ func TestCanvaExportDownloadRejectsPrivateDNSTargets(t *testing.T) {
 		t.Fatal("Canva export hostname resolving to loopback was allowed")
 	}
 }
+
+// Le nettoyage doit rendre fidèlement ce qu'un client de messagerie sait
+// afficher, et pas davantage.
+//
+// Les deux moitiés comptent autant. Trop sévère, l'import rend une maquette
+// Canva méconnaissable — fonds blancs, titres sans interlettrage. Trop
+// permissif, l'aperçu devient fidèle et l'e-mail faux : Gmail et Outlook
+// suppriment les calques en positionnement absolu, et le défaut n'apparaît
+// qu'une fois le message parti.
+func TestCanvaExportSanitizerKeepsEmailSafeStylingAndDropsLayeredLayout(t *testing.T) {
+	source := `<html><head><style>` +
+		`.titre { letter-spacing: 0.18em; text-transform: uppercase; }` +
+		`.fond { background-image: url("https://static.canva.com/fond.jpg"); background-size: cover; background-position: center; }` +
+		`.calque { position: absolute; top: 48px; left: 72px; z-index: 2; overflow: hidden; }` +
+		`</style></head><body>` +
+		`<table bgcolor="#FCE4E3"><tr><td background="https://static.canva.com/td.jpg" style="min-width:600px">` +
+		`<div class="fond calque"><h5 class="titre">ROSERA</h5>` +
+		`<svg width="40" height="40"><circle cx="20" cy="20" r="18"/></svg>` +
+		`</div></td></tr></table></body></html>`
+
+	safe, err := sanitizeCanvaEmailHTML(source)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	// Conservé : ce que les clients de messagerie savent lire.
+	for _, attendu := range []string{
+		"letter-spacing: 0.18em", "text-transform: uppercase",
+		"background-image", "background-size: cover", "background-position: center",
+		`bgcolor="#FCE4E3"`, `background="https://static.canva.com/td.jpg"`,
+		"min-width: 600px", "<h5", "ROSERA",
+	} {
+		if !strings.Contains(safe, attendu) {
+			t.Errorf("le nettoyage a perdu %q, que les clients de messagerie acceptent :\n%s", attendu, safe)
+		}
+	}
+
+	// Retiré : ce qui ne survivrait pas à un envoi réel.
+	// Valeurs entières, pas fragments : « position: » se retrouve aussi dans
+	// « background-position: », qui, lui, doit rester.
+	for _, interdit := range []string{
+		"position: absolute", "top: 48px", "left: 72px", "z-index", "overflow: hidden",
+		"<svg", "<circle", "<style",
+	} {
+		if strings.Contains(safe, interdit) {
+			t.Errorf("le nettoyage a laissé passer %q, que Gmail et Outlook suppriment :\n%s", interdit, safe)
+		}
+	}
+}
+
+// Un attribut d'arrière-plan reste une URL : il ne doit pas servir de porte
+// dérobée là où `src` et `href` sont contrôlés.
+func TestCanvaExportSanitizerRejectsUnsafeBackgroundAttribute(t *testing.T) {
+	for _, mauvais := range []string{
+		`<table background="javascript:alert(1)"><tr><td>x</td></tr></table>`,
+		`<table background="http://exemple.invalid/f.jpg"><tr><td>x</td></tr></table>`,
+		`<table bgcolor="url(javascript:alert(1))"><tr><td>x</td></tr></table>`,
+	} {
+		safe, err := sanitizeCanvaEmailHTML(`<html><body>` + mauvais + `</body></html>`)
+		if err != nil {
+			continue
+		}
+		if strings.Contains(safe, "javascript:") || strings.Contains(safe, "http://exemple.invalid") {
+			t.Errorf("valeur dangereuse conservée pour %q :\n%s", mauvais, safe)
+		}
+	}
+}

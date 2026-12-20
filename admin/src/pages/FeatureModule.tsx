@@ -41,17 +41,6 @@ function ticketMessages(value: unknown): TicketMessage[] {
   )
 }
 
-function returnReasonLabel(value: unknown): string {
-  const labels: Record<string, string> = {
-    'produit-endommage': 'Produit endommagé',
-    'article-manquant': 'Article manquant',
-    'erreur-de-commande': 'Erreur de commande',
-    'ne-convient-pas': 'Le produit ne convient pas',
-    autre: 'Autre motif',
-  }
-  return typeof value === 'string' ? labels[value] ?? value : 'Motif non précisé'
-}
-
 function purchaseItems(value: unknown): PurchaseOrderItem[] {
   if (!Array.isArray(value)) return []
   return value.filter((item): item is PurchaseOrderItem =>
@@ -403,18 +392,6 @@ function ConnectedModule({
                 </form>
               </>
             )}
-            {resource === 'returns' && editingId && (
-              <div className="rounded border border-filet bg-fond px-4 py-3 text-[13px]">
-                <p className="font-medium text-encre">Demande client</p>
-                <p className="mt-2 text-ardoise">
-                  Commande : {typeof recordData.orderNumber === 'string' ? recordData.orderNumber : '—'}
-                </p>
-                <p className="mt-1 text-ardoise">Motif : {returnReasonLabel(recordData.reason)}</p>
-                {typeof recordData.message === 'string' && recordData.message && (
-                  <p className="mt-2 whitespace-pre-wrap text-ardoise">{recordData.message}</p>
-                )}
-              </div>
-            )}
             {isPurchaseOrder && (
               <>
               <label className="flex flex-col gap-1.5 text-[13px] text-encre">
@@ -579,13 +556,6 @@ function ConnectedModule({
                         </li>
                       ))}
                     </ol>
-                  ) : resource === 'returns' ? (
-                    <div className="grid gap-1">
-                      <span>Commande : {typeof record.data.orderNumber === 'string' ? record.data.orderNumber : '—'}</span>
-                      <span>Motif : {returnReasonLabel(record.data.reason)}</span>
-                      {typeof record.data.message === 'string' && record.data.message && <span className="whitespace-pre-wrap">{record.data.message}</span>}
-                      {typeof record.data.description === 'string' && record.data.description && <span className="text-ardoise">Note interne : {record.data.description}</span>}
-                    </div>
                   ) : typeof record.data.description === 'string' ? record.data.description : '—'}
                   {resource === 'tickets' && typeof record.data.customerName === 'string' && (
                     <span className={`${MUTED} mt-2 block`}>

@@ -126,6 +126,89 @@ func TestOperationsRequireAdminAndPersistCreateAndStatusUpdates(t *testing.T) {
 	}
 }
 
+func TestReturnWorkflowFiltersTransitionsNotesAndHistory(t *testing.T) {
+	db, handler := setupOperationsAPI(t)
+	created := operationRequest(handler, http.MethodPost, "/v1/operations/returns",
+		`{"subject":"Demande de retour · RO-20261220-ABCD","data":{"orderNumber":"RO-20261220-ABCD","reason":"produit-endommage","message":"Emballage ouvert"}}`,
+		true)
+	if created.Code != http.StatusCreated {
+		t.Fatalf("create return status = %d, response %s", created.Code, created.Body.String())
+	}
+	var record Record
+	if err := json.Unmarshal(created.Body.Bytes(), &record); err != nil {
+		t.Fatal(err)
+	}
+
+	if response := operationRequest(handler, http.MethodGet,
+		"/v1/operations/returns/"+record.ID+"/history", "", false); response.Code != http.StatusUnauthorized {
+		t.Fatalf("unauthorized return history status = %d, want %d", response.Code, http.StatusUnauthorized)
+	}
+	if response := operationRequest(handler, http.MethodPost,
+		"/v1/operations/returns/"+record.ID+"/notes", `{"body":"À rappeler"}`, false); response.Code != http.StatusUnauthorized {
+		t.Fatalf("unauthorized return note status = %d, want %d", response.Code, http.StatusUnauthorized)
+	}
+
+	note := operationRequest(handler, http.MethodPost,
+		"/v1/operations/returns/"+record.ID+"/notes", `{"body":"À rappeler la cliente"}`, true)
+	if note.Code != http.StatusCreated || !strings.Contains(note.Body.String(), "À rappeler la cliente") {
+		t.Fatalf("add return note status=%d body=%s", note.Code, note.Body.String())
+	}
+	if _, err := db.Exec(`INSERT INTO audit_events(id,actor,action,resource,resource_id,payload_json,created_at)
+		VALUES('return-request-test','client','return-requested','return',?,'{"reason":"produit-endommage"}','2026-12-20T03:00:00Z')`,
+		record.ID); err != nil {
+		t.Fatal(err)
+	}
+	if response := operationRequest(handler, http.MethodPost,
+		"/v1/operations/returns/"+record.ID+"/notes", `{"body":"  "}`, true); response.Code != http.StatusBadRequest {
+		t.Fatalf("empty return note status = %d, want %d", response.Code, http.StatusBadRequest)
+	}
+
+	history := operationRequest(handler, http.MethodGet,
+		"/v1/operations/returns/"+record.ID+"/history", "", true)
+	if history.Code != http.StatusOK ||
+		!strings.Contains(history.Body.String(), `"operation-created"`) ||
+		!strings.Contains(history.Body.String(), `"return-requested"`) ||
+		!strings.Contains(history.Body.String(), `"return-note-added"`) ||
+		!strings.Contains(history.Body.String(), "À rappeler la cliente") {
+		t.Fatalf("return history status=%d body=%s", history.Code, history.Body.String())
+	}
+
+	filtered := operationRequest(handler, http.MethodGet,
+		"/v1/operations/returns?status=nouveau", "", true)
+	if filtered.Code != http.StatusOK {
+		t.Fatalf("filter returns status=%d body=%s", filtered.Code, filtered.Body.String())
+	}
+	var page struct {
+		Items        []Record       `json:"items"`
+		Total        int            `json:"total"`
+		StatusCounts map[string]int `json:"statusCounts"`
+	}
+	if err := json.Unmarshal(filtered.Body.Bytes(), &page); err != nil {
+		t.Fatal(err)
+	}
+	if page.Total != 1 || len(page.Items) != 1 || page.Items[0].ID != record.ID ||
+		page.StatusCounts["nouveau"] != 1 || page.StatusCounts["refuse"] != 0 {
+		t.Fatalf("unexpected return queue response: %+v", page)
+	}
+	if response := operationRequest(handler, http.MethodGet,
+		"/v1/operations/returns?status=not-a-status", "", true); response.Code != http.StatusBadRequest {
+		t.Fatalf("invalid return status filter = %d, want %d", response.Code, http.StatusBadRequest)
+	}
+
+	update := operationRequest(handler, http.MethodPatch, "/v1/operations/returns/"+record.ID,
+		`{"subject":"Demande de retour · RO-20261220-ABCD","status":"analyse","data":{"orderNumber":"RO-20261220-ABCD","reason":"produit-endommage","message":"Emballage ouvert"}}`,
+		true)
+	if update.Code != http.StatusOK {
+		t.Fatalf("valid return transition status=%d body=%s", update.Code, update.Body.String())
+	}
+	invalidTransition := operationRequest(handler, http.MethodPatch, "/v1/operations/returns/"+record.ID,
+		`{"subject":"Demande de retour · RO-20261220-ABCD","status":"colis-recu","data":{"orderNumber":"RO-20261220-ABCD","reason":"produit-endommage","message":"Emballage ouvert"}}`,
+		true)
+	if invalidTransition.Code != http.StatusConflict {
+		t.Fatalf("invalid return transition status=%d body=%s", invalidTransition.Code, invalidTransition.Body.String())
+	}
+}
+
 func TestPublicSupportSubmissionCreatesAdminTicketAndInternalNotification(t *testing.T) {
 	db, handler := setupOperationsAPI(t)
 	body := `{"name":"Awa Kone","email":"awa@example.test","orderNumber":"RO-20261215-ABCD","subject":"Colis endommagé","message":"Le flacon est arrivé cassé."}`

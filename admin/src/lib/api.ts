@@ -540,6 +540,7 @@ export interface OperationRecordPage {
   total: number
   limit: number
   offset: number
+  statusCounts?: Record<string, number>
 }
 
 export const fetchOperationRecords = (
@@ -547,9 +548,41 @@ export const fetchOperationRecords = (
   limit = 100,
   offset = 0,
   search = '',
-) =>
-  adminApi<OperationRecordPage>(
-    `/v1/operations/${resource}?limit=${limit}&offset=${offset}&q=${encodeURIComponent(search)}`,
+  status = '',
+) => {
+  const query = new URLSearchParams({
+    limit: String(limit),
+    offset: String(offset),
+    q: search,
+  })
+  if (status) query.set('status', status)
+  return adminApi<OperationRecordPage>(`/v1/operations/${resource}?${query.toString()}`)
+}
+
+export interface ReturnHistoryEvent {
+  id: string
+  actor: string
+  action: string
+  payload: Record<string, unknown>
+  createdAt: string
+}
+
+export interface ReturnInternalNote {
+  id: string
+  author: string
+  body: string
+  createdAt: string
+}
+
+export const fetchReturnHistory = (id: string) =>
+  adminApi<{ items: ReturnHistoryEvent[] }>(
+    `/v1/operations/returns/${encodeURIComponent(id)}/history`,
+  )
+
+export const addReturnInternalNote = (id: string, body: string) =>
+  adminApi<ReturnInternalNote>(
+    `/v1/operations/returns/${encodeURIComponent(id)}/notes`,
+    { method: 'POST', body: JSON.stringify({ body }) },
   )
 
 export function saveOperationRecord(

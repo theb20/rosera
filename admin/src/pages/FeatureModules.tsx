@@ -17,21 +17,6 @@ export function ServiceClient() {
   )
 }
 
-export function Retours() {
-  return (
-    <FeatureModule
-      title="Retours & remboursements"
-      subtitle="Demandes de retour, validation du retour et suivi des litiges."
-      priority="Priorité élevée"
-      features={['Demandes de retour', 'Motifs et notes', 'Suivi des litiges']}
-      workflow={['nouveau', 'analyse', 'retour-autorise', 'colis-recu', 'litige', 'refuse']}
-      resource="returns"
-      statuses={['nouveau', 'analyse', 'retour-autorise', 'colis-recu', 'litige', 'refuse']}
-      limitation="Les clients peuvent déposer une demande après livraison avec le jeton privé de leur commande; elle est historisée et notifiée en interne. Aucun remboursement n’est exécuté ni marqué comme payé : une passerelle de paiement n’est pas configurée."
-    />
-  )
-}
-
 export function Marketing() {
   return (
     <FeatureModule

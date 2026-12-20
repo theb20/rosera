@@ -134,6 +134,22 @@ func operationsHandler(db *database.DB) http.HandlerFunc {
 		}
 
 		if len(parts) == 3 {
+			if resource == "returns" && parts[1] != "" {
+				switch parts[2] {
+				case "history":
+					if !httpx.Method(w, r, http.MethodGet) {
+						return
+					}
+					listReturnHistory(db, parts[1], w, r)
+					return
+				case "notes":
+					if !httpx.Method(w, r, http.MethodPost) {
+						return
+					}
+					addReturnNote(db, parts[1], w, r)
+					return
+				}
+			}
 			if resource != "purchase-orders" || parts[1] == "" || parts[2] != "receive" {
 				httpx.Error(w, http.StatusNotFound, "resource not found")
 				return
@@ -330,19 +346,29 @@ func listRecords(db *database.DB, resource string, w http.ResponseWriter, r *htt
 		return
 	}
 	search := strings.TrimSpace(r.URL.Query().Get("q"))
+	status := ""
+	if resource == "returns" {
+		status = strings.TrimSpace(r.URL.Query().Get("status"))
+		if len(status) > 40 || (status != "" && !validStatus(resource, status)) {
+			httpx.Error(w, http.StatusBadRequest, "invalid return status filter")
+			return
+		}
+	}
 	var total int
 	if err := db.QueryRowContext(r.Context(), `SELECT count(*) FROM operations_records
-		WHERE resource=? AND (?='' OR instr(lower(subject),lower(?))>0 OR instr(lower(data_json),lower(?))>0)`,
-		resource, search, search, search).Scan(&total); err != nil {
+		WHERE resource=? AND (?='' OR status=?) AND
+		(?='' OR instr(lower(subject),lower(?))>0 OR instr(lower(data_json),lower(?))>0)`,
+		resource, status, status, search, search, search).Scan(&total); err != nil {
 		log.Printf("count operation records: %v", err)
 		httpx.Error(w, http.StatusInternalServerError, "could not load records")
 		return
 	}
 	rows, err := db.QueryContext(r.Context(), `SELECT id,status,subject,data_json,created_at,updated_at
 		FROM operations_records WHERE resource=?
+		AND (?='' OR status=?)
 		AND (?='' OR instr(lower(subject),lower(?))>0 OR instr(lower(data_json),lower(?))>0)
 		ORDER BY created_at DESC,id LIMIT ? OFFSET ?`,
-		resource, search, search, search, limit, offset)
+		resource, status, status, search, search, search, limit, offset)
 	if err != nil {
 		log.Printf("list operation records: %v", err)
 		httpx.Error(w, http.StatusInternalServerError, "could not load records")
@@ -372,9 +398,46 @@ func listRecords(db *database.DB, resource string, w http.ResponseWriter, r *htt
 		httpx.Error(w, http.StatusInternalServerError, "could not read records")
 		return
 	}
-	httpx.JSON(w, http.StatusOK, map[string]any{
+	if err := rows.Close(); err != nil {
+		httpx.Error(w, http.StatusInternalServerError, "could not close record list")
+		return
+	}
+	response := map[string]any{
 		"items": items, "total": total, "limit": limit, "offset": offset,
-	})
+	}
+	if resource == "returns" {
+		counts := make(map[string]int, len(operationStatuses["returns"]))
+		for returnStatus := range operationStatuses["returns"] {
+			counts[returnStatus] = 0
+		}
+		countRows, err := db.QueryContext(r.Context(), `SELECT status,count(*) FROM operations_records
+			WHERE resource='returns' GROUP BY status`)
+		if err != nil {
+			httpx.Error(w, http.StatusInternalServerError, "could not count return requests")
+			return
+		}
+		for countRows.Next() {
+			var returnStatus string
+			var count int
+			if err := countRows.Scan(&returnStatus, &count); err != nil {
+				countRows.Close()
+				httpx.Error(w, http.StatusInternalServerError, "could not read return request counts")
+				return
+			}
+			counts[returnStatus] = count
+		}
+		if err := countRows.Err(); err != nil {
+			countRows.Close()
+			httpx.Error(w, http.StatusInternalServerError, "could not read return request counts")
+			return
+		}
+		if err := countRows.Close(); err != nil {
+			httpx.Error(w, http.StatusInternalServerError, "could not read return request counts")
+			return
+		}
+		response["statusCounts"] = counts
+	}
+	httpx.JSON(w, http.StatusOK, response)
 }
 
 func createRecord(db *database.DB, resource string, w http.ResponseWriter, r *http.Request) {
@@ -477,6 +540,10 @@ func updateRecord(db *database.DB, resource, id string, w http.ResponseWriter, r
 		httpx.Error(w, http.StatusBadRequest, "subject, status and valid JSON data are required")
 		return
 	}
+	if resource == "returns" && !validReturnTransition(previousStatus, input.Status) {
+		httpx.Error(w, http.StatusConflict, "invalid return status transition")
+		return
+	}
 	if resource == "purchase-orders" && !validPurchaseOrderSupplier(r.Context(), db, input.Data, false) {
 		httpx.Error(w, http.StatusBadRequest, "purchase order must reference an existing supplier")
 		return
@@ -542,6 +609,143 @@ func recordOperationAudit(ctx context.Context, tx *sql.Tx, action, resource, res
 		return fmt.Errorf("insert audit event: %w", err)
 	}
 	return nil
+}
+
+type returnInternalNote struct {
+	ID        string    `json:"id"`
+	Author    string    `json:"author"`
+	Body      string    `json:"body"`
+	CreatedAt time.Time `json:"createdAt"`
+}
+
+type returnHistoryEvent struct {
+	ID        string          `json:"id"`
+	Actor     string          `json:"actor"`
+	Action    string          `json:"action"`
+	Payload   json.RawMessage `json:"payload"`
+	CreatedAt time.Time       `json:"createdAt"`
+}
+
+func addReturnNote(db *database.DB, id string, w http.ResponseWriter, r *http.Request) {
+	r.Body = http.MaxBytesReader(w, r.Body, 4<<10)
+	decoder := json.NewDecoder(r.Body)
+	decoder.DisallowUnknownFields()
+	var input struct {
+		Body string `json:"body"`
+	}
+	if err := decoder.Decode(&input); err != nil {
+		httpx.Error(w, http.StatusBadRequest, "invalid return note")
+		return
+	}
+	if err := decoder.Decode(new(any)); !errors.Is(err, io.EOF) {
+		httpx.Error(w, http.StatusBadRequest, "return note must contain one JSON object")
+		return
+	}
+	input.Body = strings.TrimSpace(input.Body)
+	if input.Body == "" || len(input.Body) > 2000 {
+		httpx.Error(w, http.StatusBadRequest, "return note must contain 1 to 2000 characters")
+		return
+	}
+
+	var exists int
+	if err := db.QueryRowContext(r.Context(), `SELECT 1 FROM operations_records WHERE resource='returns' AND id=?`, id).Scan(&exists); err != nil {
+		if errors.Is(err, sql.ErrNoRows) {
+			httpx.Error(w, http.StatusNotFound, "return request not found")
+		} else {
+			httpx.Error(w, http.StatusInternalServerError, "could not load return request")
+		}
+		return
+	}
+	noteID, err := newRecordID()
+	if err != nil {
+		httpx.Error(w, http.StatusInternalServerError, "could not create return note")
+		return
+	}
+	note := returnInternalNote{ID: noteID, Author: "Équipe ROSERA", Body: input.Body, CreatedAt: time.Now().UTC()}
+	payload, err := json.Marshal(map[string]string{"body": note.Body})
+	if err != nil {
+		httpx.Error(w, http.StatusInternalServerError, "could not encode return note")
+		return
+	}
+	if _, err := db.ExecContext(r.Context(), `INSERT INTO audit_events
+		(id,actor,action,resource,resource_id,payload_json,created_at)
+		VALUES(?,'admin','return-note-added','returns',?,?,?)`,
+		note.ID, id, string(payload), note.CreatedAt.Format(time.RFC3339Nano)); err != nil {
+		log.Printf("save internal return note: %v", err)
+		httpx.Error(w, http.StatusInternalServerError, "could not save return note")
+		return
+	}
+	httpx.JSON(w, http.StatusCreated, note)
+}
+
+func listReturnHistory(db *database.DB, id string, w http.ResponseWriter, r *http.Request) {
+	var exists int
+	if err := db.QueryRowContext(r.Context(), `SELECT 1 FROM operations_records WHERE resource='returns' AND id=?`, id).Scan(&exists); err != nil {
+		if errors.Is(err, sql.ErrNoRows) {
+			httpx.Error(w, http.StatusNotFound, "return request not found")
+		} else {
+			httpx.Error(w, http.StatusInternalServerError, "could not load return request")
+		}
+		return
+	}
+	rows, err := db.QueryContext(r.Context(), `SELECT id,actor,action,payload_json,created_at FROM audit_events
+		WHERE resource_id=? AND resource IN ('return','returns')
+		ORDER BY datetime(created_at),id`, id)
+	if err != nil {
+		httpx.Error(w, http.StatusInternalServerError, "could not load return history")
+		return
+	}
+	defer rows.Close()
+	items := make([]returnHistoryEvent, 0)
+	for rows.Next() {
+		var item returnHistoryEvent
+		var payload, createdAt string
+		if err := rows.Scan(&item.ID, &item.Actor, &item.Action, &payload, &createdAt); err != nil {
+			httpx.Error(w, http.StatusInternalServerError, "could not read return history")
+			return
+		}
+		item.Payload = json.RawMessage(payload)
+		item.CreatedAt, err = parseOperationDate(createdAt)
+		if err != nil {
+			httpx.Error(w, http.StatusInternalServerError, "return history contains an invalid date")
+			return
+		}
+		items = append(items, item)
+	}
+	if err := rows.Err(); err != nil {
+		httpx.Error(w, http.StatusInternalServerError, "could not read return history")
+		return
+	}
+	httpx.JSON(w, http.StatusOK, map[string]any{"items": items})
+}
+
+func validReturnTransition(current, next string) bool {
+	if current == next {
+		return true
+	}
+	switch current {
+	case "nouveau":
+		return next == "analyse" || next == "refuse"
+	case "analyse":
+		return next == "retour-autorise" || next == "litige" || next == "refuse"
+	case "retour-autorise":
+		return next == "colis-recu" || next == "litige" || next == "refuse"
+	case "colis-recu":
+		return next == "litige" || next == "refuse"
+	case "litige":
+		return next == "retour-autorise" || next == "colis-recu" || next == "refuse"
+	default:
+		return false
+	}
+}
+
+func parseOperationDate(value string) (time.Time, error) {
+	for _, layout := range []string{time.RFC3339Nano, "2006-01-02 15:04:05"} {
+		if parsed, err := time.Parse(layout, value); err == nil {
+			return parsed, nil
+		}
+	}
+	return time.Time{}, fmt.Errorf("invalid operation date %q", value)
 }
 
 type purchaseOrderItem struct {

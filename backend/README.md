@@ -269,6 +269,23 @@ stockage ; seuls les liens et images HTTPS sont conservés. Une exportation
 qui dépend d’images locales est refusée. L’affichage peut malgré tout varier
 selon le client e-mail.
 
+**L’import ne reproduit pas la maquette Canva à l’identique, et ne le peut
+pas.** Canva exporte une page web : ses calques sont posés en positionnement
+absolu, ses polices viennent d’un `@font-face`, ses formes sont des `svg`.
+Gmail et Outlook ne lisent aucun des trois. Le nettoyage garde donc ce qu’un
+client de messagerie sait afficher — couleurs, fonds, images, interlettrage,
+capitales, marges, tableaux — et retire `position`, `top`, `left`, `z-index`,
+`float`, `overflow`, les `svg` et les blocs `<style>` (où vivent `@media` et
+`@font-face`). Les accepter donnerait un aperçu fidèle et un e-mail faux,
+c’est-à-dire un défaut invisible jusqu’à l’envoi.
+
+Une maquette Canva composée en calques superposés arrivera donc aplatie dans
+le flux du document. Pour qu’un design soit reconnaissable après import,
+composez-le dans Canva en blocs empilés verticalement, pleine largeur, sans
+superposition — ou exportez-le en image et insérez cette image seule dans le
+modèle. `cmd/admin/canva_test.go` fixe la liste de ce qui passe et de ce qui
+est retiré.
+
 Un modèle intégré n’est remplacé qu’après **Publier pour les clients**. La
 version publiée est conservée séparément de la version de travail : un nouvel
 import ou une restauration ne modifie pas les e-mails envoyés tant que cette
@@ -315,6 +332,13 @@ compte Canva partagé.
   `status` et `data`, session administrateur requise.
 - `PATCH /v1/operations/{resource}/{id}` — modifie le statut, le sujet et les
   données, session administrateur requise.
+- Pour `returns`, la liste accepte `status` et renvoie `statusCounts`. Le
+  workflow suit les étapes nouvelle demande, analyse, retour autorisé, colis
+  reçu, litige ou refus; les transitions impossibles sont refusées.
+  `GET /v1/operations/returns/{id}/history` consulte la demande et son audit;
+  `POST /v1/operations/returns/{id}/notes` ajoute une note interne limitée à
+  2 000 caractères. Ces événements sont conservés dans `audit_events`, sans
+  nouvelle migration. Aucun de ces endpoints ne déclenche un remboursement.
 
 Les commandes fournisseurs enregistrent le coût unitaire par produit, dans la
 devise XOF ou EUR choisie pour la commande (montants EUR en centimes). Chaque

@@ -20,6 +20,7 @@ import (
 	"net/url"
 	"os"
 	"path"
+	"regexp"
 	"strings"
 	"sync"
 	"time"
@@ -961,19 +962,35 @@ func sanitizeCanvaEmailHTML(source string) (string, error) {
 	policy := bluemonday.NewPolicy()
 	policy.AllowElements(
 		"html", "head", "body", "title", "meta", "div", "span", "p", "br", "hr",
-		"h1", "h2", "h3", "h4", "strong", "b", "em", "i", "u", "s", "small",
-		"font", "table", "thead", "tbody", "tfoot", "tr", "td", "th", "a", "img",
-		"ul", "ol", "li", "blockquote",
+		"h1", "h2", "h3", "h4", "h5", "h6", "strong", "b", "em", "i", "u", "s", "small",
+		"font", "table", "caption", "colgroup", "col", "thead", "tbody", "tfoot",
+		"tr", "td", "th", "a", "img", "ul", "ol", "li", "blockquote", "center",
+		"sup", "sub",
 	)
 	policy.AllowAttrs("charset", "name", "content").OnElements("meta")
 	policy.AllowAttrs("href").OnElements("a")
 	policy.AllowAttrs("src", "alt", "width", "height").OnElements("img")
 	policy.AllowAttrs("align", "valign", "role", "width", "height", "cellpadding", "cellspacing", "border").
 		OnElements("table", "thead", "tbody", "tfoot", "tr", "td", "th", "div", "p", "img")
+	policy.AllowAttrs("span").OnElements("col", "colgroup")
+	/*
+	 * `bgcolor` et `background` : les attributs d'arrière-plan de l'e-mail.
+	 *
+	 * Outlook pour Windows ignore une bonne part du CSS mais lit ces deux-là
+	 * depuis toujours. Canva les pose sur ses blocs de couleur ; les retirer
+	 * rendait les aplats blancs. `background` porte une URL, que bluemonday ne
+	 * reconnaît pas comme telle : le motif impose donc https explicitement,
+	 * faute de quoi un `javascript:` y passerait.
+	 */
+	policy.AllowAttrs("bgcolor").Matching(regexp.MustCompile(`^#?[0-9a-zA-Z]{3,24}$`)).
+		OnElements("table", "thead", "tbody", "tfoot", "tr", "td", "th", "body")
+	policy.AllowAttrs("background").Matching(regexp.MustCompile(`^https://[^\s"'<>]+$`)).
+		OnElements("table", "td", "th", "body")
 	policy.AllowAttrs("style").OnElements(
 		"html", "body", "div", "span", "p", "h1", "h2", "h3", "h4", "strong", "b", "em",
-		"i", "u", "small", "font", "table", "thead", "tbody", "tfoot", "tr", "td", "th",
-		"a", "img", "ul", "ol", "li", "blockquote",
+		"i", "u", "small", "font", "table", "caption", "colgroup", "col", "thead",
+		"tbody", "tfoot", "tr", "td", "th", "a", "img", "ul", "ol", "li",
+		"blockquote", "center", "h5", "h6", "sup", "sub",
 	)
 	policy.AllowStyles(
 		"background", "background-color", "border", "border-bottom", "border-collapse",
@@ -983,6 +1000,29 @@ func sanitizeCanvaEmailHTML(source string) (string, error) {
 		"margin-bottom", "margin-left", "margin-right", "margin-top", "max-width",
 		"padding", "padding-bottom", "padding-left", "padding-right", "padding-top",
 		"text-align", "text-decoration", "vertical-align", "white-space", "width",
+		/*
+		 * Ajouts : la typographie et les fonds de Canva, que le nettoyage
+		 * effaçait alors que les clients de messagerie les acceptent.
+		 *
+		 * `letter-spacing` et `text-transform` portent presque toute l'allure
+		 * d'un titre Canva — sans eux, une ligne espacée en capitales revenait
+		 * en texte courant. Les propriétés de fond rendent les aplats et les
+		 * images d'arrière-plan, qui disparaissaient purement et simplement.
+		 *
+		 * Ne sont volontairement PAS ajoutées : `position`, `top`, `left`,
+		 * `z-index`, `float`, `transform` et `overflow`. Canva compose en
+		 * calques posés les uns sur les autres ; Gmail et Outlook les
+		 * suppriment. Les accepter ferait un aperçu fidèle et un e-mail faux —
+		 * le pire des deux, puisque le défaut ne se verrait qu'une fois parti.
+		 */
+		"letter-spacing", "text-transform", "text-indent", "font", "opacity",
+		"background-image", "background-position", "background-repeat", "background-size",
+		"min-width", "min-height", "max-height", "box-shadow", "table-layout",
+		"list-style", "list-style-type", "word-break", "overflow-wrap", "direction",
+		"border-bottom-color", "border-bottom-style", "border-bottom-width",
+		"border-left-color", "border-left-style", "border-left-width",
+		"border-right-color", "border-right-style", "border-right-width",
+		"border-top-color", "border-top-style", "border-top-width",
 	).Globally()
 	policy.AllowURLSchemes("https", "mailto")
 	policy.AllowRelativeURLs(false)

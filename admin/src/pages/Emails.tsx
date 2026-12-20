@@ -139,6 +139,23 @@ function canvaTemplateTarget(item: AdminEmailTemplate): AdminEmailTemplate {
   }
 }
 
+/**
+ * Ouvre un onglet maintenant, pour y poser une adresse plus tard.
+ *
+ * L'onglet doit être demandé pendant le clic : ouvert après l'attente d'un
+ * appel réseau, le navigateur ne le rattache plus à un geste et le bloque comme
+ * une fenêtre surgissante. On l'ouvre donc vide, puis on l'envoie sur Canva
+ * quand l'adresse arrive.
+ *
+ * `opener` est coupé aussitôt : sans cela, la page ouverte garde une prise sur
+ * celle du back-office et peut la faire naviguer ailleurs.
+ */
+function ouvrirOngletEnAttente(): Window | null {
+  const onglet = window.open('', '_blank')
+  if (onglet) onglet.opener = null
+  return onglet
+}
+
 /** Un modèle a-t-il un rendu HTML consultable, et par quel chemin ? */
 function sourceApercu(item: AdminEmailTemplate): 'design' | 'canva' | 'aucun' {
   const canvaHtml = item.source === 'embedded' ? item.canvaTemplateHasHTML : item.hasCanvaHTML
@@ -636,25 +653,34 @@ export default function Emails() {
   }
 
   async function createCanvaCopy(item: AdminEmailTemplate) {
+    const onglet = ouvrirOngletEnAttente()
     setCanvaBusyAction('create')
     try {
       const copy = await createAdminCanvaCopyForEmbedded(item.id)
       await reloadTemplates()
       const result = await createOrOpenAdminCanvaDesign(copy.id)
-      window.location.assign(result.editUrl)
+      // Onglet refusé par le navigateur : on bascule celui-ci, comme avant.
+      if (onglet) onglet.location.replace(result.editUrl)
+      else window.location.assign(result.editUrl)
     } catch (cause) {
+      onglet?.close()
       echec(cause, 'Impossible de créer le brouillon Canva.')
+    } finally {
       setCanvaBusyAction('')
     }
   }
 
   async function openCanvaDesign(item: AdminEmailTemplate) {
+    const onglet = ouvrirOngletEnAttente()
     setCanvaBusyAction('open')
     try {
       const result = await createOrOpenAdminCanvaDesign(canvaTemplateTarget(item).id)
-      window.location.assign(result.editUrl)
+      if (onglet) onglet.location.replace(result.editUrl)
+      else window.location.assign(result.editUrl)
     } catch (cause) {
+      onglet?.close()
       echec(cause, 'Impossible d’ouvrir le design Canva.')
+    } finally {
       setCanvaBusyAction('')
     }
   }
@@ -1268,9 +1294,26 @@ export default function Emails() {
                               : 'Il manque les identifiants Canva côté backend. Configurez les variables CANVA_* indiquées dans la documentation du backend.'}
                       </p>
 
-                      {!canvaLoading && canvaStatus?.configured && !canvaStatus.connected && (
-                        <div>
-                          <Button onClick={() => void connectCanva()}>Connecter Canva</Button>
+                      {!canvaLoading && canvaStatus?.configured && (
+                        <div className="flex flex-wrap items-center gap-3">
+                          <Button
+                            variant={canvaStatus.connected ? 'secondary' : 'primary'}
+                            onClick={() => void connectCanva()}
+                          >
+                            {canvaStatus.connected ? 'Reconnecter Canva' : 'Connecter Canva'}
+                          </Button>
+                          {canvaStatus.connected && (
+                            /* Le lien reste offert une fois connecté : un design
+                               s'ouvre avec le compte Canva du navigateur, pas
+                               avec celui qui a autorisé l'application. Quand
+                               les deux diffèrent, Canva répond 403, et
+                               reconnecter depuis le bon compte est le seul
+                               remède depuis ici. */
+                            <span className={MUTED}>
+                              À refaire si Canva refuse d’ouvrir un design : la connexion doit porter le compte
+                              avec lequel vous êtes identifiée dans ce navigateur.
+                            </span>
+                          )}
                         </div>
                       )}
 
