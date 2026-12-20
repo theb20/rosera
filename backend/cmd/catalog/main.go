@@ -36,6 +36,7 @@ const adminConfigPath = "/v1/catalog/admin-config/"
 var adminConfigKeys = map[string]struct{}{
 	"promotions": {}, "loyalty-tiers": {}, "shipping-methods": {}, "payment-methods": {},
 	"catalog-categories": {}, "collections": {}, "store-settings": {}, "content-links": {}, "samples": {}, "header-banners": {},
+	"stock-low-threshold": {},
 }
 
 type productInput struct {

@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useState, type FormEvent } from 'react'
 import { Link } from 'react-router-dom'
 import { formatPrice } from '../domain/config'
 import { CATEGORIES, PRODUCTS, replaceProducts, type Category, type CategoryDef, type Product } from '../domain/data/products'
@@ -8,7 +8,7 @@ import SourceNotice from '../ui/SourceNotice'
 import Table, { EmptyRow, Row } from '../ui/Table'
 import { Chip } from '../ui/Badge'
 import { BTN, BTN_GHOST, TD } from '../ui/tokens'
-import { Plus, Table2, Trash2 } from 'lucide-react'
+import { Check, Pencil, Plus, Table2, Trash2, X } from 'lucide-react'
 import { matches, useSearch } from '../lib/search'
 import { useAdminConfig } from '../lib/useAdminConfig'
 import { adminApi, fetchAdminProducts } from '../lib/api'
@@ -28,6 +28,12 @@ export default function Products() {
   const [error, setError] = useState('')
   const [deleteError, setDeleteError] = useState('')
   const [notice, setNotice] = useState('')
+  const [editionId, setEditionId] = useState<string | null>(null)
+  const [prixEdition, setPrixEdition] = useState('')
+  const [stockEdition, setStockEdition] = useState('')
+  const [motifStock, setMotifStock] = useState('')
+  const [savingField, setSavingField] = useState<'prix' | 'stock' | null>(null)
+  const [editError, setEditError] = useState('')
   const { query } = useSearch()
   const categoryConfig = useAdminConfig<CategoryDef[]>('catalog-categories', CATEGORIES)
   const categories = categoryConfig.value
@@ -70,6 +76,80 @@ export default function Products() {
   const archives = products.filter((p) => p.active === false).length
   const selectionVisible = liste.filter((product) => selection.has(product.id))
   const toutSelectionne = liste.length > 0 && selectionVisible.length === liste.length
+  const produitEnEdition = products.find((product) => product.id === editionId)
+
+  const ouvrirEdition = (product: Product) => {
+    setEditionId(product.id)
+    setPrixEdition(String(product.price))
+    setStockEdition(typeof product.stock === 'number' ? String(product.stock) : '')
+    setMotifStock('')
+    setEditError('')
+  }
+
+  const mettreAJourProduit = (saved: Product) => {
+    setProducts((current) => current.map((product) => product.id === saved.id ? saved : product))
+    replaceProducts(PRODUCTS.map((product) => product.id === saved.id ? saved : product))
+  }
+
+  const enregistrerPrix = async (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault()
+    if (!produitEnEdition) return
+    const price = Number(prixEdition)
+    if (!prixEdition.trim() || !Number.isSafeInteger(price) || price < 0) {
+      setEditError('Le prix doit être un nombre entier positif ou nul.')
+      return
+    }
+    setSavingField('prix')
+    setEditError('')
+    setNotice('')
+    try {
+      const saved = await adminApi<Product>(`/v1/catalog/products/${encodeURIComponent(produitEnEdition.id)}`, {
+        method: 'PUT',
+        body: JSON.stringify({ ...produitEnEdition, price }),
+      })
+      mettreAJourProduit(saved)
+      setPrixEdition(String(saved.price))
+      setNotice(`Prix de « ${saved.name} » enregistré.`)
+    } catch (cause) {
+      setEditError(cause instanceof Error ? cause.message : 'Le prix n’a pas pu être enregistré.')
+    } finally {
+      setSavingField(null)
+    }
+  }
+
+  const enregistrerStock = async (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault()
+    if (!produitEnEdition) return
+    if (produitEnEdition.variants?.length) {
+      setEditError('Les stocks des produits à variantes se modifient dans le module Stock, variante par variante.')
+      return
+    }
+    const stock = Number(stockEdition)
+    if (!stockEdition.trim() || !Number.isSafeInteger(stock) || stock < 0 || stock > 1_000_000_000 || !motifStock.trim()) {
+      setEditError('Saisissez une quantité entière valide et le motif obligatoire du mouvement.')
+      return
+    }
+    setSavingField('stock')
+    setEditError('')
+    setNotice('')
+    try {
+      const saved = await adminApi<Product>(
+        `/v1/catalog/products/${encodeURIComponent(produitEnEdition.id)}/stock`,
+        {
+          method: 'PATCH',
+          body: JSON.stringify({ stock, reason: motifStock.trim() }),
+        },
+      )
+      mettreAJourProduit(saved)
+      setStockEdition(typeof saved.stock === 'number' ? String(saved.stock) : '')
+      setMotifStock('')
+      setNotice(`Stock de « ${saved.name} » enregistré avec son mouvement.`)
+    } catch (cause) {
+      setEditError(cause instanceof Error ? cause.message : 'Le stock n’a pas pu être enregistré.')
+    } finally {
+      setSavingField(null)
+    }
+  }
 
   useEffect(() => {
     setSelection((current) => {
@@ -126,7 +206,7 @@ export default function Products() {
           <div className="flex flex-wrap items-center gap-2">
             <Link to="/produits/import" className={BTN_GHOST}>
               <Table2 size={15} aria-hidden="true" />
-              Ajout en masse
+              Import / export CSV
             </Link>
             <Link to="/produits/nouveau" className={BTN}>
               <Plus size={15} aria-hidden="true" />
@@ -138,6 +218,7 @@ export default function Products() {
       <SourceNotice source="serveur" fichier="API /v1/catalog/products · SQLite" />
       {(error || categoryConfig.error) && <p role="alert" className="mb-4 rounded border border-[#f3b4b1] bg-[#fce8e6] px-4 py-3 text-[13px] text-[#8c1d18]">{error || `Les catégories enregistrées n’ont pas pu être chargées : ${categoryConfig.error}`}</p>}
       {deleteError && <p role="alert" className="mb-4 rounded border border-[#f3b4b1] bg-[#fce8e6] px-4 py-3 text-[13px] text-[#8c1d18]">Suppression impossible : {deleteError}</p>}
+      {editError && <p role="alert" className="mb-4 rounded border border-[#f3b4b1] bg-[#fce8e6] px-4 py-3 text-[13px] text-[#8c1d18]">{editError}</p>}
       {notice && <p role="status" className="mb-4 rounded border border-filet bg-fond px-4 py-3 text-[13px] text-encre">{notice}</p>}
 
       <div className="mb-4 flex flex-wrap items-center gap-2">
@@ -216,12 +297,12 @@ export default function Products() {
       <Card flush>
         <Table
           caption="Catalogue des produits"
-          columns={['Sélection', 'Produit', 'Rayon', 'Prix', 'Note', 'Stock', 'Signes']}
+          columns={['Sélection', 'Produit', 'Rayon', 'Prix', 'Note', 'Stock', 'Signes', 'Actions']}
         >
           {loading ? (
-            <EmptyRow colSpan={7}>Chargement du catalogue…</EmptyRow>
+            <EmptyRow colSpan={8}>Chargement du catalogue…</EmptyRow>
           ) : liste.length === 0 ? (
-            <EmptyRow colSpan={7}>Aucun produit ne correspond.</EmptyRow>
+            <EmptyRow colSpan={8}>Aucun produit ne correspond.</EmptyRow>
           ) : (
             liste.map((p) => (
               <Row key={p.id}>
@@ -260,8 +341,29 @@ export default function Products() {
                 </td>
                 <td className={TD}>{categories.find((c) => c.id === p.category)?.label ?? p.category}</td>
                 <td className={TD}>
-                  {formatPrice(p.price)}
-                  {p.oldPrice && <s className="ml-2 text-[12px] text-ardoise">{formatPrice(p.oldPrice)}</s>}
+                  {editionId === p.id ? (
+                    <form onSubmit={enregistrerPrix} className="grid min-w-32 gap-2">
+                      <label className="sr-only" htmlFor={`price-${p.id}`}>Prix de {p.name}</label>
+                      <input
+                        id={`price-${p.id}`}
+                        type="number"
+                        min="0"
+                        step="1"
+                        required
+                        value={prixEdition}
+                        onChange={(event) => setPrixEdition(event.target.value)}
+                        className="h-9 w-32 rounded border border-filet bg-white px-2 text-[13px]"
+                      />
+                      <button type="submit" disabled={savingField !== null} className={`${BTN_GHOST} min-h-8 px-2 text-[12px]`}>
+                        <Check size={14} aria-hidden="true" /> {savingField === 'prix' ? 'Enregistrement…' : 'Enregistrer prix'}
+                      </button>
+                    </form>
+                  ) : (
+                    <>
+                      {formatPrice(p.price)}
+                      {p.oldPrice && <s className="ml-2 text-[12px] text-ardoise">{formatPrice(p.oldPrice)}</s>}
+                    </>
+                  )}
                 </td>
                 <td className={TD}>
                   {p.rating.toFixed(1)} <span className="text-ardoise">({p.reviews})</span>
@@ -271,7 +373,38 @@ export default function Products() {
                     `undefined` veut dire « non renseigné », pas « zéro » :
                     afficher 0 ferait croire à une rupture.
                   */}
-                  {p.stock === undefined ? <span className="text-ardoise">Non renseigné</span> : p.stock}
+                  {editionId === p.id && !p.variants?.length ? (
+                    <form onSubmit={enregistrerStock} className="grid min-w-40 gap-2">
+                      <label className="sr-only" htmlFor={`stock-${p.id}`}>Stock de {p.name}</label>
+                      <input
+                        id={`stock-${p.id}`}
+                        type="number"
+                        min="0"
+                        max="1000000000"
+                        step="1"
+                        required
+                        value={stockEdition}
+                        onChange={(event) => setStockEdition(event.target.value)}
+                        placeholder="Non renseigné"
+                        className="h-9 w-32 rounded border border-filet bg-white px-2 text-[13px]"
+                      />
+                      <label className="sr-only" htmlFor={`reason-${p.id}`}>Motif de l’ajustement de stock</label>
+                      <input
+                        id={`reason-${p.id}`}
+                        maxLength={250}
+                        required
+                        value={motifStock}
+                        onChange={(event) => setMotifStock(event.target.value)}
+                        placeholder="Motif obligatoire"
+                        className="h-9 w-40 rounded border border-filet bg-white px-2 text-[12px]"
+                      />
+                      <button type="submit" disabled={savingField !== null} className={`${BTN_GHOST} min-h-8 px-2 text-[12px]`}>
+                        <Check size={14} aria-hidden="true" /> {savingField === 'stock' ? 'Enregistrement…' : 'Enregistrer stock'}
+                      </button>
+                    </form>
+                  ) : p.stock === undefined ? (
+                    <span className="text-ardoise">Non renseigné</span>
+                  ) : p.stock}
                 </td>
                 <td className={TD}>
                   <div className="flex flex-wrap gap-1.5">
@@ -282,6 +415,34 @@ export default function Products() {
                     {p.variants && <Chip>{p.variants.length} contenances</Chip>}
                     {p.active === false && <Chip tone="alerte">Archivé</Chip>}
                   </div>
+                </td>
+                <td className={TD}>
+                  {editionId === p.id ? (
+                    <div className="grid gap-2">
+                      {p.variants?.length ? (
+                        <Link to="/stock" className="text-[12px] underline underline-offset-2">
+                          Ajuster les variantes dans Stock
+                        </Link>
+                      ) : null}
+                      <button
+                        type="button"
+                        onClick={() => { setEditionId(null); setEditError('') }}
+                        disabled={savingField !== null}
+                        className={`${BTN_GHOST} min-h-8 px-2 text-[12px]`}
+                      >
+                        <X size={14} aria-hidden="true" /> Fermer
+                      </button>
+                    </div>
+                  ) : (
+                    <button
+                      type="button"
+                      onClick={() => ouvrirEdition(p)}
+                      className={`${BTN_GHOST} min-h-8 px-2 text-[12px]`}
+                      aria-label={`Modifier prix et stock de ${p.name}`}
+                    >
+                      <Pencil size={14} aria-hidden="true" /> Modifier
+                    </button>
+                  )}
                 </td>
               </Row>
             ))

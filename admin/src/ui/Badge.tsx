@@ -10,11 +10,11 @@ import type { OrderStatus } from '../domain/lib/orders'
  * plus lourde de conséquences.
  */
 const TONS: Record<OrderStatus, string> = {
-  'en-attente': 'bg-[#fef7e0] text-[#8a6116]',
-  confirmee: 'bg-[#e8f0fe] text-[#174ea6]',
-  expediee: 'bg-[#e6f4ea] text-[#137333]',
-  livree: 'bg-[#ceead6] text-[#0d652d]',
-  annulee: 'bg-[#fce8e6] text-[#c5221f]',
+  'en-attente': 'bg-status-warning text-status-warning-text',
+  confirmee: 'bg-status-info text-status-info-text',
+  expediee: 'bg-status-success text-status-success-text',
+  livree: 'bg-status-success text-status-success-text',
+  annulee: 'bg-status-danger text-status-danger-text',
 }
 
 export function StatusBadge({ status, label }: { status: OrderStatus; label: string }) {
@@ -27,9 +27,9 @@ export function StatusBadge({ status, label }: { status: OrderStatus; label: str
 
 export function Chip({ children, tone = 'gris' }: { children: ReactNode; tone?: 'gris' | 'noir' | 'alerte' }) {
   const tons = {
-    gris: 'bg-fond text-ardoise',
-    noir: 'bg-noir text-white',
-    alerte: 'bg-[#fce8e6] text-[#c5221f]',
+    gris: 'bg-surface-muted text-ardoise',
+    noir: 'bg-accent text-accent-foreground',
+    alerte: 'bg-status-danger text-status-danger-text',
   }
   return (
     <span className={`inline-flex items-center rounded px-2 py-0.5 text-[12px] font-medium ${tons[tone]}`}>

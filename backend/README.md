@@ -112,6 +112,14 @@ contexte de build.
 - `GET /v1/admin/audit?limit=&offset=&q=` — journal paginé des actions
   enregistrées, session administrateur requise; les écritures sont générées
   par les services métier et ne sont pas acceptées directement depuis l’API.
+- `GET /v1/admin/dashboard?from=YYYY-MM-DD&to=YYYY-MM-DD&previousFrom=YYYY-MM-DD&previousTo=YYYY-MM-DD`
+  — agrégats en lecture seule du tableau de bord (commandes non annulées,
+  montants encaissés nets des remboursements, clients nouveaux/récurrents,
+  évolution quotidienne, stock suivi, paniers abandonnés, avis récents et
+  commandes en attente depuis 24 h). Les plages sont en UTC, la date de fin
+  est exclusive, chaque plage est limitée à 366 jours et la période de
+  comparaison ne peut pas chevaucher la période sélectionnée. Session
+  administrateur requise; aucune migration de schéma.
 - `GET /v1/admin/reports/orders.csv` — export CSV des commandes et lignes de
   commande enregistrées, session administrateur requise.
 - `GET /v1/admin/reports/operations.csv?resource=` — export CSV des tickets,
@@ -185,6 +193,10 @@ une fois par jour.
 - `GET /v1/orders` — liste les commandes, session administrateur requise.
 - `GET /v1/orders/{number}` — lecture par session administrateur ou par le
   jeton client transmis dans `X-Order-Access-Token` (seul son hash est stocké).
+- `GET /v1/orders/{number}/notes` et `POST /v1/orders/{number}/notes` — lecture
+  et ajout de notes internes à une commande, session administrateur requise;
+  texte limité à 2 000 caractères, historisé avec l’auteur et la date dans
+  `audit_events` (aucune migration).
 - `POST /v1/orders/{number}/returns` — demande de retour réservée à la commande
   livrée et protégée par le même jeton privé. Le motif, les précisions, une
   notification interne et une entrée d’audit sont enregistrés atomiquement;
@@ -215,8 +227,12 @@ envoyé.
 
 ## Clients
 
-- `GET /v1/customers?limit=25&offset=0&q=` — liste paginée et filtrable des
-  clients, session administrateur requise.
+- `GET /v1/customers?limit=25&offset=0&q=&tri=&statut=&etiquette=&segment=`
+  — liste paginée des clients, session administrateur requise. Les segments
+  sont calculés sans migration : `nouveau` (une seule commande non annulée
+  dans les 30 derniers jours), `recurrent` (au moins deux commandes non
+  annulées), `vip` (étiquette `VIP` explicite), `inactif` (fiche ouverte depuis
+  90 jours, sans commande non annulée dans les 90 derniers jours).
 - `POST /v1/customers` — crée ou actualise un client par adresse e-mail,
   session administrateur requise.
 

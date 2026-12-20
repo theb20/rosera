@@ -50,7 +50,7 @@ export interface AdminRoute {
  */
 export const GROUPES: Array<{ titre: string | null; items: AdminRoute[] }> = [
   {
-    titre: null,
+    titre: 'Vue d’ensemble',
     items: [
       { path: '', label: 'Tableau de bord', icon: LayoutDashboard, hint: 'L’activité de la boutique en un écran.' },
       {
@@ -62,15 +62,12 @@ export const GROUPES: Array<{ titre: string | null; items: AdminRoute[] }> = [
     ],
   },
   {
-    titre: 'Vente',
+    titre: 'Ventes & clients',
     items: [
       { path: 'commandes', label: 'Commandes', icon: ShoppingBag, hint: 'Toutes les commandes passées, et leur suivi.' },
       { path: 'clients', label: 'Clients', icon: Users, hint: 'Les personnes qui ont commandé ou ouvert un compte.' },
       { path: 'service-client', label: 'Service client', icon: Headphones, hint: 'Messages, réclamations, tickets et échanges.' },
       { path: 'retours', label: 'Retours & remboursements', icon: RotateCcw, hint: 'Demandes de retour, litiges et remboursements.' },
-      { path: 'fidelite', label: 'Fidélité', icon: Sparkles, hint: 'Paliers, avantages et points des membres.' },
-      { path: 'promotions', label: 'Promotions', icon: BadgePercent, hint: 'Codes de réduction et échantillons offerts.' },
-      { path: 'marketing', label: 'Marketing', icon: Megaphone, hint: 'Campagnes, newsletter et relance des paniers.' },
     ],
   },
   {
@@ -86,36 +83,39 @@ export const GROUPES: Array<{ titre: string | null; items: AdminRoute[] }> = [
     ],
   },
   {
-    titre: 'Approvisionnement',
+    titre: 'Marketing & fidélité',
     items: [
-      { path: 'fournisseurs', label: 'Fournisseurs', icon: Building2, hint: 'Fournisseurs, commandes, réceptions et coûts.' },
-    ],
-  },
-  {
-    titre: 'Marketing & Communication',
-    items: [
+      { path: 'fidelite', label: 'Fidélité', icon: Sparkles, hint: 'Paliers, avantages et points des membres.' },
+      { path: 'promotions', label: 'Promotions', icon: BadgePercent, hint: 'Codes de réduction et échantillons offerts.' },
+      { path: 'marketing', label: 'Marketing', icon: Megaphone, hint: 'Campagnes, newsletter et relance des paniers.' },
       { path: 'emails', label: 'Gestion des e-mails', icon: Mail, hint: 'Inventaire des modèles transactionnels et export Excel.' },
     ],
   },
   {
-    titre: 'Exploitation',
+    titre: 'Opérations',
     items: [
+      { path: 'fournisseurs', label: 'Fournisseurs', icon: Building2, hint: 'Fournisseurs, commandes, réceptions et coûts.' },
       { path: 'livraison', label: 'Livraison', icon: Truck, hint: 'Modes, délais et tarifs par pays.' },
       { path: 'paiements', label: 'Paiements', icon: CreditCard, hint: 'Moyens de paiement proposés à l’encaissement.' },
-      { path: 'contenu', label: 'Contenu', icon: FileText, hint: 'Pages éditoriales et liens du site.' },
-      { path: 'comptabilite', label: 'Comptabilité', icon: Calculator, hint: 'Dépenses enregistrées et références de facture.' },
-      { path: 'seo', label: 'SEO', icon: Search, hint: 'Métadonnées, référencement et URLs.' },
-      { path: 'personnalisation', label: 'Personnalisation', icon: Paintbrush, hint: 'Bannières, accueil et menus.' },
       { path: 'paniers-abandonnes', label: 'Paniers abandonnés', icon: ShoppingCart, hint: 'Suivi et récupération des paniers.' },
       { path: 'notifications', label: 'Notifications', icon: Bell, hint: 'E-mails, SMS et notifications internes.' },
+      { path: 'comptabilite', label: 'Comptabilité', icon: Calculator, hint: 'Dépenses enregistrées et références de facture.' },
+    ],
+  },
+  {
+    titre: 'Contenu & analyse',
+    items: [
+      { path: 'contenu', label: 'Contenu', icon: FileText, hint: 'Pages éditoriales et liens du site.' },
+      { path: 'seo', label: 'SEO', icon: Search, hint: 'Métadonnées, référencement et URLs.' },
+      { path: 'personnalisation', label: 'Personnalisation', icon: Paintbrush, hint: 'Bannières, accueil et menus.' },
       { path: 'rapports', label: 'Rapports', icon: FileBarChart, hint: 'Exports CSV des données réelles.' },
-      { path: 'integrations', label: 'Intégrations', icon: Plug, hint: 'API et services externes.' },
-      { path: 'reglages', label: 'Réglages', icon: Settings, hint: 'Identité, coordonnées, devise, mentions légales.' },
     ],
   },
   {
     titre: 'Administration',
     items: [
+      { path: 'integrations', label: 'Intégrations', icon: Plug, hint: 'API et services externes.' },
+      { path: 'reglages', label: 'Réglages', icon: Settings, hint: 'Identité, coordonnées, devise, mentions légales.' },
       { path: 'utilisateurs', label: 'Utilisateurs', icon: ShieldUser, hint: 'Comptes, employés, rôles et accès.' },
       { path: 'journal', label: 'Journal d’activité', icon: ScrollText, hint: 'Traçabilité des actions administratives.' },
     ],
@@ -129,4 +129,9 @@ export const adminPath = (path: string) => (path ? `/${path}` : '/')
 
 /** L’entrée correspondant à un chemin, pour en tirer titre et sous-titre. */
 export const routeFor = (pathname: string): AdminRoute | undefined =>
-  ROUTES_ADMIN.find((r) => adminPath(r.path) === pathname)
+  ROUTES_ADMIN
+    .filter((route) => {
+      const path = adminPath(route.path)
+      return pathname === path || (path !== '/' && pathname.startsWith(`${path}/`))
+    })
+    .sort((left, right) => adminPath(right.path).length - adminPath(left.path).length)[0]

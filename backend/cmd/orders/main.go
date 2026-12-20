@@ -258,6 +258,13 @@ func orderResource(db *database.DB) http.HandlerFunc {
 			createReturnRequest(db, w, r, parts[0])
 			return
 		}
+		if len(parts) == 2 && parts[1] == "notes" && parts[0] != "" {
+			if !requireAdmin(w, r) {
+				return
+			}
+			orderNotes(db, w, r, parts[0])
+			return
+		}
 		if len(parts) != 1 || parts[0] == "" {
 			httpx.Error(w, http.StatusNotFound, "order not found")
 			return

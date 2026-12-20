@@ -81,6 +81,7 @@ export function Courbe({
   formatAxe,
   titreComparaison,
   titreSerie = 'Période en cours',
+  labelFin = 'Aujourd’hui',
   hauteur = 230,
 }: {
   points: PointCourbe[]
@@ -89,6 +90,7 @@ export function Courbe({
   formatAxe?: (v: number) => string
   titreComparaison?: string
   titreSerie?: string
+  labelFin?: string
   hauteur?: number
 }) {
   const [ref, largeur] = useLargeur<HTMLDivElement>()
@@ -210,7 +212,7 @@ export function Courbe({
 
       <div className="mt-1 flex items-center justify-between text-[11px] text-ardoise">
         <span>{points[0]?.label}</span>
-        <span>Aujourd’hui</span>
+        <span>{labelFin}</span>
       </div>
 
       {avecRef && (

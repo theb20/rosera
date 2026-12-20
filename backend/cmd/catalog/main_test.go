@@ -172,6 +172,20 @@ func TestAdminConfigSupportsPersistentReadWriteAndReset(t *testing.T) {
 		t.Fatalf("config reset status = %d, %s", resetResponse.Code, resetResponse.Body.String())
 	}
 
+	threshold := httptest.NewRequest(http.MethodPut, adminConfigPath+"stock-low-threshold",
+		strings.NewReader(`{"value":{"threshold":8}}`))
+	threshold.Header.Set("Authorization", "Bearer valid-test-token")
+	thresholdResponse := httptest.NewRecorder()
+	mux.ServeHTTP(thresholdResponse, threshold)
+	if thresholdResponse.Code != http.StatusOK || !strings.Contains(thresholdResponse.Body.String(), `"threshold":8`) {
+		t.Fatalf("stock threshold config response = %d, %s", thresholdResponse.Code, thresholdResponse.Body.String())
+	}
+	thresholdRead := httptest.NewRecorder()
+	mux.ServeHTTP(thresholdRead, httptest.NewRequest(http.MethodGet, adminConfigPath+"stock-low-threshold", nil))
+	if thresholdRead.Code != http.StatusOK || !strings.Contains(thresholdRead.Body.String(), `"threshold":8`) {
+		t.Fatalf("persisted stock threshold response = %d, %s", thresholdRead.Code, thresholdRead.Body.String())
+	}
+
 	// Supprimer le dernier élément d'une liste envoie un tableau vide: il doit être
 	// accepté et relu tel quel, sinon la liste revient aux valeurs du code.
 	emptied := httptest.NewRequest(http.MethodPut, adminConfigPath+"collections", strings.NewReader(`{"value":[]}`))

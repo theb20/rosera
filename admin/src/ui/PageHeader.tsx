@@ -12,7 +12,7 @@ export default function PageHeader({
   return (
     <header className="mb-6 flex flex-wrap items-end justify-between gap-4">
       <div className="min-w-0">
-        <h1 className="text-[22px] font-normal text-encre">{title}</h1>
+        <h1 className="font-display text-[32px] leading-tight tracking-[-0.02em] text-encre max-sm:text-[27px]">{title}</h1>
         {subtitle && <p className="mt-1 text-[13px] text-ardoise">{subtitle}</p>}
       </div>
       {action}

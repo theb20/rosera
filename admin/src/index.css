@@ -1,52 +1,175 @@
 @import 'tailwindcss';
 
-/**
- * Back-office ROSERA.
- *
- * La console Firebase pour la charpente — barre sombre, navigation à
- * gauche en pastilles, cartes blanches sur fond gris, angles de 8 px — et
- * le noir de la maison à la place de l’ambre de Google.
- *
- * Roboto n’est pas chargée depuis Google : la pile système donne la même
- * sobriété sans requête vers un tiers, et un outil interne n’a pas besoin
- * d’une police de marque.
- */
 @theme {
-  --color-encre: #202124;
-  --color-ardoise: #5f6368;
-  --color-filet: #dadce0;
-  --color-filet-clair: #e8eaed;
-  --color-fond: #f1f3f4;
-  --color-noir: #1b1b1f;
-  --font-sans: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial,
-    sans-serif;
+  --color-encre: var(--rosera-text);
+  --color-ardoise: var(--rosera-muted);
+  --color-filet: var(--rosera-border);
+  --color-filet-clair: var(--rosera-border-soft);
+  --color-fond: var(--rosera-surface-muted);
+  --color-noir: var(--rosera-accent);
+  --color-canvas: var(--rosera-canvas);
+  --color-surface: var(--rosera-surface);
+  --color-surface-muted: var(--rosera-surface-muted);
+  --color-accent: var(--rosera-accent);
+  --color-accent-hover: var(--rosera-accent-hover);
+  --color-accent-soft: var(--rosera-accent-soft);
+  --color-accent-foreground: var(--rosera-accent-foreground);
+  --color-status-success: var(--rosera-success);
+  --color-status-success-text: var(--rosera-success-text);
+  --color-status-warning: var(--rosera-warning);
+  --color-status-warning-text: var(--rosera-warning-text);
+  --color-status-danger: var(--rosera-danger);
+  --color-status-danger-text: var(--rosera-danger-text);
+  --color-status-info: var(--rosera-info);
+  --color-status-info-text: var(--rosera-info-text);
+  --font-sans: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;
+  --font-display: 'Cormorant Garamond', Georgia, 'Times New Roman', serif;
+}
+
+:root {
+  color-scheme: light;
+  --rosera-canvas: #f6f1ee;
+  --rosera-surface: #fffdfb;
+  --rosera-surface-muted: #f0e9e5;
+  --rosera-text: #2b2428;
+  --rosera-muted: #655960;
+  --rosera-border: #ded2d5;
+  --rosera-border-soft: #ebe2e4;
+  --rosera-accent: #71364f;
+  --rosera-accent-hover: #5c2c41;
+  --rosera-accent-soft: #f2e4e9;
+  --rosera-accent-foreground: #fffdfb;
+  --rosera-success: #e2eee7;
+  --rosera-success-text: #285d43;
+  --rosera-warning: #fbf0d7;
+  --rosera-warning-text: #6d4d12;
+  --rosera-danger: #f5e4e5;
+  --rosera-danger-text: #873a44;
+  --rosera-info: #e5edf3;
+  --rosera-info-text: #35556e;
+  --rosera-shadow-card: 0 2px 6px rgb(46 26 35 / 6%), 0 1px 2px rgb(46 26 35 / 5%);
+  --rosera-shadow-overlay: 0 20px 60px rgb(28 17 23 / 24%);
+  --rosera-focus: #71364f;
+}
+
+:root[data-theme='dark'] {
+  color-scheme: dark;
+  --rosera-canvas: #191517;
+  --rosera-surface: #251f23;
+  --rosera-surface-muted: #30282d;
+  --rosera-text: #f4edf0;
+  --rosera-muted: #c4b5bc;
+  --rosera-border: #4a3b43;
+  --rosera-border-soft: #3a2f35;
+  --rosera-accent: #81425e;
+  --rosera-accent-hover: #985675;
+  --rosera-accent-soft: #3d2933;
+  --rosera-accent-foreground: #fff9fb;
+  --rosera-success: #24382e;
+  --rosera-success-text: #a9d8bb;
+  --rosera-warning: #3d3321;
+  --rosera-warning-text: #f2d48e;
+  --rosera-danger: #44272d;
+  --rosera-danger-text: #f2b4bc;
+  --rosera-info: #263342;
+  --rosera-info-text: #b6d7f2;
+  --rosera-shadow-card: 0 2px 8px rgb(0 0 0 / 22%);
+  --rosera-shadow-overlay: 0 20px 60px rgb(0 0 0 / 55%);
+  --rosera-focus: #e4a8bd;
 }
 
 html {
+  min-width: 320px;
+  background: var(--rosera-canvas);
   -webkit-font-smoothing: antialiased;
+  text-rendering: optimizeLegibility;
 }
 
 body {
   margin: 0;
-  background: var(--color-fond);
-  color: var(--color-encre);
+  background: var(--rosera-canvas);
+  color: var(--rosera-text);
   font-family: var(--font-sans);
 }
 
-/* Barre de défilement discrète, comme dans la console. */
+:root[data-theme='dark'] .bg-white {
+  background-color: var(--rosera-surface);
+}
+
+:root[data-theme='dark'] [class~='text-[#3c4043]'],
+:root[data-theme='dark'] [class~='text-[#202124]'] {
+  color: var(--rosera-text);
+}
+
+:root[data-theme='dark'] [class~='text-[#5f6368]'],
+:root[data-theme='dark'] [class~='text-[#80868b]'],
+:root[data-theme='dark'] [class~='text-[#9aa0a6]'] {
+  color: var(--rosera-muted);
+}
+
+:root[data-theme='dark'] [class~='text-[#8c1d18]'],
+:root[data-theme='dark'] [class~='text-[#c5221f]'] {
+  color: var(--rosera-danger-text);
+}
+
+:root[data-theme='dark'] [class~='bg-[#fce8e6]'] {
+  background-color: var(--rosera-danger);
+}
+
+:root[data-theme='dark'] [class~='bg-[#fffaf0]'] {
+  background-color: var(--rosera-warning);
+}
+
+:root[data-theme='dark'] [class~='border-[#f3b4b1]'] {
+  border-color: var(--rosera-danger-text);
+}
+
+:root[data-theme='dark'] input,
+:root[data-theme='dark'] select,
+:root[data-theme='dark'] textarea {
+  color-scheme: dark;
+}
+
+::selection {
+  color: var(--rosera-accent-foreground);
+  background: var(--rosera-accent);
+}
+
 *::-webkit-scrollbar {
   width: 12px;
   height: 12px;
 }
 
 *::-webkit-scrollbar-thumb {
-  background: #dadce0;
+  background: var(--rosera-border);
   border: 3px solid transparent;
   background-clip: content-box;
   border-radius: 8px;
 }
 
 *::-webkit-scrollbar-thumb:hover {
-  background: #bdc1c6;
+  background: var(--rosera-muted);
   background-clip: content-box;
+}
+
+@media print {
+  body * {
+    visibility: hidden !important;
+  }
+
+  .order-print,
+  .order-print * {
+    visibility: visible !important;
+  }
+
+  .order-print {
+    display: block !important;
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    padding: 24px;
+    background: #fff;
+    color: #111;
+    font-family: Arial, sans-serif;
+  }
 }

@@ -1,4 +1,5 @@
 import { getAdminToken } from './auth'
+import type { DashboardData, DashboardRange } from './dashboard'
 
 /**
  * Adresse du backend.
@@ -80,6 +81,16 @@ export async function downloadAdminFile(path: string, filename: string): Promise
 }
 
 export const verifyAdminSession = () => adminApi<{ email: string; name: string }>('/v1/auth/me')
+
+export const fetchAdminDashboard = (range: DashboardRange) => {
+  const query = new URLSearchParams({
+    from: range.from,
+    to: range.to,
+    previousFrom: range.previousFrom,
+    previousTo: range.previousTo,
+  })
+  return adminApi<DashboardData>(`/v1/admin/dashboard?${query.toString()}`)
+}
 
 export const fetchAdminProducts = () =>
   adminApi<{ items: import('../domain/data/products').Product[] }>('/v1/catalog/products?all=true')
@@ -281,6 +292,7 @@ export type AdminConfigKey =
   | 'content-links'
   | 'samples'
   | 'header-banners'
+  | 'stock-low-threshold'
 
 export interface AdminConfig<T> {
   value: T | null
@@ -324,12 +336,23 @@ export interface AdminCustomer {
   hasAccount: boolean
   tags: string[]
   orders: number
-  /** Somme des commandes payées, dans la devise de la boutique. */
+  /** Sommes des commandes payées, séparées par devise pour éviter les additions trompeuses. */
   spent: number
+  nonCancelledOrders: number
+  lastNonCancelledOrderAt?: string
+  spendingByCurrency: CustomerSpending[]
   lastOrderAt?: string
   /** Motif pour lequel on n’écrit plus à cette adresse. Vide si l’envoi est ouvert. */
   suppressed?: string
 }
+
+export interface CustomerSpending {
+  currency: string
+  spent: number
+  paidOrders: number
+}
+
+export type CustomerSegment = 'nouveau' | 'recurrent' | 'vip' | 'inactif'
 
 export interface CustomerNote {
   id: string
@@ -396,6 +419,7 @@ export interface CustomerFilters {
   search?: string
   statut?: CustomerStatus | ''
   etiquette?: string
+  segment?: CustomerSegment | ''
   tri?: CustomerSort
 }
 
@@ -406,10 +430,11 @@ export interface CustomerFilters {
  * un `statut` qu’il ne connaît pas, et une chaîne vide n’est pas un statut.
  */
 function customerQuery(filters: CustomerFilters, format?: 'csv'): string {
-  const { limit = 25, offset = 0, search = '', statut = '', etiquette = '', tri = 'recent' } = filters
+  const { limit = 25, offset = 0, search = '', statut = '', etiquette = '', segment = '', tri = 'recent' } = filters
   const params = new URLSearchParams({ limit: String(limit), offset: String(offset), q: search, tri })
   if (statut) params.set('statut', statut)
   if (etiquette) params.set('etiquette', etiquette)
+  if (segment) params.set('segment', segment)
   if (format) params.set('format', format)
   return `/v1/customers?${params.toString()}`
 }
