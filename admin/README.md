@@ -21,31 +21,48 @@ partagé au moment de la construction.
 
 ## Le dossier `src/domain`
 
-Copie de la couche métier de la boutique — `config.ts`, `data/`, `lib/`.
-C’est elle qui définit ce qu’est un produit, une commande, un palier de
-fidélité ; le back-office s’en sert plutôt que de redéfinir les mêmes
-formes à côté, ce qui finirait par diverger.
+Copie de formes et règles métier de la boutique — `config.ts`, `data/`,
+`lib/`. Pour les données persistées, l’API Go et SQLite partagés font
+autorité; ce dossier fournit les types et valeurs de repli du client.
 
-⚠️ **C’est une copie.** Toute évolution de ces fichiers côté boutique doit
-être reportée ici. Le jour où un serveur existera, ces types viendront de
-lui — ou d’un paquet partagé — et `src/domain` disparaîtra.
+⚠️ **C’est une copie.** Toute évolution des contrats côté boutique doit être
+reportée ici et rester compatible avec l’API; les changements de schéma
+SQLite passent par une migration backend.
 
 ## Ce que le back-office peut, et ne peut pas
 
-Il n’y a pas de serveur. Chaque écran dit d’où vient ce qu’il montre :
+Le back-office appelle l’API Go derrière la gateway; le catalogue, les
+commandes et les opérations partagent SQLite avec la boutique. Chaque écran
+doit distinguer les données du serveur de ses caches et valeurs de repli :
 
 | Source | Ce que c’est | Modifiable ici |
 |---|---|---|
-| **Lecture seule** | Écrit dans le code de la boutique (catalogue, livraison, paiements, réglages) | Non — il faut modifier le fichier puis redéployer |
-| **Données de ce navigateur** | `localStorage` de ce poste (commandes, profil) | Oui, mais visible d’ici seulement |
+| **API / serveur** | Catalogue, commandes, clients et modules persistés dans SQLite | Selon les droits et les actions exposées |
+| **Configuration JSON** | Réglages du site enregistrés dans `site_content` | Oui, mais leur effet boutique dépend de leur consommation par le storefront |
+| **Cache / préférence locale** | Cache des commandes et préférences dans `localStorage` | Local à ce navigateur; ne constitue pas la source de vérité |
 
-Le seul geste qui écrit vraiment est le changement de statut d’une
-commande. Il ne quitte pas le navigateur : aucune cliente n’est prévenue,
-aucun e-mail ne part. L’écran de la commande le dit en toutes lettres,
-pour qu’on ne croie pas avoir prévenu quelqu’un.
+L’API est la source de vérité pour les écritures métier. Les écrans doivent
+indiquer explicitement lorsqu’une action est seulement manuelle ou qu’un
+fournisseur externe (paiement, transport, e-mail) n’est pas configuré.
 
 Rien n’est inventé pour remplir un écran. Une boutique qui n’a pas vendu
 affiche zéro.
+
+## Fondations du design system
+
+Les couleurs, états, ombres et typographies sont définis par variables CSS
+dans `src/index.css`; le thème clair/sombre est choisi dans la barre
+supérieure et mémorisé sur ce navigateur. Les composants réutilisables
+(boutons, champs, badges, cartes KPI, DataTable, dialogues, toasts, états
+vides et chargement) vivent dans `src/ui`. Les formats FCFA et dates
+françaises sont centralisés dans `src/lib/formatting.ts`.
+
+Vérifications ciblées :
+
+```sh
+npm run build --prefix admin
+npm test -- admin/src/lib/formatting.test.ts admin/src/ui/DataTable.test.ts
+```
 
 ## Les écrans
 
@@ -91,9 +108,9 @@ Les contrôles sont croisés : le sous-rayon doit appartenir au rayon, le
 type au sous-rayon, le prix barré dépasser le prix de vente, et deux
 lignes du même lot ne peuvent pas porter le même identifiant.
 
-Le bouton **Importer** ne feint rien : il compte les lignes valides et
-dit que rien n’a été enregistré, le catalogue vivant dans un fichier du
-dépôt.
+Le bouton **Importer** enregistre le lot valide via l’API catalogue dans la
+base partagée; la page confirme le nombre de produits enregistrés côté
+serveur.
 
 ## Gestion des e-mails — `/emails`
 

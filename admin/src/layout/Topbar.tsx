@@ -1,10 +1,11 @@
-import { LogOut, Menu, Search } from 'lucide-react'
+import { LogOut, Menu, Moon, Search, Sun } from 'lucide-react'
 import { Link, useNavigate } from 'react-router-dom'
 import { useState } from 'react'
 import { SHOP } from '../domain/config'
 import { adminApi } from '../lib/api'
 import { clearAdminToken } from '../lib/auth'
 import { FOCUS } from '../ui/tokens'
+import { useTheme } from '../ui/ThemeProvider'
 
 /**
  * Barre supérieure noire.
@@ -24,6 +25,7 @@ export default function Topbar({
   onQuery: (v: string) => void
 }) {
   const navigate = useNavigate()
+  const { theme, toggleTheme } = useTheme()
   const [loggingOut, setLoggingOut] = useState(false)
 
   const logout = async () => {
@@ -73,6 +75,15 @@ export default function Topbar({
           />
         </label>
       </form>
+      <button
+        type="button"
+        onClick={toggleTheme}
+        className={`${FOCUS} inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-full text-white/85 transition-colors hover:bg-white/10 hover:text-white`}
+        aria-label={theme === 'dark' ? 'Activer le thème clair' : 'Activer le thème sombre'}
+        title={theme === 'dark' ? 'Thème clair' : 'Thème sombre'}
+      >
+        {theme === 'dark' ? <Sun size={18} aria-hidden="true" /> : <Moon size={18} aria-hidden="true" />}
+      </button>
       <button
         type="button"
         disabled={loggingOut}
