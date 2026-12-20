@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { lazy, Suspense } from 'react'
+import { Suspense } from 'react'
 import { Navigate, Route, Routes, useLocation } from 'react-router-dom'
 import AuthLayout from './components/AuthLayout'
 import ErrorBoundary from './components/ErrorBoundary'
@@ -14,33 +14,38 @@ import Catalog from './pages/Catalog'
 import { SmoothScroll } from './motion'
 import { ROUTES } from './routes'
 import { markContentLoaded } from './lib/appReady'
+import { lazyPage } from './lib/lazyPage'
 import { fetchProducts } from './lib/api'
 import { replaceProducts } from './data/products'
 
 /**
  * Pages chargées à la demande. Le catalogue reste dans le paquet initial —
  * c’est la porte d’entrée, la différer n’ajouterait qu’une attente.
+ *
+ * `lazyPage` plutôt que `lazy` : il recharge la page une fois si le paquet
+ * demandé n'existe plus, ce qui arrive à tout onglet resté ouvert pendant une
+ * mise en ligne. Voir `lib/lazyPage.ts`.
  */
-const Collections = lazy(() => import('./pages/Collections'))
-const ProductPage = lazy(() => import('./pages/ProductPage'))
-const Cart = lazy(() => import('./pages/Cart'))
-const Profile = lazy(() => import('./pages/Profile'))
-const Login = lazy(() => import('./pages/Login'))
-const PasswordForgot = lazy(() => import('./pages/PasswordForgot'))
-const PasswordReset = lazy(() => import('./pages/PasswordReset'))
-const CheckoutShipping = lazy(() => import('./pages/CheckoutShipping'))
-const CheckoutPayment = lazy(() => import('./pages/CheckoutPayment'))
-const OrderConfirmation = lazy(() => import('./pages/OrderConfirmation'))
-const NotFound = lazy(() => import('./pages/NotFound'))
+const Collections = lazyPage(() => import('./pages/Collections'))
+const ProductPage = lazyPage(() => import('./pages/ProductPage'))
+const Cart = lazyPage(() => import('./pages/Cart'))
+const Profile = lazyPage(() => import('./pages/Profile'))
+const Login = lazyPage(() => import('./pages/Login'))
+const PasswordForgot = lazyPage(() => import('./pages/PasswordForgot'))
+const PasswordReset = lazyPage(() => import('./pages/PasswordReset'))
+const CheckoutShipping = lazyPage(() => import('./pages/CheckoutShipping'))
+const CheckoutPayment = lazyPage(() => import('./pages/CheckoutPayment'))
+const OrderConfirmation = lazyPage(() => import('./pages/OrderConfirmation'))
+const NotFound = lazyPage(() => import('./pages/NotFound'))
 /* Pages éditoriales : destinations des liens du pied de page. */
-const Help = lazy(() => import('./pages/Help'))
-const Contact = lazy(() => import('./pages/Contact'))
-const About = lazy(() => import('./pages/About'))
-const Legal = lazy(() => import('./pages/Legal'))
-const Privacy = lazy(() => import('./pages/Privacy'))
-const Terms = lazy(() => import('./pages/Terms'))
-const Accessibility = lazy(() => import('./pages/Accessibility'))
-const TrackOrder = lazy(() => import('./pages/TrackOrder'))
+const Help = lazyPage(() => import('./pages/Help'))
+const Contact = lazyPage(() => import('./pages/Contact'))
+const About = lazyPage(() => import('./pages/About'))
+const Legal = lazyPage(() => import('./pages/Legal'))
+const Privacy = lazyPage(() => import('./pages/Privacy'))
+const Terms = lazyPage(() => import('./pages/Terms'))
+const Accessibility = lazyPage(() => import('./pages/Accessibility'))
+const TrackOrder = lazyPage(() => import('./pages/TrackOrder'))
 
 /** Réserve de la hauteur pendant le chargement d’une page, pour éviter un saut. */
 /** Renvoie `/catalogue?…` vers `/?…`, requête conservée. */

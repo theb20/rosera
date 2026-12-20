@@ -163,6 +163,7 @@ ${jsonLd.map((data) => `    ${jsonLdTag(data)}`).join('\n')}`
 
 /** Le HTML du build, débarrassé de ses balises de repli, prêt à recevoir les siennes. */
 const baseIndex = index
+  .replace(/<title\b[^>]*\bdata-seo-fallback\b[^>]*>[\s\S]*?<\/title>\s*/gi, '')
   .replace(/<[^>]+\bdata-seo-fallback\b[^>]*>\s*/g, '')
   .replace(/https:\/\/rosera\.ci/g, site)
 

@@ -134,20 +134,35 @@ function DrawerMobile({
     const numbers = gsap.utils.toArray<HTMLElement>('[data-sm-number]', root)
     const footer = root.querySelector<HTMLElement>('[data-sm-footer]')
     const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches
+
+    /*
+     * GSAP avertit dès qu'on lui donne une liste vide : « GSAP target  not
+     * found », le double espace venant du tableau vide rendu en chaîne. Le
+     * menu n'a ses intitulés et ses numéros qu'une fois ses liens montés —
+     * d'ici là `toArray` ne trouve rien, et chaque ouverture écrivait un
+     * avertissement dans la console sans que rien ne soit cassé.
+     *
+     * On ne pose donc que ce qui existe. Plutôt que d'entourer chaque appel
+     * d'un `if`, ce passe-plat le fait une fois pour toutes.
+     */
+    const poser = (cibles: HTMLElement[] | HTMLElement | null, vars: gsap.TweenVars) => {
+      if (!cibles || (Array.isArray(cibles) && cibles.length === 0)) return
+      gsap.set(cibles, vars)
+    }
     const ctx = gsap.context(() => {
       if (open) {
         if (reducedMotion) {
-          gsap.set([...layers, panel], { xPercent: 0, autoAlpha: 1 })
-          gsap.set(labels, { yPercent: 0, rotate: 0 })
-          gsap.set(numbers, { opacity: 1 })
-          if (footer) gsap.set(footer, { y: 0, opacity: 1 })
+          poser([...layers, panel], { xPercent: 0, autoAlpha: 1 })
+          poser(labels, { yPercent: 0, rotate: 0 })
+          poser(numbers, { opacity: 1 })
+          poser(footer, { y: 0, opacity: 1 })
           return
         }
 
-        gsap.set([...layers, panel], { xPercent: 100, autoAlpha: 0 })
-        gsap.set(labels, { yPercent: 140, rotate: 10 })
-        gsap.set(numbers, { opacity: 0 })
-        if (footer) gsap.set(footer, { y: 25, opacity: 0 })
+        poser([...layers, panel], { xPercent: 100, autoAlpha: 0 })
+        poser(labels, { yPercent: 140, rotate: 10 })
+        poser(numbers, { opacity: 0 })
+        poser(footer, { y: 25, opacity: 0 })
 
         const timeline = gsap.timeline()
         layers.forEach((layer, index) => {
@@ -203,10 +218,10 @@ function DrawerMobile({
       } else if (visible) {
         setVisible(false)
       } else {
-        gsap.set([...layers, panel], { xPercent: 100, autoAlpha: 0 })
-        gsap.set(labels, { yPercent: 140, rotate: 10 })
-        gsap.set(numbers, { opacity: 0 })
-        if (footer) gsap.set(footer, { y: 25, opacity: 0 })
+        poser([...layers, panel], { xPercent: 100, autoAlpha: 0 })
+        poser(labels, { yPercent: 140, rotate: 10 })
+        poser(numbers, { opacity: 0 })
+        poser(footer, { y: 25, opacity: 0 })
       }
     }, root)
 

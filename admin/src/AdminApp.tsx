@@ -1,4 +1,4 @@
-import { lazy, Suspense, useEffect, useState } from 'react'
+import { Suspense, useEffect, useState } from 'react'
 import { Navigate, Outlet, Route, Routes, useLocation } from 'react-router-dom'
 import AdminShell from './layout/AdminShell'
 import Dashboard from './pages/Dashboard'
@@ -7,6 +7,7 @@ import { clearAdminToken, getAdminToken } from './lib/auth'
 import { fetchAdminProducts, verifyAdminSession } from './lib/api'
 import { fetchOrders } from './lib/ordersAdmin'
 import { replaceProducts } from './domain/data/products'
+import { lazyPage } from './lib/lazyPage'
 
 /**
  * Le tableau de bord est dans le paquet initial : c’est l’écran d’entrée,
@@ -14,42 +15,42 @@ import { replaceProducts } from './domain/data/products'
  * demande — un gérant qui passe sa journée sur les commandes n’a aucune
  * raison de télécharger l’écran des mentions légales.
  */
-const Analytics = lazy(() => import('./pages/Analytics'))
-const Orders = lazy(() => import('./pages/Orders'))
-const OrderDetail = lazy(() => import('./pages/OrderDetail'))
-const Customers = lazy(() => import('./pages/Customers'))
-const CustomerDetail = lazy(() => import('./pages/CustomerDetail'))
-const Loyalty = lazy(() => import('./pages/Loyalty'))
-const Promotions = lazy(() => import('./pages/Promotions'))
-const ServiceClient = lazy(() => import('./pages/FeatureModules').then((m) => ({ default: m.ServiceClient })))
-const Retours = lazy(() => import('./pages/Returns'))
-const Marketing = lazy(() => import('./pages/FeatureModules').then((m) => ({ default: m.Marketing })))
-const Notifications = lazy(() => import('./pages/Notifications'))
-const Emails = lazy(() => import('./pages/Emails'))
-const Fournisseurs = lazy(() => import('./pages/FeatureModules').then((m) => ({ default: m.Fournisseurs })))
-const Utilisateurs = lazy(() => import('./pages/FeatureModules').then((m) => ({ default: m.Utilisateurs })))
-const Comptabilite = lazy(() => import('./pages/Accounting'))
-const Seo = lazy(() => import('./pages/Seo'))
-const Personnalisation = lazy(() => import('./pages/FeatureModules').then((m) => ({ default: m.Personnalisation })))
-const PaniersAbandonnes = lazy(() => import('./pages/FeatureModules').then((m) => ({ default: m.PaniersAbandonnes })))
-const Rapports = lazy(() => import('./pages/Reports'))
-const Integrations = lazy(() => import('./pages/FeatureModules').then((m) => ({ default: m.Integrations })))
-const Journal = lazy(() => import('./pages/ActivityLog'))
-const Products = lazy(() => import('./pages/Products'))
-const ProductDetail = lazy(() => import('./pages/ProductDetail'))
-const ProductNew = lazy(() => import('./pages/ProductNew'))
-const ProductImport = lazy(() => import('./pages/ProductImport'))
-const Brands = lazy(() => import('./pages/Brands'))
-const Categories = lazy(() => import('./pages/Categories'))
-const Collections = lazy(() => import('./pages/Collections'))
-const Inventory = lazy(() => import('./pages/Inventory'))
-const Portfolio = lazy(() => import('./pages/Portfolio'))
-const Reviews = lazy(() => import('./pages/Reviews'))
-const Shipping = lazy(() => import('./pages/Shipping'))
-const Payments = lazy(() => import('./pages/Payments'))
-const Content = lazy(() => import('./pages/Content'))
-const Settings = lazy(() => import('./pages/Settings'))
-const NotFound = lazy(() => import('./pages/NotFound'))
+const Analytics = lazyPage(() => import('./pages/Analytics'))
+const Orders = lazyPage(() => import('./pages/Orders'))
+const OrderDetail = lazyPage(() => import('./pages/OrderDetail'))
+const Customers = lazyPage(() => import('./pages/Customers'))
+const CustomerDetail = lazyPage(() => import('./pages/CustomerDetail'))
+const Loyalty = lazyPage(() => import('./pages/Loyalty'))
+const Promotions = lazyPage(() => import('./pages/Promotions'))
+const ServiceClient = lazyPage(() => import('./pages/FeatureModules').then((m) => ({ default: m.ServiceClient })))
+const Retours = lazyPage(() => import('./pages/Returns'))
+const Marketing = lazyPage(() => import('./pages/FeatureModules').then((m) => ({ default: m.Marketing })))
+const Notifications = lazyPage(() => import('./pages/Notifications'))
+const Emails = lazyPage(() => import('./pages/Emails'))
+const Fournisseurs = lazyPage(() => import('./pages/FeatureModules').then((m) => ({ default: m.Fournisseurs })))
+const Utilisateurs = lazyPage(() => import('./pages/FeatureModules').then((m) => ({ default: m.Utilisateurs })))
+const Comptabilite = lazyPage(() => import('./pages/Accounting'))
+const Seo = lazyPage(() => import('./pages/Seo'))
+const Personnalisation = lazyPage(() => import('./pages/FeatureModules').then((m) => ({ default: m.Personnalisation })))
+const PaniersAbandonnes = lazyPage(() => import('./pages/FeatureModules').then((m) => ({ default: m.PaniersAbandonnes })))
+const Rapports = lazyPage(() => import('./pages/Reports'))
+const Integrations = lazyPage(() => import('./pages/FeatureModules').then((m) => ({ default: m.Integrations })))
+const Journal = lazyPage(() => import('./pages/ActivityLog'))
+const Products = lazyPage(() => import('./pages/Products'))
+const ProductDetail = lazyPage(() => import('./pages/ProductDetail'))
+const ProductNew = lazyPage(() => import('./pages/ProductNew'))
+const ProductImport = lazyPage(() => import('./pages/ProductImport'))
+const Brands = lazyPage(() => import('./pages/Brands'))
+const Categories = lazyPage(() => import('./pages/Categories'))
+const Collections = lazyPage(() => import('./pages/Collections'))
+const Inventory = lazyPage(() => import('./pages/Inventory'))
+const Portfolio = lazyPage(() => import('./pages/Portfolio'))
+const Reviews = lazyPage(() => import('./pages/Reviews'))
+const Shipping = lazyPage(() => import('./pages/Shipping'))
+const Payments = lazyPage(() => import('./pages/Payments'))
+const Content = lazyPage(() => import('./pages/Content'))
+const Settings = lazyPage(() => import('./pages/Settings'))
+const NotFound = lazyPage(() => import('./pages/NotFound'))
 
 /** Réserve la hauteur pendant le chargement, pour éviter un saut. */
 function Attente() {

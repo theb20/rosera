@@ -36,6 +36,27 @@ n'est publié par défaut.
 Pour la configuration et les limites actuelles des services, voir
 [backend/README.md](./backend/README.md).
 
+## Mise en ligne
+
+La boutique et le back-office sont des applications d'une seule page servies
+par Firebase Hosting, avec une réécriture vers `index.html` pour que `/aide` ou
+`/panier` répondent.
+
+**Cette réécriture exclut volontairement les extensions de fichiers**
+(`**/!(*.js|*.css|…)` dans `firebase.json`). Sans cette exclusion, un paquet
+absent — `assets/Profile-DdAe5kJW.js` après une mise en ligne — recevait
+`index.html` avec un code 200 et le type `text/html`. Le navigateur refusait
+alors d'exécuter un module au mauvais type, et l'erreur affichée parlait de
+MIME plutôt que du fichier manquant. Avec l'exclusion, il répond 404, ce qui est
+la vérité et ce que le code sait rattraper.
+
+Car l'autre moitié est côté application : `src/lib/lazyPage.ts` recharge la page
+une fois lorsqu'un paquet différé ne se charge pas. Un onglet resté ouvert
+pendant une mise en ligne garde l'ancien `index.html`, donc d'anciens noms de
+paquets, qui n'existent plus. `index.html` n'étant jamais mis en cache (voir les
+en-têtes de `firebase.json`), le rechargement repart sur les bons noms. Un seul
+rechargement : une erreur qui persiste doit se voir, pas tourner en boucle.
+
 ## Stack
 
 - Boutique et back-office : React 19, TypeScript, Vite et Tailwind CSS.
