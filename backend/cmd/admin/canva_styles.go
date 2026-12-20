@@ -1,6 +1,7 @@
 package main
 
 import (
+	"fmt"
 	htmltemplate "html/template"
 	"regexp"
 	"sort"
@@ -92,8 +93,12 @@ var canvaMotsInterdits = []string{
 // valeurCSSSure dit si une valeur de déclaration peut être transmise.
 func valeurCSSSure(valeur string) bool {
 	minuscule := strings.ToLower(valeur)
+	// Les mots interdits sont aussi cherchés espaces retirés : les valeurs
+	// arrivent désormais avec leurs blancs ramenés à de simples espaces, et
+	// `java script:` ne doit pas passer là où `javascript:` est refusé.
+	compacte := strings.Join(strings.Fields(minuscule), "")
 	for _, interdit := range canvaMotsInterdits {
-		if strings.Contains(minuscule, interdit) {
+		if strings.Contains(minuscule, interdit) || strings.Contains(compacte, interdit) {
 			return false
 		}
 	}
@@ -146,7 +151,13 @@ func assainirStyleCanva(brut string) string {
 			continue
 		}
 		nom = strings.ToLower(strings.TrimSpace(nom))
-		valeur = strings.TrimSpace(valeur)
+		/*
+		 * Canva coupe certaines valeurs sur plusieurs lignes —
+		 * `padding:0px⏎ 0px⏎ 24px⏎ 0px`. Pour CSS, saut de ligne et tabulation
+		 * valent une espace ; la grammaire ci-dessous n'admet que l'espace, et
+		 * la marge entière tombait. On ramène donc tout blanc à une espace.
+		 */
+		valeur = strings.Join(strings.Fields(valeur), " ")
 		if nom == "" || valeur == "" {
 			continue
 		}
@@ -202,6 +213,77 @@ func assainirStylesDuDocument(source string) (string, error) {
 		return "", err
 	}
 	return sortie.String(), nil
+}
+
+/*
+ * terminerStylesEnLigne ajoute le « ; » final à chaque attribut `style`.
+ *
+ * C'est la parade au défaut de douceur décrit dans convertirCanvaEmailHTML :
+ * avec le point-virgule, la dernière déclaration est lue comme les autres. Le
+ * contenu des déclarations n'est pas touché ; leur validation reste celle
+ * d'assainirStylesDuDocument.
+ */
+func terminerStylesEnLigne(source string) (string, error) {
+	racine, err := xhtml.Parse(strings.NewReader(source))
+	if err != nil {
+		return "", err
+	}
+	parcourirCanva(racine, func(n *xhtml.Node) {
+		if n.Type != xhtml.ElementNode {
+			return
+		}
+		for index, attribut := range n.Attr {
+			if !strings.EqualFold(attribut.Key, "style") {
+				continue
+			}
+			valeur := strings.TrimSpace(attribut.Val)
+			if valeur != "" && !strings.HasSuffix(valeur, ";") {
+				valeur += ";"
+			}
+			n.Attr[index].Val = valeur
+		}
+	})
+	var sortie strings.Builder
+	if err := xhtml.Render(&sortie, racine); err != nil {
+		return "", err
+	}
+	return sortie.String(), nil
+}
+
+// declarationsVides compte, par propriété, les déclarations écrites sans
+// valeur (`padding: ;`) dans les attributs `style` du document.
+func declarationsVides(source string) map[string]int {
+	vides := map[string]int{}
+	parcourirCanva(arbreCanva(source), func(n *xhtml.Node) {
+		if n.Type != xhtml.ElementNode {
+			return
+		}
+		for _, attribut := range n.Attr {
+			if !strings.EqualFold(attribut.Key, "style") {
+				continue
+			}
+			for _, declaration := range strings.Split(attribut.Val, ";") {
+				nom, valeur, trouve := strings.Cut(declaration, ":")
+				nom = strings.ToLower(strings.TrimSpace(nom))
+				if trouve && nom != "" && strings.TrimSpace(valeur) == "" {
+					vides[nom]++
+				}
+			}
+		}
+	})
+	return vides
+}
+
+// declarationsPerdues liste les propriétés vidées entre deux états.
+func declarationsPerdues(avant, apres map[string]int) []string {
+	perdues := []string{}
+	for nom, nombre := range apres {
+		if nombre > avant[nom] {
+			perdues = append(perdues, fmt.Sprintf("%s (%d)", nom, nombre-avant[nom]))
+		}
+	}
+	sort.Strings(perdues)
+	return perdues
 }
 
 /*

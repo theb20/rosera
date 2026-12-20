@@ -1034,11 +1034,33 @@ func sanitizeCanvaEmailHTML(source string) (string, error) {
 func convertirCanvaEmailHTML(source string) (canvaEtapesConversion, error) {
 	etapes := canvaEtapesConversion{Source: source}
 	protected := canvaTemplateURLsForSanitizer.Replace(canvaBalisesCourrielCanva.Replace(source))
+	/*
+	 * douceur vide la dernière déclaration d'un attribut `style` qui ne finit
+	 * pas par « ; » dès qu'une règle de la feuille vise aussi l'élément :
+	 * `style="margin:0;padding:0"` + `body{…}` donne `padding: ;`. Canva n'écrit
+	 * jamais ce « ; » final, et sa feuille vise `body`, `table`, `p` et `span` :
+	 * fonds, centrages et largeurs maximales tombaient en silence, sans que
+	 * l'analyse de fidélité — qui part de l'état après inlining — puisse le voir.
+	 */
+	protected, err := terminerStylesEnLigne(protected)
+	if err != nil {
+		return etapes, fmt.Errorf("prepare Canva inline styles: %w", err)
+	}
+	videsAvant := declarationsVides(protected)
 	inlined, err := inliner.Inline(protected)
 	if err != nil {
 		return etapes, fmt.Errorf("inline Canva email styles: %w", err)
 	}
 	etapes.Inline = inlined
+	// Garde-fou : si l'inliner vide encore une déclaration, on refuse l'import
+	// plutôt que de publier un e-mail dégradé que l'analyse ne verrait pas.
+	if perdues := declarationsPerdues(videsAvant, declarationsVides(inlined)); len(perdues) > 0 {
+		return etapes, &canvaLayoutError{Problemes: []string{
+			"la mise en ligne des styles a vidé " + strings.Join(perdues, ", ") +
+				" ; l'import est refusé pour ne pas publier un e-mail différent de la maquette. " +
+				"La maquette Canva n'est pas en cause : signalez ce design à l'équipe technique",
+		}}
+	}
 
 	/*
 	 * Les calques de Canva deviennent des tableaux ici, entre l'inlining et le
