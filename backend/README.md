@@ -310,6 +310,72 @@ Pour livrer les e-mails en production, configurez `RESEND_API_KEY`, un
 publique réellement utilisée par le site. Sans clé Resend, aucun e-mail n'est
 envoyé et la file le marque comme abandonné plutôt que comme livré.
 
+## Avis clientes (Kundello)
+
+Les demandes d’avis — sur la boutique et sur chaque produit acheté — sont
+confiées à Kundello : la boutique lui transmet la cliente et ses articles, il
+envoie la demande, héberge les réponses et affiche les encarts. Le délai avant
+la demande et les relances se règlent dans le tableau de bord Kundello, pas
+ici.
+
+Deux variables, et rien en dur dans le code :
+
+| Variable | Rôle |
+| --- | --- |
+| `KUNDELLO_AUTH` | La valeur complète de l’en-tête `Authorization` fournie par Kundello (`Basic …`). **Secret.** |
+| `KUNDELLO_URL` | Facultative, pour pointer un autre point d’entrée que celui par défaut. Sert aux tests. |
+
+`KUNDELLO_AUTH` est liée au mot de passe du compte Kundello : le changer
+là-bas invalide cette valeur, et les demandes s’arrêtent jusqu’à ce qu’elle
+soit remplacée. Sans elle, l’intégration est simplement inactive : rien n’est
+mis en file, aucune requête ne part, et l’envoyeur le dit au démarrage. Une
+boutique qui n’a pas souscrit n’accumule donc pas des demandes qui ne
+partiraient jamais.
+
+**La demande part à la livraison, pas à l’achat.** Kundello sait attendre un
+délai après réception des données, mais ce délai court à partir du moment où
+la boutique transmet : compté depuis l’achat, il tomberait avant l’arrivée du
+colis pour une livraison lente, et une commande annulée entre-temps aurait déjà
+reçu sa demande. Conséquence à connaître : **une commande jamais passée en
+« livrée » ne déclenche aucune demande.**
+
+La transmission passe par la file `review_invitations` (migration 26), écrite
+dans la transaction de l’étape de commande et rejouée jusqu’à aboutir, pour la
+même raison que la boîte d’envoi des e-mails : un service tiers injoignable ne
+doit pas faire échouer le passage en « livrée », et une transaction annulée ne
+doit laisser aucune demande. La clé d’idempotence porte le numéro de commande :
+repasser une commande en « livrée » ne redemande pas le même avis. Après six
+essais espacés (1, 4, 9… minutes), la demande est abandonnée avec son motif,
+réponse de Kundello comprise.
+
+Une adresse en liste de suppression — rebond, plainte, désabonnement — n’est
+**pas** remise à Kundello. Un désabonnement vaut pour la boutique entière ; il
+ne doit pas suffire de confier l’adresse à un tiers pour continuer à écrire.
+
+Le `sku` transmis est l’identifiant catalogue du produit : les lignes de
+commande n’en portent pas d’autre, et c’est lui qui reste stable quand un nom
+change. Les variantes ne sont pas distinguées, l’avis portant sur le produit.
+La photo, facultative chez Kundello, n’est pas envoyée : une ligne de commande
+ne conserve pas l’URL de l’image, et aller la relire à la livraison risquerait
+de montrer celle d’une fiche modifiée depuis l’achat. Le champ `nps` n’est pas
+envoyé non plus : aucun score NPS n’a été demandé.
+
+Le script d’affichage (`widget.kundello.com/customerreviews.js`) est posé une
+seule fois, dans le `<head>` de `index.html` de la boutique. Ne pas l’installer
+ailleurs. La place et l’apparence des encarts se règlent chez Kundello.
+
+À savoir avant d’activer :
+
+- Cette intégration **transmet à un tiers** le nom, l’adresse e-mail et les
+  achats de chaque cliente livrée. C’est le principe du service, mais c’est une
+  communication de données personnelles : elle doit figurer dans la politique
+  de confidentialité de la boutique.
+- La boutique possède déjà son propre système d’avis produits
+  (`product_reviews`, modération incluse). Kundello ne le remplace pas et ne
+  s’y synchronise pas : deux jeux d’avis coexisteront, l’un hébergé ici et
+  l’autre chez Kundello. Choisir lequel s’affiche sur la fiche produit reste à
+  décider.
+
 ## Intégration Canva
 
 La page `/emails` du back-office peut créer une copie Canva liée à un modèle

@@ -235,7 +235,10 @@ func (db *DB) migrate(ctx context.Context) error {
 	if err := db.migrateVersion24(ctx); err != nil {
 		return err
 	}
-	return db.migrateVersion25(ctx)
+	if err := db.migrateVersion25(ctx); err != nil {
+		return err
+	}
+	return db.migrateVersion26(ctx)
 }
 
 func (db *DB) migrateVersion2(ctx context.Context) error {
@@ -1440,6 +1443,73 @@ func (db *DB) migrateVersion25(ctx context.Context) error {
 	}
 	if err := tx.Commit(); err != nil {
 		return fmt.Errorf("commit schema migration 25: %w", err)
+	}
+	return nil
+}
+
+/*
+ * migrateVersion26 ouvre la file des invitations à donner son avis.
+ *
+ * Les demandes d'avis partent par Kundello, un service tiers : la boutique lui
+ * transmet la cliente et ce qu'elle a acheté, lui envoie la demande et héberge
+ * les réponses. Cette table est la file d'attente de cette transmission.
+ *
+ * Elle existe plutôt qu'un appel direct au moment de la livraison, pour la
+ * même raison que la boîte d'envoi des e-mails : un service tiers
+ * momentanément injoignable ne doit pas faire échouer le passage d'une
+ * commande en « livrée ». La transmission est donc écrite dans la même
+ * transaction que l'étape, puis rejouée jusqu'à ce qu'elle aboutisse.
+ *
+ * `idempotency_key` porte le numéro de commande : rejouer une transition, ou
+ * repasser une commande en « livrée » après correction, ne demande jamais deux
+ * fois le même avis à la même cliente.
+ */
+func (db *DB) migrateVersion26(ctx context.Context) error {
+	var version int
+	if err := db.QueryRowContext(ctx, `SELECT COALESCE(MAX(version), 0) FROM schema_migrations`).Scan(&version); err != nil {
+		return fmt.Errorf("read schema version: %w", err)
+	}
+	if version >= 26 {
+		return nil
+	}
+
+	tx, err := db.BeginTx(ctx, nil)
+	if err != nil {
+		return fmt.Errorf("begin schema migration 26: %w", err)
+	}
+	defer tx.Rollback()
+
+	for _, statement := range []string{
+		`CREATE TABLE IF NOT EXISTS review_invitations (
+			id TEXT PRIMARY KEY,
+			idempotency_key TEXT NOT NULL UNIQUE,
+			service TEXT NOT NULL DEFAULT 'kundello',
+			email TEXT NOT NULL,
+			first_name TEXT NOT NULL DEFAULT '',
+			last_name TEXT NOT NULL DEFAULT '',
+			order_number TEXT NOT NULL,
+			-- Les produits tels qu'ils étaient à la livraison. Les relire dans
+			-- le catalogue au moment de l'envoi donnerait le nom d'aujourd'hui,
+			-- pas celui de ce qui a été acheté.
+			products_json TEXT NOT NULL DEFAULT '[]' CHECK(json_valid(products_json)),
+			status TEXT NOT NULL DEFAULT 'en-attente'
+				CHECK(status IN ('en-attente','envoye','abandonne')),
+			attempts INTEGER NOT NULL DEFAULT 0,
+			next_attempt_at TEXT NOT NULL,
+			last_error TEXT NOT NULL DEFAULT '',
+			created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+			updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+		)`,
+		`CREATE INDEX IF NOT EXISTS idx_review_invitations_du
+			ON review_invitations(status, next_attempt_at)`,
+		`INSERT OR IGNORE INTO schema_migrations(version) VALUES (26)`,
+	} {
+		if _, err := tx.ExecContext(ctx, statement); err != nil {
+			return fmt.Errorf("apply database schema migration 26: %w", err)
+		}
+	}
+	if err := tx.Commit(); err != nil {
+		return fmt.Errorf("commit schema migration 26: %w", err)
 	}
 	return nil
 }

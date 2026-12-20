@@ -16,6 +16,7 @@ import (
 	"github.com/theb20/rosera/backend/internal/authz"
 	"github.com/theb20/rosera/backend/internal/database"
 	"github.com/theb20/rosera/backend/internal/httpx"
+	"github.com/theb20/rosera/backend/internal/kundello"
 )
 
 type Notification struct {
@@ -49,6 +50,11 @@ func main() {
 	ctx, arreter := context.WithCancel(context.Background())
 	defer arreter()
 	go envoyeur.Tourner(ctx, intervalleEnvoi)
+
+	// Les demandes d'avis partent par le même processus, et pour la même
+	// raison : une seule boucle à surveiller, la même base. Sans
+	// KUNDELLO_AUTH, Tourner se retire immédiatement en le disant.
+	go kundello.Nouveau(db.DB, kundello.ConfigurationDepuisEnv()).Tourner(ctx, intervalleAvis)
 
 	mux := http.NewServeMux()
 	mux.HandleFunc("/healthz", httpx.Health("notifications"))

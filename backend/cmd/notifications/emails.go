@@ -213,6 +213,12 @@ func demarrerEnvoyeur(db *sql.DB) *mailer.Envoyeur {
 // dans la minute, assez long pour ne pas interroger la base sans arrêt.
 const intervalleEnvoi = 15 * time.Second
 
+// intervalleAvis est plus lent que celui du courrier : une demande d'avis
+// attend de toute façon le délai réglé chez Kundello, une minute de plus ou de
+// moins ne se voit pas. Interroger la base aussi souvent que pour les e-mails
+// n'apporterait rien.
+const intervalleAvis = time.Minute
+
 /* ------------------------------------------------------------------ */
 /* Signature des webhooks (Svix, employé par Resend)                   */
 /* ------------------------------------------------------------------ */

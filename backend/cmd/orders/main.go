@@ -1194,6 +1194,7 @@ func updateOrderStatus(db *database.DB, w http.ResponseWriter, r *http.Request, 
 		return
 	}
 	mettreEnFileEtape(r.Context(), tx, order, input.Status, "")
+	mettreEnFileDemandeAvis(r.Context(), tx, order, input.Status)
 	if err := createInternalNotification(r, tx, "commande-statut", "Commande "+number+" : "+input.Status,
 		"Le statut de la commande est passé de "+current+" à "+input.Status+".", number, transitionAt); err != nil {
 		log.Printf("create status notification %s: %v", number, err)

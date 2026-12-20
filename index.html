@@ -112,6 +112,19 @@
     <meta data-seo-fallback name="twitter:image" content="https://rosera-by-skignas.web.app/imgs/og-image.jpg" />
     <meta data-seo-fallback name="twitter:image:alt" content="ROSERA — sélection beauté, maquillage, soins et parfums" />
     <title data-seo-fallback>ROSERA, maquillage, soins et parfums</title>
+
+    <!--
+      Kundello — avis boutique et avis produits.
+
+      Ce script n'est à poser qu'une fois, et nulle part ailleurs : c'est lui
+      qui affiche les encarts d'avis, dont la place et l'apparence se règlent
+      depuis le tableau de bord Kundello. Il ne collecte rien ici ; la demande
+      d'avis part du serveur à la livraison (voir backend/internal/kundello).
+
+      `async` et le chargement depuis un domaine tiers : l'encart apparaît
+      après le reste de la page plutôt que de retarder son affichage.
+    -->
+    <script type="text/javascript" src="https://widget.kundello.com/customerreviews.js" async></script>
   </head>
   <body>
     <div id="root"></div>
