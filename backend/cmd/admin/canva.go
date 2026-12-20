@@ -59,10 +59,31 @@ var (
 	canvaExportLookupIP   = net.DefaultResolver.LookupIPAddr
 )
 
+/*
+ * canvaBalisesCourrielCanva traduit les balises de fusion des exports e-mail
+ * de Canva vers les variables de ROSERA.
+ *
+ * Ces exports portent des balises de style Mailchimp — `{{ unsubscribe }}`,
+ * `{{ view_in_browser }}`. Laissées telles quelles, elles ne sont pas de
+ * simples textes inertes : `html/template` y voit l'appel d'une fonction qui
+ * n'existe pas et refuse le gabarit, donc l'e-mail ne part pas. Le lien de
+ * désabonnement a un équivalent chez nous ; les deux autres n'en ont pas et
+ * deviennent le site, faute de mieux.
+ */
+var canvaBalisesCourrielCanva = strings.NewReplacer(
+	"{{ unsubscribe }}", "{{.UnsubscribeURL}}",
+	"{{unsubscribe}}", "{{.UnsubscribeURL}}",
+	"{{ update_preferences }}", "{{.UnsubscribeURL}}",
+	"{{update_preferences}}", "{{.UnsubscribeURL}}",
+	"{{ view_in_browser }}", "{{.SiteURL}}",
+	"{{view_in_browser}}", "{{.SiteURL}}",
+)
+
 var canvaTemplateURLsForSanitizer = strings.NewReplacer(
 	"{{.SiteURL}}", "https://rosera-template.invalid/__SITE_URL__",
 	"{{.ActionURL}}", "https://rosera-template.invalid/__ACTION_URL__",
 	"{{.Data.ActionURL}}", "https://rosera-template.invalid/__DATA_ACTION_URL__",
+	"{{.UnsubscribeURL}}", "https://rosera-template.invalid/__UNSUBSCRIBE_URL__",
 	// Le préfixe `mailto:` fait partie des deux côtés du remplacement.
 	// Sans lui à l'aller, un `{{.ContactEmail}}` écrit comme simple texte dans
 	// la maquette revenait du nettoyage en « mailto:{{.ContactEmail}} » :
@@ -76,6 +97,7 @@ var canvaTemplateURLsAfterSanitizer = strings.NewReplacer(
 	"https://rosera-template.invalid/__SITE_URL__", "{{.SiteURL}}",
 	"https://rosera-template.invalid/__ACTION_URL__", "{{.ActionURL}}",
 	"https://rosera-template.invalid/__DATA_ACTION_URL__", "{{.Data.ActionURL}}",
+	"https://rosera-template.invalid/__UNSUBSCRIBE_URL__", "{{.UnsubscribeURL}}",
 	"mailto:rosera-template@example.invalid", "mailto:{{.ContactEmail}}",
 )
 
@@ -1011,7 +1033,7 @@ func sanitizeCanvaEmailHTML(source string) (string, error) {
 // intermédiaires, pour que le diagnostic puisse les comparer.
 func convertirCanvaEmailHTML(source string) (canvaEtapesConversion, error) {
 	etapes := canvaEtapesConversion{Source: source}
-	protected := canvaTemplateURLsForSanitizer.Replace(source)
+	protected := canvaTemplateURLsForSanitizer.Replace(canvaBalisesCourrielCanva.Replace(source))
 	inlined, err := inliner.Inline(protected)
 	if err != nil {
 		return etapes, fmt.Errorf("inline Canva email styles: %w", err)
@@ -1034,6 +1056,16 @@ func convertirCanvaEmailHTML(source string) (canvaEtapesConversion, error) {
 	normalized, err := normalizeCanvaLayout(inlined)
 	if err != nil {
 		return etapes, err
+	}
+	/*
+	 * Les styles sont validés ici, et non par bluemonday : sa grammaire ignore
+	 * les directives `mso-*` d'Outlook et les préfixes vendeur, qu'elle jette
+	 * alors en silence. Voir canva_styles.go pour la liste blanche et la
+	 * grammaire de valeurs appliquées.
+	 */
+	normalized, err = assainirStylesDuDocument(normalized)
+	if err != nil {
+		return etapes, fmt.Errorf("sanitize Canva inline styles: %w", err)
 	}
 	etapes.Normalise = normalized
 
@@ -1064,48 +1096,31 @@ func convertirCanvaEmailHTML(source string) (canvaEtapesConversion, error) {
 		OnElements("table", "thead", "tbody", "tfoot", "tr", "td", "th", "body")
 	policy.AllowAttrs("background").Matching(regexp.MustCompile(`^https://[^\s"'<>]+$`)).
 		OnElements("table", "td", "th", "body")
-	policy.AllowAttrs("style").OnElements(
+	/*
+	 * Le `style` arrive déjà assaini : bluemonday ne vérifie plus que la forme
+	 * générale de l'attribut. Lui confier la validation des déclarations
+	 * reviendrait à reperdre tout ce que `assainirStylesDuDocument` protège.
+	 */
+	policy.AllowAttrs("style").Matching(canvaStyleFinal).OnElements(
 		"html", "body", "div", "span", "p", "h1", "h2", "h3", "h4", "strong", "b", "em",
 		"i", "u", "small", "font", "table", "caption", "colgroup", "col", "thead",
 		"tbody", "tfoot", "tr", "td", "th", "a", "img", "ul", "ol", "li",
 		"blockquote", "center", "h5", "h6", "sup", "sub",
 	)
-	policy.AllowStyles(
-		"background", "background-color", "border", "border-bottom", "border-collapse",
-		"border-color", "border-left", "border-radius", "border-right", "border-spacing",
-		"border-style", "border-top", "border-width", "color", "display", "font-family",
-		"font-size", "font-style", "font-weight", "height", "line-height", "margin",
-		"margin-bottom", "margin-left", "margin-right", "margin-top", "max-width",
-		"padding", "padding-bottom", "padding-left", "padding-right", "padding-top",
-		"text-align", "text-decoration", "vertical-align", "white-space", "width",
-		/*
-		 * Ajouts : la typographie et les fonds de Canva, que le nettoyage
-		 * effaçait alors que les clients de messagerie les acceptent.
-		 *
-		 * `letter-spacing` et `text-transform` portent presque toute l'allure
-		 * d'un titre Canva — sans eux, une ligne espacée en capitales revenait
-		 * en texte courant. Les propriétés de fond rendent les aplats et les
-		 * images d'arrière-plan, qui disparaissaient purement et simplement.
-		 *
-		 * Ne sont volontairement PAS ajoutées : `position`, `top`, `left`,
-		 * `z-index`, `float`, `transform` et `overflow`. Canva compose en
-		 * calques posés les uns sur les autres ; Gmail et Outlook les
-		 * suppriment. Les accepter ferait un aperçu fidèle et un e-mail faux —
-		 * le pire des deux, puisque le défaut ne se verrait qu'une fois parti.
-		 */
-		"letter-spacing", "text-transform", "text-indent", "font", "opacity",
-		"background-image", "background-position", "background-repeat", "background-size",
-		"min-width", "min-height", "max-height", "box-shadow", "table-layout",
-		"list-style", "list-style-type", "word-break", "overflow-wrap", "direction",
-		"border-bottom-color", "border-bottom-style", "border-bottom-width",
-		"border-left-color", "border-left-style", "border-left-width",
-		"border-right-color", "border-right-style", "border-right-width",
-		"border-top-color", "border-top-style", "border-top-width",
-	).Globally()
 	policy.AllowURLSchemes("https", "mailto")
 	policy.AllowRelativeURLs(false)
 	sanitized := canvaTemplateURLsAfterSanitizer.Replace(policy.Sanitize(normalized))
 	etapes.Nettoye = sanitized
+	/*
+	 * Dernier verrou : le résultat doit être un gabarit Go valide.
+	 *
+	 * Une balise de fusion inconnue — `{{ quelque_chose }}` — passe tous les
+	 * contrôles précédents puis fait échouer le rendu au moment de l'envoi,
+	 * c'est-à-dire trop tard. Mieux vaut refuser l'import en la nommant.
+	 */
+	if err := verifierGabaritCanva(sanitized); err != nil {
+		return etapes, err
+	}
 	if strings.TrimSpace(sanitized) == "" || countHTMLTags(source, "img") != countHTMLTags(sanitized, "img") ||
 		!canvaImageSourcesAreSafe(source) {
 		return etapes, errors.New("Canva export contains unsupported or unsafe image resources")

@@ -88,17 +88,24 @@ func TestFideliteSignaleUnePropriétéPerdue(t *testing.T) {
 	}
 }
 
-// Une couleur qui n'arrive pas jusqu'à l'e-mail est une panne visible.
+/*
+ * Une couleur qui n'arrive pas jusqu'à l'e-mail est une panne visible.
+ *
+ * L'analyse est éprouvée directement sur ses deux entrées : c'est elle que
+ * l'on teste ici, pas la chaîne de conversion, qui a ses propres tests.
+ */
 func TestFideliteSignaleUneCouleurPerdue(t *testing.T) {
-	source := `<html><head><style>
-	.page{position:relative;width:600px;height:200px;background-color:#FFF}
-	.layer{position:absolute}
-	.titre{left:60px;top:40px;width:480px;height:40px;color:color-mix(in srgb,#430608,#FFF)}
-	</style></head><body><div class="page">
-	<div class="layer titre">Bonjour</div></div></body></html>`
-	rapport := fideliteDe(t, source)
+	rapport := analyserFideliteCanva(canvaEtapesConversion{
+		Inline: `<html><body><table width="100%"><tr><td style="background-color: #430608">` +
+			`<span style="color: #FFFFFF">Soldes</span></td></tr></table></body></html>`,
+		Nettoye: `<html><body><table width="100%"><tr><td>` +
+			`<span style="color: #FFFFFF">Soldes</span></td></tr></table></body></html>`,
+	})
 	if !strings.Contains(libelles(rapport.AVerifier), "Couleur") {
 		t.Errorf("une couleur non transmise devrait être signalée : %s", libelles(rapport.AVerifier))
+	}
+	if !strings.Contains(libelles(rapport.AVerifier), "#430608") {
+		t.Errorf("la couleur perdue devrait être nommée : %s", libelles(rapport.AVerifier))
 	}
 }
 

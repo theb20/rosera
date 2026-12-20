@@ -1,0 +1,92 @@
+<!DOCTYPE html>
+<!--
+  Fixture : export Canva déjà au format e-mail.
+
+  C'est l'autre forme d'export, et la plus courante en pratique : pas de
+  calques en position absolue, mais une imbrication de tableaux avec les
+  directives `mso-*` que lit Outlook, des balises de fusion de style Mailchimp
+  et des angles arrondis coin par coin.
+
+  Aucune donnée réelle. Cette maquette ne passe pas par le convertisseur de
+  calques — il n'y en a aucun — et tout dépend donc du nettoyage des styles.
+-->
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<title>Nouveautés ROSERA</title>
+<style>
+  body { margin: 0; padding: 0; -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
+  table { border-collapse: collapse; mso-table-lspace: 0pt; mso-table-rspace: 0pt; }
+  @media only screen and (max-width: 600px) {
+    .colonne { width: 100% !important; display: block !important; }
+  }
+</style>
+</head>
+<body style="margin:0;padding:0;background-color:#FCE4E3;-webkit-text-size-adjust:100%">
+  <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0"
+         bgcolor="#FCE4E3" style="mso-table-lspace:0pt;mso-table-rspace:0pt;border-collapse:collapse">
+    <tr>
+      <td align="center" style="padding:24px 12px;mso-line-height-rule:exactly">
+        <table role="presentation" width="600" cellpadding="0" cellspacing="0" border="0" align="center"
+               style="width:600px;max-width:600px;margin:0 auto;mso-table-lspace:0pt;mso-table-rspace:0pt">
+          <tr>
+            <td align="center" style="padding:0 0 16px 0;mso-line-height-alt:0">
+              <a href="{{ view_in_browser }}" style="color:#8A6B76;font-size:11px;text-decoration:underline">
+                Afficher dans le navigateur
+              </a>
+            </td>
+          </tr>
+          <tr>
+            <td align="center" style="padding:0 0 24px 0">
+              <img src="https://static.canva.example/rosera-logo.png" alt="ROSERA" width="150" height="40"
+                   style="display:block;border:0;max-width:100%;height:auto">
+            </td>
+          </tr>
+          <tr>
+            <td align="center" bgcolor="#FFFFFF"
+                style="padding:32px 28px;background:#ffffff none no-repeat;word-wrap:break-word;
+                       border-top-left-radius:12px;border-top-right-radius:12px;
+                       border-bottom-left-radius:12px;border-bottom-right-radius:12px;
+                       border-top:0px solid transparent;mso-padding-alt:32px 28px">
+              <h1 style="margin:0 0 12px 0;font-family:'Canva Sans',sans-serif;font-size:28px;
+                         line-height:1.25;letter-spacing:0.08em;text-transform:uppercase;color:#430608;
+                         mso-line-height-rule:exactly">
+                Bonjour {{.FirstName}}
+              </h1>
+              <p style="margin:0;font-family:'Canva Sans',sans-serif;font-size:15px;line-height:1.7;
+                        color:#5A3340;word-wrap:break-word;mso-line-height-alt:26px">
+                Votre sélection de la saison vous attend dans votre espace.
+              </p>
+            </td>
+          </tr>
+          <tr>
+            <td align="center" style="padding:24px 0 0 0">
+              <table role="presentation" cellpadding="0" cellspacing="0" border="0" align="center"
+                     style="mso-table-lspace:0pt;mso-table-rspace:0pt">
+                <tr>
+                  <td align="center" bgcolor="#430608" height="48"
+                      style="background-color:#430608;border-radius:24px;height:48px;
+                             mso-padding-alt:0 28px;box-sizing:border-box">
+                    <a href="{{.ActionURL}}"
+                       style="display:block;padding:0 28px;line-height:48px;color:#FFFFFF;
+                              font-family:'Canva Sans',sans-serif;font-size:14px;
+                              letter-spacing:0.08em;text-transform:uppercase;text-decoration:none">
+                      Voir mon espace
+                    </a>
+                  </td>
+                </tr>
+              </table>
+            </td>
+          </tr>
+          <tr>
+            <td align="center" style="padding:28px 0 0 0;font-size:11px;color:#8A6B76;
+                                      font-family:'Canva Sans',sans-serif;line-height:1.6">
+              {{.ShopName}} — <a href="{{ unsubscribe }}" style="color:#8A6B76">Se désabonner</a>
+            </td>
+          </tr>
+        </table>
+      </td>
+    </tr>
+  </table>
+</body>
+</html>

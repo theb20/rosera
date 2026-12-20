@@ -314,6 +314,44 @@ l’import. **L’aperçu du back-office affiche exactement le HTML qui part à
 l’envoi** — les deux passent par `RendreCanva` sur le contenu stocké ; aucun
 style n’est autorisé pour la seule iframe.
 
+### Deux formes d’export, un seul nettoyage
+
+Canva produit deux sortes de HTML, et l’import doit tenir les deux :
+
+- une **page en calques**, chaque élément en `position: absolute`. C’est elle
+  que le convertisseur traduit en tableaux (section précédente) ;
+- un **e-mail déjà en tableaux**, avec les directives `mso-*` d’Outlook et des
+  balises de fusion de style Mailchimp. Le convertisseur n’y touche pas — il
+  n’y a aucun calque — et tout dépend alors du nettoyage des styles.
+
+Pour cette seconde forme, la validation CSS ne passe plus par bluemonday
+(`cmd/admin/canva_styles.go`). Sa grammaire ne connaît que des propriétés
+standard et jetait donc en silence tout ce qui fait un e-mail : `mso-table-lspace`
+et `mso-table-rspace`, qui suppriment l’espacement qu’Outlook ajoute autour des
+tableaux ; `mso-line-height-rule` et `mso-padding-alt` ; les préfixes vendeur
+comme `-webkit-text-size-adjust`, qui empêchent iOS de regrossir le texte ;
+`word-wrap` ; les angles arrondis coin par coin ; et des valeurs courantes comme
+`border: 0px solid transparent`. Leur perte se voyait dans Outlook seulement,
+donc jamais dans l’aperçu.
+
+La protection ne faiblit pas, elle change de main : liste blanche de propriétés,
+grammaire de valeurs stricte, et refus de `expression()`, `behavior`,
+`-moz-binding`, `javascript:`, `@import` et `data:`. Une `url()` n’est acceptée
+qu’en HTTPS. bluemonday garde la main sur les éléments, les attributs et les URL,
+et vérifie encore la forme générale de l’attribut `style`.
+
+Les balises de fusion de Canva sont traduites : `{{ unsubscribe }}` et
+`{{ update_preferences }}` deviennent `{{.UnsubscribeURL}}`,
+`{{ view_in_browser }}` devient `{{.SiteURL}}`. Ce n’est pas cosmétique —
+`html/template` voit dans `{{ unsubscribe }}` l’appel d’une fonction inexistante
+et refuse le gabarit, donc l’e-mail ne partirait pas. Toute autre balise
+inconnue **fait échouer l’import** avec un message qui la nomme, plutôt que
+d’enregistrer un modèle qui cassera à l’envoi.
+
+**Limite connue** : l’analyse de fidélité compare la maquette *après* l’inlining
+au HTML final. Ce que l’inliner lui-même écarte en amont lui échappe donc — par
+exemple `-webkit-text-size-adjust`, que douceur ne reporte pas toujours.
+
 ### Diagnostiquer un import
 
 Le bouton **Diagnostic** de l’onglet Canva rejoue la chaîne complète sans rien
