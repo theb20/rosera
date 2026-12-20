@@ -16,6 +16,7 @@ import {
   Paintbrush,
   Plug,
   RotateCcw,
+  Scale,
   ScrollText,
   Search,
   ShieldUser,
@@ -100,6 +101,7 @@ export const GROUPES: Array<{ titre: string | null; items: AdminRoute[] }> = [
       { path: 'paniers-abandonnes', label: 'Paniers abandonnés', icon: ShoppingCart, hint: 'Suivi et récupération des paniers.' },
       { path: 'notifications', label: 'Notifications', icon: Bell, hint: 'E-mails, SMS et notifications internes.' },
       { path: 'comptabilite', label: 'Comptabilité', icon: Calculator, hint: 'Dépenses enregistrées et références de facture.' },
+      { path: 'registre-financier', label: 'Registre financier', icon: Scale, hint: 'Toutes les entrées et sorties, avec leur état.' },
     ],
   },
   {

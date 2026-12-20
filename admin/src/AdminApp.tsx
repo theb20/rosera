@@ -30,6 +30,7 @@ const Emails = lazyPage(() => import('./pages/Emails'))
 const Fournisseurs = lazyPage(() => import('./pages/FeatureModules').then((m) => ({ default: m.Fournisseurs })))
 const Utilisateurs = lazyPage(() => import('./pages/FeatureModules').then((m) => ({ default: m.Utilisateurs })))
 const Comptabilite = lazyPage(() => import('./pages/Accounting'))
+const RegistreFinancier = lazyPage(() => import('./pages/FinancialLedger'))
 const Seo = lazyPage(() => import('./pages/Seo'))
 const Personnalisation = lazyPage(() => import('./pages/FeatureModules').then((m) => ({ default: m.Personnalisation })))
 const PaniersAbandonnes = lazyPage(() => import('./pages/FeatureModules').then((m) => ({ default: m.PaniersAbandonnes })))
@@ -156,6 +157,7 @@ export default function AdminApp() {
           <Route path="paiements" element={<Payments />} />
           <Route path="contenu" element={<Content />} />
           <Route path="comptabilite" element={<Comptabilite />} />
+          <Route path="registre-financier" element={<RegistreFinancier />} />
           <Route path="seo" element={<Seo />} />
           <Route path="personnalisation" element={<Personnalisation />} />
           <Route path="paniers-abandonnes" element={<PaniersAbandonnes />} />
