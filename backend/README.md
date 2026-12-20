@@ -348,6 +348,18 @@ et refuse le gabarit, donc l’e-mail ne partirait pas. Toute autre balise
 inconnue **fait échouer l’import** avec un message qui la nomme, plutôt que
 d’enregistrer un modèle qui cassera à l’envoi.
 
+Les requêtes `@media` sont conservées (`cmd/admin/canva_media.go`). Elles ne
+peuvent pas être repliées dans un attribut `style` — elles ne valent qu’à
+certaines tailles d’écran — et disparaissaient donc avec le bloc `<style>` :
+un tableau figé à 600 px sur un téléphone de 375 px donnait un défilement
+horizontal. Elles sont relevées avant le nettoyage, validées avec la même
+liste blanche que les styles en ligne, puis réinsérées dans un unique `<style>`.
+Deux différences avec les styles en ligne : `!important` est conservé, sans
+quoi une règle de feuille ne battrait pas le style en ligne du même élément ;
+et les sélecteurs sont validés à leur tour, un `<style>` étant rendu sans
+échappement. L’attribut `class` est désormais conservé lui aussi — sans cible,
+ces règles ne s’appliqueraient à rien.
+
 **Limite connue** : l’analyse de fidélité compare la maquette *après* l’inlining
 au HTML final. Ce que l’inliner lui-même écarte en amont lui échappe donc — par
 exemple `-webkit-text-size-adjust`, que douceur ne reporte pas toujours.

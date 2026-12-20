@@ -1046,6 +1046,12 @@ func convertirCanvaEmailHTML(source string) (canvaEtapesConversion, error) {
 	if err != nil {
 		return etapes, fmt.Errorf("prepare Canva inline styles: %w", err)
 	}
+	/*
+	 * Les `@media` sont relevées avant l'inlining, tant que les blocs
+	 * `<style>` existent : elles ne peuvent pas être repliées dans un attribut
+	 * et seraient perdues avec le bloc. Voir canva_media.go.
+	 */
+	feuilleMedia := extraireMediaCanva(protected)
 	videsAvant := declarationsVides(protected)
 	inlined, err := inliner.Inline(protected)
 	if err != nil {
@@ -1119,6 +1125,20 @@ func convertirCanvaEmailHTML(source string) (canvaEtapesConversion, error) {
 	policy.AllowAttrs("background").Matching(regexp.MustCompile(`^https://[^\s"'<>]+$`)).
 		OnElements("table", "td", "th", "body")
 	/*
+	 * `class` est conservé pour que les requêtes `@media` réinsérées aient une
+	 * cible. Sans lui, le bloc `<style>` ne s'appliquerait à rien et l'e-mail
+	 * resterait figé à sa largeur d'ordinateur sur un téléphone. L'attribut ne
+	 * porte ni URL ni code ; le motif interdit malgré tout tout caractère qui
+	 * n'appartient pas à un nom de classe.
+	 */
+	policy.AllowAttrs("class").Matching(regexp.MustCompile(`^[-_a-zA-Z0-9 ]+$`)).OnElements(
+		"html", "body", "div", "span", "p", "h1", "h2", "h3", "h4", "h5", "h6",
+		"strong", "b", "em", "i", "u", "small", "font", "table", "caption",
+		"colgroup", "col", "thead", "tbody", "tfoot", "tr", "td", "th", "a", "img",
+		"ul", "ol", "li", "blockquote", "center", "sup", "sub",
+	)
+
+	/*
 	 * Le `style` arrive déjà assaini : bluemonday ne vérifie plus que la forme
 	 * générale de l'attribut. Lui confier la validation des déclarations
 	 * reviendrait à reperdre tout ce que `assainirStylesDuDocument` protège.
@@ -1132,6 +1152,12 @@ func convertirCanvaEmailHTML(source string) (canvaEtapesConversion, error) {
 	policy.AllowURLSchemes("https", "mailto")
 	policy.AllowRelativeURLs(false)
 	sanitized := canvaTemplateURLsAfterSanitizer.Replace(policy.Sanitize(normalized))
+	// Le bloc `<style>` réinséré ne contient que des `@media` validées : c'est
+	// ce qui rend l'e-mail lisible sur un téléphone.
+	sanitized, err = reinsererMediaCanva(sanitized, feuilleMedia)
+	if err != nil {
+		return etapes, fmt.Errorf("restore Canva media queries: %w", err)
+	}
 	etapes.Nettoye = sanitized
 	/*
 	 * Dernier verrou : le résultat doit être un gabarit Go valide.

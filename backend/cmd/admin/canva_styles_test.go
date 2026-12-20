@@ -199,9 +199,21 @@ func TestExportCourrielCanvaGardeSesProprietesDeMessagerie(t *testing.T) {
 	}
 
 	// Et la sécurité tient toujours.
-	for _, interdit := range []string{"<script", "javascript:", "onclick", "<style"} {
+	//
+	// `<style>` ne figure plus parmi les interdits : un bloc est désormais
+	// réinséré, mais réduit aux seules requêtes `@media` validées (voir
+	// canva_media.go). On vérifie donc son contenu au lieu de son absence.
+	for _, interdit := range []string{"<script", "javascript:", "onclick"} {
 		if strings.Contains(strings.ToLower(safe), interdit) {
 			t.Errorf("%q a survécu :\n%s", interdit, safe)
+		}
+	}
+	if !strings.Contains(safe, "@media") {
+		t.Errorf("la requête @media devrait survivre pour l’affichage sur téléphone :\n%s", safe)
+	}
+	for _, interdit := range []string{"expression(", "@import", "behavior"} {
+		if strings.Contains(strings.ToLower(safe), interdit) {
+			t.Errorf("%q ne devrait jamais entrer dans le bloc <style> :\n%s", interdit, safe)
 		}
 	}
 

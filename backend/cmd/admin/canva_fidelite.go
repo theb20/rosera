@@ -116,7 +116,11 @@ func analyserFideliteCanva(etapes canvaEtapesConversion) canvaFidelite {
 				"les cercles et rectangles unis sont convertis en cellules colorées, les autres doivent " +
 				"devenir des images dans Canva"
 			rapport.Attendues = append(rapport.Attendues, perte)
-		case "script", "style", "iframe", "canvas", "video":
+		case "style":
+			perte.Detail = "les règles ordinaires sont repliées dans les attributs ; " +
+				"seules les requêtes @media sont réinsérées, dans un bloc validé"
+			rapport.Attendues = append(rapport.Attendues, perte)
+		case "script", "iframe", "canvas", "video":
 			perte.Detail = "retiré par sécurité ou faute de support en e-mail"
 			rapport.Attendues = append(rapport.Attendues, perte)
 		}
