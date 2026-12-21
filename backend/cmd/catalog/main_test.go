@@ -318,6 +318,12 @@ func TestProductCRUDRequiresAdminForWrites(t *testing.T) {
 	mux.HandleFunc(productPath, products(db))
 	mux.HandleFunc(productPath+"/", products(db))
 
+	initialList := httptest.NewRecorder()
+	mux.ServeHTTP(initialList, httptest.NewRequest(http.MethodGet, productPath, nil))
+	if initialList.Code != http.StatusOK || !strings.Contains(initialList.Body.String(), `"total":0`) {
+		t.Fatalf("initial product list status=%d body=%s", initialList.Code, initialList.Body.String())
+	}
+
 	createBody := `{"id":"demo-product","name":"Real record","brand":"Rosera","category":"soin","price":15000,"oldPrice":18000,"rating":4.5,"reviews":12,"stock":3,"active":true,"tint":["#fff","#000"],"seoTitle":"Produit SEO","seoDescription":"Description SEO","images":["/images/produit.webp"],"highlights":["Hydratant"],"ingredients":"Aqua","usage":"Appliquer le matin","story":[{"image":"/images/story.webp","alt":"Produit","title":"Le rituel","text":"Un texte de présentation."}],"variants":[{"id":"50ml","label":"50 ml","price":15000,"oldPrice":18000,"stock":3}],"collection":"rituel-clair"}`
 	unauthorized := httptest.NewRequest(http.MethodPost, productPath, strings.NewReader(createBody))
 	unauthorizedResponse := httptest.NewRecorder()
@@ -371,6 +377,11 @@ func TestProductCRUDRequiresAdminForWrites(t *testing.T) {
 		updated["story"].([]any)[0].(map[string]any)["text"] != "Un nouveau texte." ||
 		updated["collection"] != "peau-nue" || updated["active"] != true {
 		t.Fatalf("product fields were not round-tripped: %s", updateResponse.Body.String())
+	}
+	updatedList := httptest.NewRecorder()
+	mux.ServeHTTP(updatedList, httptest.NewRequest(http.MethodGet, productPath, nil))
+	if !strings.Contains(updatedList.Body.String(), `"name":"Updated record"`) {
+		t.Fatalf("product update left stale catalog cache: %s", updatedList.Body.String())
 	}
 
 	remove := httptest.NewRequest(http.MethodDelete, productPath+"/demo-product", nil)

@@ -17,8 +17,15 @@ func CachedJSON(w http.ResponseWriter, r *http.Request, status int, value any, c
 		return
 	}
 
+	CachedResponse(w, r, status, body, ResponseETag(body), cacheControl)
+}
+
+func ResponseETag(body []byte) string {
 	sum := sha256.Sum256(body)
-	etag := fmt.Sprintf(`W/"%x"`, sum)
+	return fmt.Sprintf(`W/"%x"`, sum)
+}
+
+func CachedResponse(w http.ResponseWriter, r *http.Request, status int, body []byte, etag, cacheControl string) {
 	w.Header().Set("Cache-Control", cacheControl)
 	w.Header().Set("ETag", etag)
 	addVary(w.Header(), "Accept-Encoding")

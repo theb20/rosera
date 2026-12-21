@@ -11,6 +11,7 @@ import StarRating from './StarRating'
 import Logo from './Logo'
 import Card from './Card'
 import Handwriting from './Handwriting'
+import ResponsiveImage from './ResponsiveImage'
 
 export { StarRating }
 
@@ -283,8 +284,28 @@ export function HeroCarousel({
             inert={index !== activeIndex}
           >
             {item.type === 'video'
-              ? <video className="absolute inset-0 h-full w-full object-cover" src={item.src} autoPlay muted loop playsInline aria-label={item.alt} />
-              : <img className="absolute inset-0 h-full w-full object-cover" src={item.src} alt={item.alt ?? ''} />}
+              ? (
+                <video
+                  className="absolute inset-0 h-full w-full object-cover"
+                  src={item.src}
+                  autoPlay={index === activeIndex}
+                  muted
+                  loop
+                  playsInline
+                  preload={index === activeIndex ? 'auto' : 'none'}
+                  aria-label={item.alt}
+                />
+              )
+              : (
+                <ResponsiveImage
+                  className="absolute inset-0 h-full w-full object-cover"
+                  src={item.src}
+                  alt={item.alt ?? ''}
+                  loading={index === 0 ? 'eager' : 'lazy'}
+                  fetchPriority={index === 0 ? 'high' : 'auto'}
+                  sizes="100vw"
+                />
+              )}
             {/* Voile de lisibilité : assombrit le bas (texte mobile pleine largeur)
                 puis renforce le coin droit, où se trouve le bloc sur desktop. */}
             <div className="pointer-events-none absolute inset-0 bg-gradient-to-t from-black/50 via-black/0 via-45% to-transparent" />

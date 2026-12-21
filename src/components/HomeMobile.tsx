@@ -6,6 +6,7 @@ import type { BackgroundMedia } from '../data/home'
 import { CATEGORIES, getDefaultShadeProduct, getShadeProducts, type Product } from '../data/products'
 import { useCart } from '../context/CartContext'
 import ProductVisual from './ProductVisual'
+import ResponsiveImage from './ResponsiveImage'
 
 /**
  * La page d’accueil sur téléphone.
@@ -98,9 +99,25 @@ function HeroCompact({ media }: { media: BackgroundMedia[] }) {
             inert={index !== Math.min(actif, nombre - 1)}
           >
             {item.type === 'video' ? (
-              <video className="h-full w-full object-cover" src={item.src} autoPlay muted loop playsInline aria-label={item.alt} />
+              <video
+                className="h-full w-full object-cover"
+                src={item.src}
+                autoPlay={index === Math.min(actif, nombre - 1)}
+                muted
+                loop
+                playsInline
+                preload={index === Math.min(actif, nombre - 1) ? 'auto' : 'none'}
+                aria-label={item.alt}
+              />
             ) : (
-              <img className="h-full w-full object-cover" src={item.src} alt={item.alt ?? ''} />
+              <ResponsiveImage
+                className="h-full w-full object-cover"
+                src={item.src}
+                alt={item.alt ?? ''}
+                loading={index === 0 ? 'eager' : 'lazy'}
+                fetchPriority={index === 0 ? 'high' : 'auto'}
+                sizes="100vw"
+              />
             )}
           </div>
         ))}

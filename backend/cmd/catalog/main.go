@@ -596,6 +596,19 @@ func products(db *database.DB) http.HandlerFunc {
 
 		switch r.Method {
 		case http.MethodGet:
+			cacheable := r.URL.Query().Get("all") != "true"
+			cacheKey := ""
+			cacheGeneration := uint64(0)
+			if cacheable {
+				cacheKey = productListCacheKey(r)
+				unlock := productResponses.lockKey(db, cacheKey)
+				defer unlock()
+				if cached, ok := productResponses.get(db, cacheKey); ok {
+					httpx.CachedResponse(w, r, http.StatusOK, cached.body, cached.etag, productListCacheControl)
+					return
+				}
+				cacheGeneration = productResponses.generation(db)
+			}
 			includeInactive := r.URL.Query().Get("all") == "true"
 			if includeInactive && !requireAdmin(w, r) {
 				return
@@ -692,11 +705,20 @@ func products(db *database.DB) http.HandlerFunc {
 				response["limit"] = limit
 				response["hasMore"] = page*limit < total
 			}
-			cacheControl := "public, max-age=60, stale-while-revalidate=300"
+			body, err := json.Marshal(response)
+			if err != nil {
+				log.Printf("encode product list response: %v", err)
+				httpx.Error(w, http.StatusInternalServerError, "could not encode response")
+				return
+			}
+			etag := httpx.ResponseETag(body)
+			cacheControl := productListCacheControl
 			if includeInactive {
 				cacheControl = "no-store"
+			} else if cacheable {
+				productResponses.setIfGeneration(db, cacheKey, body, etag, cacheGeneration)
 			}
-			httpx.CachedJSON(w, r, http.StatusOK, response, cacheControl)
+			httpx.CachedResponse(w, r, http.StatusOK, body, etag, cacheControl)
 		case http.MethodPost:
 			if !requireAdmin(w, r) {
 				return
@@ -719,6 +741,7 @@ func products(db *database.DB) http.HandlerFunc {
 				httpx.Error(w, http.StatusInternalServerError, "could not save product")
 				return
 			}
+			invalidateProductListCache(db)
 			httpx.JSON(w, http.StatusCreated, raw)
 		default:
 			httpx.Error(w, http.StatusMethodNotAllowed, "method not allowed")
@@ -1068,6 +1091,7 @@ func adjustProductStock(db *database.DB, w http.ResponseWriter, r *http.Request,
 		httpx.Error(w, http.StatusInternalServerError, "could not commit stock adjustment")
 		return
 	}
+	invalidateProductListCache(db)
 	httpx.JSON(w, http.StatusOK, response)
 }
 
@@ -1286,6 +1310,7 @@ func bulkProducts(db *database.DB) http.HandlerFunc {
 			httpx.Error(w, http.StatusInternalServerError, "could not commit product import")
 			return
 		}
+		invalidateProductListCache(db)
 		httpx.JSON(w, http.StatusCreated, map[string]any{"items": documents, "total": len(documents)})
 	}
 }
@@ -1437,6 +1462,7 @@ func deleteProducts(db *database.DB) http.HandlerFunc {
 			httpx.Error(w, http.StatusInternalServerError, "could not commit product deletion")
 			return
 		}
+		invalidateProductListCache(db)
 		httpx.JSON(w, http.StatusOK, map[string]int{"deleted": len(productsToDelete)})
 	}
 }
@@ -1681,6 +1707,7 @@ func brandByID(db *database.DB) http.HandlerFunc {
 				httpx.Error(w, http.StatusInternalServerError, "could not save brand update")
 				return
 			}
+			invalidateProductListCache(db)
 			httpx.JSON(w, http.StatusOK, brandRecord{ID: id, Name: input.Name, ProductCount: len(products)})
 		case http.MethodDelete:
 			tx, err := db.BeginTx(r.Context(), nil)
@@ -1823,6 +1850,7 @@ func productByID(db *database.DB, w http.ResponseWriter, r *http.Request, id str
 			httpx.Error(w, http.StatusInternalServerError, "could not save product update")
 			return
 		}
+		invalidateProductListCache(db)
 		httpx.JSON(w, http.StatusOK, raw)
 	case http.MethodDelete:
 		if !requireAdmin(w, r) {
@@ -1865,6 +1893,7 @@ func productByID(db *database.DB, w http.ResponseWriter, r *http.Request, id str
 			httpx.Error(w, http.StatusInternalServerError, "could not save product archive")
 			return
 		}
+		invalidateProductListCache(db)
 		w.WriteHeader(http.StatusNoContent)
 	default:
 		httpx.Error(w, http.StatusMethodNotAllowed, "method not allowed")

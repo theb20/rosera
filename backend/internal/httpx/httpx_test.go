@@ -35,6 +35,31 @@ func TestCORSUsesConfiguredOriginAllowlist(t *testing.T) {
 	}
 }
 
+func TestCORSAllowsOnlyRoseraPerfPreviewChannels(t *testing.T) {
+	t.Setenv("CORS_ALLOWED_ORIGINS", "https://shop.example")
+	handler := CORS(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.WriteHeader(http.StatusNoContent)
+	}))
+
+	allowed := httptest.NewRequest(http.MethodGet, "/", nil)
+	allowed.Header.Set("Origin", "https://rosera-by-skignas--perf-test-a1b2c3.web.app")
+	allowedResponse := httptest.NewRecorder()
+	handler.ServeHTTP(allowedResponse, allowed)
+	if allowedResponse.Code != http.StatusNoContent ||
+		allowedResponse.Header().Get("Access-Control-Allow-Origin") != "https://rosera-by-skignas--perf-test-a1b2c3.web.app" {
+		t.Fatalf("preview origin response: status=%d headers=%v", allowedResponse.Code, allowedResponse.Header())
+	}
+
+	blocked := httptest.NewRequest(http.MethodOptions, "/", nil)
+	blocked.Header.Set("Origin", "https://rosera-by-skignas--other-channel-a1b2c3.web.app")
+	blockedResponse := httptest.NewRecorder()
+	handler.ServeHTTP(blockedResponse, blocked)
+	if blockedResponse.Code != http.StatusForbidden ||
+		blockedResponse.Header().Get("Access-Control-Allow-Origin") != "" {
+		t.Fatalf("non-preview origin response: status=%d headers=%v", blockedResponse.Code, blockedResponse.Header())
+	}
+}
+
 func TestCORSDefaultsToWildcardWithoutCredentials(t *testing.T) {
 	t.Setenv("CORS_ALLOWED_ORIGINS", "")
 	handler := CORS(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {

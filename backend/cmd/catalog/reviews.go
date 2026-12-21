@@ -447,6 +447,7 @@ func decideReview(db *database.DB, w http.ResponseWriter, r *http.Request, id st
 		httpx.Error(w, http.StatusInternalServerError, "could not update review")
 		return
 	}
+	invalidateProductListCache(db)
 
 	httpx.JSON(w, http.StatusOK, map[string]any{"id": id, "status": input.Status, "from": current})
 }

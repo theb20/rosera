@@ -5,10 +5,38 @@ type HomeImageAsset = {
   width: number
   height: number
   widths: number[]
-  fallback: 'jpg' | 'png'
+  fallback: 'jpg' | 'png' | 'webp'
 }
 
 const HOME_IMAGE_ASSETS: Record<string, HomeImageAsset> = {
+  '/imgs/hero/h2.png': {
+    name: 'home-hero-h2',
+    width: 1254,
+    height: 1254,
+    widths: [768, 1280, 1920],
+    fallback: 'webp',
+  },
+  '/imgs/hero/h3.png': {
+    name: 'home-hero-h3',
+    width: 1672,
+    height: 941,
+    widths: [768, 1280, 1920],
+    fallback: 'webp',
+  },
+  '/imgs/hero/h4.png': {
+    name: 'home-hero-h4',
+    width: 1122,
+    height: 1402,
+    widths: [768, 1280, 1920],
+    fallback: 'webp',
+  },
+  '/imgs/hero/h5.png': {
+    name: 'home-hero-h5',
+    width: 1122,
+    height: 1402,
+    widths: [768, 1280, 1920],
+    fallback: 'webp',
+  },
   '/imgs/hero/maquillage.png': {
     name: 'home-hero-maquillage',
     width: 1672,

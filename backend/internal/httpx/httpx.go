@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"log"
 	"net/http"
+	"net/url"
 	"os"
 	"strings"
 )
@@ -38,6 +39,7 @@ func CORS(next http.Handler) http.Handler {
 		originAllowed := origin == "" || allowAny
 		if origin != "" && !allowAny {
 			_, originAllowed = allowed[origin]
+			originAllowed = originAllowed || isRoseraPerfPreviewOrigin(origin)
 			w.Header().Add("Vary", "Origin")
 			if originAllowed {
 				w.Header().Set("Access-Control-Allow-Origin", origin)
@@ -57,6 +59,31 @@ func CORS(next http.Handler) http.Handler {
 		}
 		next.ServeHTTP(w, r)
 	})
+}
+
+func isRoseraPerfPreviewOrigin(origin string) bool {
+	parsed, err := url.Parse(origin)
+	if err != nil || parsed.Scheme != "https" || parsed.User != nil || parsed.Path != "" ||
+		parsed.RawQuery != "" || parsed.Fragment != "" || parsed.Host != parsed.Hostname() {
+		return false
+	}
+
+	host := parsed.Hostname()
+	const prefix = "rosera-by-skignas--perf-test-"
+	const suffix = ".web.app"
+	if host != strings.ToLower(host) || !strings.HasPrefix(host, prefix) || !strings.HasSuffix(host, suffix) {
+		return false
+	}
+	channelHash := strings.TrimSuffix(strings.TrimPrefix(host, prefix), suffix)
+	if channelHash == "" {
+		return false
+	}
+	for _, char := range channelHash {
+		if (char < 'a' || char > 'z') && (char < '0' || char > '9') && char != '-' {
+			return false
+		}
+	}
+	return true
 }
 
 func Health(name string) http.HandlerFunc {
