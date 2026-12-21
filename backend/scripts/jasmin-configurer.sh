@@ -73,13 +73,54 @@ fi
 #
 # telnet n'est pas toujours présent dans une image minimale, et il ne rend pas
 # de code de sortie exploitable. On privilégie nc, puis telnet en secours.
+#
+# L'image officielle jookies/jasmin (Debian 11) n'embarque ni l'un ni l'autre,
+# mais elle embarque python3 puisque Jasmin est écrit en Python : c'est le
+# recours qui permet d'exécuter ce script dans le conteneur sans rien y
+# installer, et donc sans réseau sortant.
 if command -v nc >/dev/null 2>&1; then
   parler() { nc "$JCLI_HOST" "$JCLI_PORT"; }
 elif command -v telnet >/dev/null 2>&1; then
   parler() { telnet "$JCLI_HOST" "$JCLI_PORT" 2>/dev/null; }
+elif command -v python3 >/dev/null 2>&1; then
+  parler() {
+    python3 -c '
+import socket, sys
+hote, port = sys.argv[1], int(sys.argv[2])
+prise = socket.create_connection((hote, port), 10)
+recu = b""
+
+
+def aspirer(attente):
+    # jCli ne ferme pas la connexion de lui-meme: on lit jusqu-au silence.
+    global recu
+    prise.settimeout(attente)
+    while True:
+        try:
+            bloc = prise.recv(4096)
+        except Exception:
+            return
+        if not bloc:
+            return
+        recu += bloc
+
+
+# On retransmet ligne a ligne, au rythme ou elles arrivent: c-est l-appelant
+# qui cadence, et vider la reception au passage evite de saturer le tampon.
+while True:
+    ligne = sys.stdin.readline()
+    if not ligne:
+        break
+    prise.sendall(ligne.encode())
+    aspirer(0.05)
+aspirer(3)
+prise.close()
+sys.stdout.write(recu.decode("utf-8", "replace"))
+' "$JCLI_HOST" "$JCLI_PORT"
+  }
 else
-  echo "Ni nc ni telnet ne sont disponibles : impossible d'atteindre jCli." >&2
-  echo "Dans le conteneur Jasmin : apk add --no-cache netcat-openbsd" >&2
+  echo "Ni nc, ni telnet, ni python3 ne sont disponibles : jCli est injoignable." >&2
+  echo "Dans le conteneur Jasmin (Debian) : apt-get update && apt-get install -y netcat-openbsd" >&2
   exit 1
 fi
 
@@ -88,8 +129,8 @@ echo "  utilisateur HTTP : $JASMIN_HTTP_USER"
 echo "  connecteur SMPP  : $CONNECTEUR -> $SMPP_HOST:$SMPP_PORT ($SMPP_BIND_TYPE)"
 echo "  debit            : $SMPP_THROUGHPUT message(s)/s"
 
-# La source d'adresse est facultative, et une ligne vide dans jCli vaut
-# validation : il faut donc l'omettre entièrement plutôt que l'envoyer vide.
+# La source d'adresse est facultative : une ligne vide n'a aucun sens pour
+# jCli, on l'omet donc entièrement plutôt que de l'envoyer vide.
 ligne_source=''
 if [ -n "$SMPP_SOURCE_ADDR" ]; then
   ligne_source="source_addr $SMPP_SOURCE_ADDR"
@@ -100,7 +141,7 @@ fi
 # Les suppressions sont tentées d'abord et leurs échecs sont sans importance :
 # jCli répond « Unknown … » quand l'objet n'existe pas, et poursuit. C'est ce
 # qui rend le script rejouable.
-reponse=$(parler <<SESSION
+session=$(cat <<SESSION
 $JCLI_USER
 $JCLI_PASSWORD
 group -r $JASMIN_GROUP
@@ -136,7 +177,38 @@ ok
 persist
 quit
 SESSION
-) || true
+)
+
+# --- Pourquoi on cadence l'envoi -------------------------------------------
+#
+# jCli est une console telnet, pas un interpréteur de script : elle n'est pas
+# faite pour qu'on lui déverse une session d'un seul tenant. Observé en
+# conditions réelles contre jookies/jasmin 0.11.0 : en envoi massif, le « ok »
+# qui clôt « smppccm -a » n'était pas traité à son tour de rôle, le
+# sous-prompt restait ouvert et avalait la suite — « smppccm -1 », « mtrouter
+# -a », « persist » répondaient tous « Unknown SMPPClientConfig key ». Aucune
+# route n'était créée, et le second « ok », celui du bloc route, validait une
+# deuxième fois la création du connecteur : il se retrouvait en double.
+#
+# Avec une pause entre chaque ligne, « ok » répond « Successfully added
+# connector » et rend la main au prompt. Le remède est donc la cadence, pas la
+# forme des commandes.
+if sleep 0.2 2>/dev/null; then
+  PAUSE=0.4
+else
+  # Un sh dont le sleep ignore les fractions: on paie en lenteur, pas en
+  # fiabilite.
+  PAUSE=1
+fi
+
+cadencer() {
+  while IFS= read -r ligne; do
+    printf '%s\n' "$ligne"
+    sleep "$PAUSE"
+  done
+}
+
+reponse=$(printf '%s\n' "$session" | cadencer | parler) || true
 
 printf '%s\n' "$reponse" | sed 's/^/  jcli| /'
 
@@ -147,7 +219,7 @@ printf '%s\n' "$reponse" | sed 's/^/  jcli| /'
 # ce qui est la seule preuve qui vaille.
 echo
 echo "Verification :"
-controle=$(parler <<SESSION
+controle=$(cat <<SESSION
 $JCLI_USER
 $JCLI_PASSWORD
 user -l
@@ -155,7 +227,8 @@ smppccm -l
 mtrouter -l
 quit
 SESSION
-) || true
+)
+controle=$(printf '%s\n' "$controle" | cadencer | parler) || true
 
 echo "$controle" | sed 's/^/  jcli| /'
 

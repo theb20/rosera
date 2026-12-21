@@ -452,6 +452,21 @@ func interpreter(code int, corps string) (Resultat, error) {
 
 	switch code {
 	case http.StatusBadRequest:
+		// La documentation annonce 403 pour un refus d'authentification, mais
+		// Jasmin 0.11.0 répond en réalité 400 « Argument [password] has an
+		// invalid value » quand le mot de passe est faux — vérifié contre une
+		// passerelle réelle. Sans ce cas, le back-office enverrait chercher un
+		// paramètre d'envoi fautif alors que ce sont les identifiants du
+		// serveur qu'il faut corriger. Le 403 reste traité plus bas : les deux
+		// formes existent selon la version.
+		if contientArgument(corps, "password") || contientArgument(corps, "username") {
+			return Resultat{}, ErreurJasmin{
+				CodeErreur: CodeIdentifiants,
+				HTTP:       code,
+				Lisible:    "la passerelle SMS a refusé les identifiants du serveur",
+				Technique:  expurge,
+			}
+		}
 		return Resultat{}, ErreurJasmin{
 			CodeErreur: CodeParametre,
 			HTTP:       code,
@@ -510,8 +525,39 @@ func interpreter(code int, corps string) (Resultat, error) {
  * livrerait la moitié du couple d'identification à qui lit la base ou les
  * traces.
  */
+// contientArgument dit si Jasmin se plaint nommément d'un argument donné.
+// Ses messages prennent deux formes — « Argument [password] has an invalid
+// value: [...] » et « Mandatory argument [to] is not found. » — et le nom y
+// est toujours entre crochets, ce qui évite de confondre une plainte sur
+// l'argument « password » avec un mot de passe qui contiendrait ce mot.
+func contientArgument(corps, nom string) bool {
+	return strings.Contains(strings.ToLower(corps), "["+strings.ToLower(nom)+"]")
+}
+
 func expurger(corps string) string {
 	expurge := corps
+	// Jasmin renvoie la valeur fautive entre crochets, juste après le nom de
+	// l'argument : « Argument [password] has an invalid value: [secret]. »
+	// Ce détail est rangé en base avec le message, donc le laisser passer
+	// reviendrait à conserver le mot de passe en clair. Vérifié contre une
+	// passerelle réelle : c'est bien la réponse à un mot de passe faux.
+	for _, nom := range []string{"password", "username"} {
+		debut := strings.Index(strings.ToLower(expurge), "["+nom+"]")
+		if debut < 0 {
+			continue
+		}
+		suite := expurge[debut+len(nom)+2:]
+		ouvrante := strings.Index(suite, "[")
+		if ouvrante < 0 {
+			continue
+		}
+		fermante := strings.Index(suite[ouvrante:], "]")
+		if fermante < 0 {
+			continue
+		}
+		expurge = expurge[:debut+len(nom)+2] + suite[:ouvrante+1] + "masqué" +
+			suite[ouvrante+fermante:]
+	}
 	for _, marqueur := range []string{"username:", "password:", "password="} {
 		if index := strings.Index(strings.ToLower(expurge), marqueur); index >= 0 {
 			expurge = expurge[:index+len(marqueur)] + "[masqué]\""
@@ -618,6 +664,18 @@ func (c *Client) sonderSolde(ctx context.Context, sonde *Sonde) {
 	if reponse.StatusCode == http.StatusForbidden {
 		sonde.Code = CodeIdentifiants
 		sonde.Message = "la passerelle répond, mais elle refuse les identifiants du serveur"
+		return
+	}
+	if reponse.StatusCode == http.StatusMethodNotAllowed {
+		// Jasmin 0.11.0 n'accepte POST que sur /send : /balance et /rate sont
+		// en lecture seule. Or on refuse d'interroger /balance en GET, car les
+		// identifiants partiraient alors dans l'URL et Jasmin les écrirait en
+		// clair dans son propre http-accesslog.log — vérifié. On reste donc
+		// sans preuve d'authentification, et il faut le dire plutôt que de
+		// déclarer une panne : l'envoi, lui, fonctionne. Les identifiants
+		// faux se révèlent au premier envoi, qui ne fuite rien.
+		sonde.Message = "la passerelle répond; les identifiants ne seront " +
+			"vérifiés qu’au premier envoi"
 		return
 	}
 	if reponse.StatusCode != http.StatusOK {

@@ -790,13 +790,30 @@ Jasmin.
 
 ```bash
 cd backend
-docker compose --profile essai up --build
-# puis, dans un shell ayant accès au conteneur Jasmin :
-set -a; . ./.env.sms; set +a
-SMPP_HOST=smppsim ./scripts/jasmin-configurer.sh
+docker compose --profile essai up -d jasmin smppsim   # redis et rabbit-mq suivent
+docker compose cp scripts/jasmin-configurer.sh jasmin:/tmp/
+docker compose exec \
+  -e JASMIN_HTTP_USER=rosera -e JASMIN_HTTP_PASSWORD=... \
+  -e SMPP_HOST=smppsim -e SMPP_USERNAME=smppclient1 -e SMPP_PASSWORD=password \
+  jasmin sh /tmp/jasmin-configurer.sh
 ```
 
 Puis `SMS_TEST_MODE=false` et relancez le backend.
+
+Le script tourne **dans le conteneur**, et non sur l’hôte : le port 8990 de jCli
+n’est pas publié, et il ne doit pas l’être. Dans cette image, jCli écoute sur
+`0.0.0.0` — contrairement à ce qu’annonce le commentaire de son propre
+`jasmin.cfg` — et la console donne le contrôle total de la passerelle, crédit
+compris. L’image n’embarque ni `nc` ni `telnet`, mais elle embarque `python3`,
+dont le script se sert : rien à installer, aucun réseau sortant.
+
+Les identifiants que SMPPSim accepte sont dans sa propre configuration
+(`conf/smppsim.props`) : `smppclient1` / `password`, port 2775.
+
+Sur un Mac Apple Silicon, les images `jookies/jasmin` et `jookies/smppsim` sont
+publiées en **amd64 seulement** : elles tournent par émulation, ce qui marche
+mais démarre lentement. Laissez à Jasmin une vingtaine de secondes avant de
+lancer le configurateur.
 
 Attendu : bandeau « Passerelle connectée », et un envoi qui remonte une
 **référence passerelle non vide** — un véritable `Success "<id>"` de Jasmin, et
@@ -804,6 +821,31 @@ non une simulation du backend. C’est le test qui prouve que l’utilisateur HT
 le connecteur et la route sont corrects.
 
 Ce qu’il ne prouve pas : qu’un SMS arrive sur un téléphone.
+
+Ce niveau a été exécuté, et il a valu la peine : il a révélé quatre défauts
+qu’aucun test à passerelle simulée n’attrapait.
+
+1. **jCli est une console, pas un interpréteur de script.** En lui déversant une
+   session d’un seul tenant, le `ok` qui clôt `smppccm -a` n’était pas traité à
+   son tour de rôle : le sous-prompt restait ouvert, avalait `mtrouter -a` et
+   `persist`, aucune route n’était créée, et le connecteur se retrouvait en
+   double. Le configurateur cadence donc ses lignes.
+2. **Un mot de passe faux donne 400, pas 403.** La documentation annonce 403 ;
+   Jasmin 0.11.0 répond `400 Argument [password] has an invalid value`. Sans
+   traitement, le back-office envoyait corriger le message au lieu des
+   identifiants.
+3. **Ce message contenait le mot de passe en clair**, et le détail technique est
+   rangé en base avec le message. Il est désormais expurgé.
+4. **`/balance` et `/rate` n’acceptent que GET** ; seul `/send` accepte POST.
+   Vérifier les identifiants imposerait donc de les passer dans l’URL, où Jasmin
+   les écrit en clair dans son `http-accesslog.log` — constaté. On ne le fait
+   pas : l’état « authentifiée » reste donc inconnu sur une passerelle réelle,
+   le bandeau le dit sans crier à la panne, et les identifiants faux se révèlent
+   au premier envoi, qui ne fuite rien.
+
+Attendu, concrètement : `smppccm -l` affiche le connecteur `started` /
+`BOUND_TRX`, `mtrouter -l` une `DefaultRoute`, et les journaux de SMPPSim un
+`SUBMIT_SM` avec `cmd_status=0` pour le numéro visé.
 
 Le simulateur est rangé derrière le profil `essai` : `docker compose up` ne le
 démarre pas, et il n’existe pas sur Railway. Un simulateur joignable en

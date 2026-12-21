@@ -259,10 +259,30 @@ describe('état de la passerelle', () => {
       resumeSonde({ ...base, sonde: { ...base.sonde, joignable: false } }).titre,
     ).toBe('Passerelle injoignable')
     expect(
-      resumeSonde({ ...base, sonde: { ...base.sonde, authentifiee: false } }).titre,
+      resumeSonde({
+        ...base,
+        sonde: { ...base.sonde, authentifiee: false, code: 'identifiants-invalides' },
+      }).titre,
     ).toBe('Identifiants refusés')
     expect(resumeSonde({ ...base, modeTest: true }).titre).toBe('Mode test actif')
     expect(resumeSonde(base).titre).toBe('Passerelle connectée')
+  })
+
+  /**
+   * Contre un vrai Jasmin, l'authentification n'est presque jamais vérifiable :
+   * aucun de ses points de contrôle n'accepte POST en dehors de /send, et on
+   * refuse de l'interroger en GET parce qu'il écrirait le mot de passe en clair
+   * dans son journal d'accès. Un bandeau rouge permanent sur une passerelle qui
+   * fonctionne apprendrait vite à l'ignorer, et le vrai refus passerait avec.
+   */
+  it('ne crie pas au refus quand l’authentification est seulement invérifiable', () => {
+    const invérifiable = resumeSonde({
+      ...base,
+      sonde: { ...base.sonde, authentifiee: false, code: 'succes' },
+    })
+    expect(invérifiable.titre).toBe('Passerelle connectée')
+    expect(invérifiable.ton).toBe('ok')
+    expect(invérifiable.detail).toContain('premier message')
   })
 
   it('n’annonce jamais « connectée » sans un état lu', () => {

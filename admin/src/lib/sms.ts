@@ -477,7 +477,13 @@ export function resumeSonde(statut: StatutPasserelle | null): {
       detail: 'Le service Jasmin ne répond pas. Vérifiez qu’il tourne et qu’il est joignable en réseau privé.',
     }
   }
-  if (!statut.sonde.authentifiee) {
+  // Un refus d'identifiants n'est avéré que si la passerelle l'a dit. Jasmin
+  // n'expose aucun point de contrôle acceptant POST en dehors de /send, et on
+  // refuse de l'interroger en GET parce qu'il écrirait alors le mot de passe
+  // en clair dans son propre journal d'accès. L'authentification reste donc
+  // souvent invérifiable — ce qui n'est pas une panne, et l'annoncer en rouge
+  // ferait crier au loup en permanence sur une passerelle qui marche.
+  if (statut.sonde.code === 'identifiants-invalides') {
     return {
       ton: 'panne',
       titre: 'Identifiants refusés',
@@ -498,6 +504,8 @@ export function resumeSonde(statut: StatutPasserelle | null): {
     detail:
       statut.sonde.soldeConnu && statut.sonde.solde !== undefined
         ? `La passerelle répond et accepte les identifiants. Solde annoncé : ${statut.sonde.solde}.`
-        : 'La passerelle répond et accepte les identifiants.',
+        : statut.sonde.authentifiee
+          ? 'La passerelle répond et accepte les identifiants.'
+          : 'La passerelle répond. Les identifiants ne sont vérifiables qu’à l’envoi : le premier message les confirmera.',
   }
 }

@@ -2,6 +2,7 @@ package jasmin
 
 import (
 	"context"
+	"errors"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -376,5 +377,92 @@ func TestLaSondeLitLeSoldeQuandIlEstDonne(t *testing.T) {
 	}).Sonder(context.Background())
 	if !sonde.Authentifiee || !sonde.SoldeConnu || sonde.Solde != 100.5 {
 		t.Errorf("sonde = %+v", sonde)
+	}
+}
+
+// --- Ce que seule une passerelle réelle a révélé -----------------------------
+//
+// Les trois tests qui suivent verrouillent des écarts entre la documentation de
+// Jasmin et son comportement observé sur jookies/jasmin 0.11.0, découverts en
+// branchant le client sur une passerelle vivante.
+
+func TestUnMotDePasseFauxEstUnRefusDIdentifiantsEtNonDeParametre(t *testing.T) {
+	// La documentation annonce 403. La version 0.11.0 répond 400 en nommant
+	// l'argument. Confondre les deux envoie l'administrateur corriger le
+	// contenu de son message au lieu des variables du service.
+	client := passerelle(t, http.StatusBadRequest,
+		`Error "Argument [password] has an invalid value: [tres-secret]."`)
+	numero, err := Normaliser("+33612345678", "225", true)
+	if err != nil {
+		t.Fatalf("normalisation: %v", err)
+	}
+	_, err = client.Envoyer(context.Background(), Envoi{Destinataire: numero, Contenu: "x"})
+
+	var erreur ErreurJasmin
+	if !errors.As(err, &erreur) {
+		t.Fatalf("erreur = %v, attendu une ErreurJasmin", err)
+	}
+	if erreur.CodeErreur != CodeIdentifiants {
+		t.Errorf("code = %q, attendu %q", erreur.CodeErreur, CodeIdentifiants)
+	}
+	if strings.Contains(erreur.Technique, "tres-secret") {
+		t.Errorf("le mot de passe survit dans le detail technique, qui est "+
+			"range en base: %q", erreur.Technique)
+	}
+	if strings.Contains(erreur.Lisible, "tres-secret") {
+		t.Errorf("le mot de passe survit dans le message rendu au frontend: %q",
+			erreur.Lisible)
+	}
+}
+
+func TestUn400SurUnVraiParametreResteUnParametre(t *testing.T) {
+	// Le correctif ci-dessus ne doit pas avaler les vraies fautes de saisie.
+	client := passerelle(t, http.StatusBadRequest,
+		`Error "Mandatory argument [to] is not found."`)
+	numero, err := Normaliser("+33612345678", "225", true)
+	if err != nil {
+		t.Fatalf("normalisation: %v", err)
+	}
+	_, err = client.Envoyer(context.Background(), Envoi{Destinataire: numero, Contenu: "x"})
+
+	var erreur ErreurJasmin
+	if !errors.As(err, &erreur) {
+		t.Fatalf("erreur = %v, attendu une ErreurJasmin", err)
+	}
+	if erreur.CodeErreur != CodeParametre {
+		t.Errorf("code = %q, attendu %q", erreur.CodeErreur, CodeParametre)
+	}
+}
+
+func TestUnBalanceEnLectureSeuleNEstPasUnePanne(t *testing.T) {
+	// Jasmin n'accepte POST que sur /send: /balance répond 405. On refuse de
+	// l'interroger en GET, car il écrirait alors les identifiants en clair
+	// dans son propre journal d'accès. La sonde doit donc rester honnête —
+	// joignable, authentification inconnue — et surtout ne pas annoncer une
+	// panne alors que l'envoi fonctionne.
+	serveur := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/metrics" {
+			_, _ = w.Write([]byte("httpapi_request_count 1\n"))
+			return
+		}
+		w.WriteHeader(http.StatusMethodNotAllowed)
+		_, _ = w.Write([]byte("<html>405 - Method Not Allowed</html>"))
+	}))
+	defer serveur.Close()
+
+	sonde := Nouveau(Configuration{
+		URL: serveur.URL, Utilisateur: "rosera", MotDePasse: "secret",
+		Delai: time.Second,
+	}).Sonder(context.Background())
+
+	if !sonde.Joignable {
+		t.Error("la passerelle répond, elle est annoncée injoignable")
+	}
+	if sonde.Code != CodeSucces {
+		t.Errorf("code = %q, attendu %q: un /balance en lecture seule "+
+			"n'est pas une panne", sonde.Code, CodeSucces)
+	}
+	if sonde.Authentifiee {
+		t.Error("l'authentification est annoncée vérifiée alors qu'elle ne l'est pas")
 	}
 }
