@@ -15,6 +15,7 @@ import { usePublicAdminConfig } from '../lib/publicConfig'
 import HomeExperience from '../components/HomeExperience'
 
 type Sort = 'pertinence' | 'prix-asc' | 'prix-desc' | 'note'
+const PRODUCT_PAGE_SIZE = 24
 
 export default function Catalog() {
   const { value: headerBanners, error: bannersError } = usePublicAdminConfig('header-banners', DEFAULT_HEADER_BANNERS)
@@ -37,14 +38,12 @@ export default function Catalog() {
 
   const [sort, setSort] = useState<Sort>('pertinence')
   const [brand, setBrand] = useState<string | null>(null)
+  const [visibleCount, setVisibleCount] = useState(PRODUCT_PAGE_SIZE)
 
   /*
-   * `PRODUCTS` est rempli après coup, quand l’appel réseau répond. C’est une
-   * liaison mutable, pas un état React : sans cet abonnement, la liste
-   * mémoïsée plus bas garderait le catalogue vide des premiers instants et la
-   * page afficherait « aucun produit » pour toujours. Le catalogue étant
-   * désormais la page d’accueil, il est monté avant la réponse — le
-   * chargement différé masquait le problème jusqu’ici.
+   * `PRODUCTS` est une liaison mutable, pas un état React. L’accueil charge
+   * d’abord une sélection; les filtres remplacent ensuite cette sélection par
+   * le catalogue paginé. Cet abonnement recalcule la liste dans les deux cas.
    */
   const revision = useSyncExternalStore(subscribeCatalog, catalogVersion, catalogVersion)
 
@@ -68,6 +67,10 @@ export default function Catalog() {
 
     return l
   }, [cat, brand, q, tag, sort, revision])
+
+  useEffect(() => {
+    setVisibleCount(PRODUCT_PAGE_SIZE)
+  }, [cat, brand, q, tag, sort])
 
   const title =
     (cat && CATEGORIES.find(c => c.id === cat)?.label) ||
@@ -498,11 +501,24 @@ export default function Catalog() {
                 </button>
               </div>
             ) : (
-              <div className="grid grid-cols-2 gap-x-4 gap-y-10 sm:grid-cols-2 md:grid-cols-3 xl:grid-cols-4">
-                {list.map(p => (
-                  <ProductCard key={p.id} product={p} />
-                ))}
-              </div>
+              <>
+                <div className="grid grid-cols-2 gap-x-4 gap-y-10 sm:grid-cols-2 md:grid-cols-3 xl:grid-cols-4">
+                  {list.slice(0, visibleCount).map(p => (
+                    <ProductCard key={p.id} product={p} />
+                  ))}
+                </div>
+                {visibleCount < list.length && (
+                  <div className="mt-10 flex justify-center">
+                    <button
+                      type="button"
+                      onClick={() => setVisibleCount((count) => Math.min(count + PRODUCT_PAGE_SIZE, list.length))}
+                      className="border border-neutral-300 px-8 py-3 text-xs font-semibold uppercase tracking-widest transition hover:border-neutral-950"
+                    >
+                      Afficher {Math.min(PRODUCT_PAGE_SIZE, list.length - visibleCount)} produits supplémentaires
+                    </button>
+                  </div>
+                )}
+              </>
             )}
 
           </div>

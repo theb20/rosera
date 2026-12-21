@@ -384,13 +384,34 @@ function normaliserImages(images?: string[]) {
   )
 }
 
-export function replaceProducts(products: Product[]) {
-  PRODUCTS = products.map((product) => {
-    const images = normaliserImages(product.images)
-    return images ? { ...product, images } : product
-  })
+function normaliserProduit(product: Product): Product {
+  const images = normaliserImages(product.images)
+  return images ? { ...product, images } : product
+}
+
+function notifierCatalogue() {
   version += 1
   for (const prevenir of abonnes) prevenir()
+}
+
+export function replaceProducts(products: Product[]) {
+  PRODUCTS = products.map(normaliserProduit)
+  notifierCatalogue()
+}
+
+export function mergeProducts(products: Product[]) {
+  const merged = new Map(PRODUCTS.map((product) => [product.id, product]))
+  for (const rawProduct of products) {
+    const product = normaliserProduit(rawProduct)
+    const existing = merged.get(product.id)
+    if (existing && product.description === '') product.description = existing.description
+    if (existing?.images && existing.images.length > 1 && product.images?.length === 1) {
+      product.images = [product.images[0], ...existing.images.slice(1)]
+    }
+    merged.set(product.id, existing ? { ...existing, ...product } : product)
+  }
+  PRODUCTS = [...merged.values()]
+  notifierCatalogue()
 }
 
 /** Pour `useSyncExternalStore` : la version courante. */

@@ -16,9 +16,9 @@ import { SmoothScroll } from './motion'
 import { ROUTES } from './routes'
 import { markContentLoaded } from './lib/appReady'
 import { lazyPage } from './lib/lazyPage'
-import { fetchProducts } from './lib/api'
+import { fetchAllProducts, fetchHomepageProducts } from './lib/api'
 import { queryKeys } from './lib/queryKeys'
-import { replaceProducts } from './data/products'
+import { mergeProducts, replaceProducts } from './data/products'
 
 /**
  * Pages chargées à la demande. Le catalogue reste dans le paquet initial —
@@ -69,23 +69,41 @@ function RouteFallback() {
 
 export default function App() {
   const [catalogEmpty, setCatalogEmpty] = useState(false)
-  const catalogQuery = useQuery({
-    queryKey: queryKeys.catalogProducts,
-    queryFn: fetchProducts,
+  const location = useLocation()
+  const params = new URLSearchParams(location.search)
+  const isHomepage = (
+    location.pathname === ROUTES.catalog ||
+    location.pathname === ROUTES.catalogLegacy
+  ) && !params.get('cat') && !params.get('tag') && !params.get('q') && params.get('vue') !== 'catalogue'
+  const homepageQuery = useQuery({
+    queryKey: queryKeys.homepageProducts,
+    queryFn: fetchHomepageProducts,
+    enabled: isHomepage,
     staleTime: 60_000,
     retry: true,
     retryDelay: (attemptIndex) => Math.min(1000 * 2 ** attemptIndex, 30_000),
   })
-  const queryError = catalogQuery.failureReason ?? catalogQuery.error
+  const catalogQuery = useQuery({
+    queryKey: queryKeys.catalogProducts,
+    queryFn: fetchAllProducts,
+    enabled: !isHomepage,
+    staleTime: 60_000,
+    retry: true,
+    retryDelay: (attemptIndex) => Math.min(1000 * 2 ** attemptIndex, 30_000),
+  })
+  const products = isHomepage ? homepageQuery.data : catalogQuery.data
+  const queryError = isHomepage
+    ? homepageQuery.failureReason ?? homepageQuery.error
+    : catalogQuery.failureReason ?? catalogQuery.error
   const catalogError = queryError instanceof Error ? queryError.message : ''
 
   useEffect(() => {
-    const products = catalogQuery.data
     if (!products) return
-    replaceProducts(products)
+    if (isHomepage) mergeProducts(products)
+    else replaceProducts(products)
     setCatalogEmpty(products.length === 0)
     markContentLoaded()
-  }, [catalogQuery.data])
+  }, [isHomepage, products])
 
   return (
     <SmoothScroll>

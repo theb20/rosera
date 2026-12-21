@@ -69,16 +69,84 @@ export async function apiRequest<T>(path: string, init: RequestInit = {}): Promi
   }
 }
 
-export async function fetchProducts(): Promise<Product[]> {
-  const body = await apiRequest<{ items?: Product[] }>('/v1/catalog/products')
-  if (!Array.isArray(body.items)) {
-    throw new Error('Réponse catalogue invalide')
-  }
-  return body.items.map((product) => ({
+type ProductPageResponse = {
+  items?: Product[]
+  total?: number
+  page?: number
+}
+
+type HomepageProduct = Pick<
+  Product,
+  'id' | 'name' | 'brand' | 'category' | 'subcategory' | 'type' | 'price' | 'rating' | 'reviews' | 'tint'
+> & Partial<Omit<Product, 'id' | 'name' | 'brand' | 'category' | 'subcategory' | 'type' | 'price' | 'rating' | 'reviews' | 'tint'>> & {
+  thumbnail?: string
+}
+
+const PRODUCT_PAGE_SIZE = 100
+const HOMEPAGE_PRODUCT_FIELDS = [
+  'id', 'slug', 'name', 'brand', 'category', 'subcategory', 'type', 'price', 'oldPrice',
+  'rating', 'reviews', 'stock', 'thumbnail', 'tint', 'parentProductId', 'shadeLabel',
+  'shadeColor', 'shades', 'variants', 'isNew', 'isBestSeller',
+].join(',')
+
+function normalizeProducts(products: Product[]): Product[] {
+  return products.map((product) => ({
     ...product,
     images: product.images?.map(resolveMediaUrl),
     story: product.story?.map((block) => ({ ...block, image: resolveMediaUrl(block.image) })),
   }))
+}
+
+export async function fetchHomepageProducts(): Promise<Product[]> {
+  const body = await apiRequest<{ items?: HomepageProduct[] }>(
+    `/v1/catalog/products?view=home&fields=${encodeURIComponent(HOMEPAGE_PRODUCT_FIELDS)}`,
+  )
+  if (!Array.isArray(body.items)) {
+    throw new Error('Réponse des produits de la page d’accueil invalide')
+  }
+  return body.items.map(({ thumbnail, ...product }) => ({
+    ...product,
+    description: product.description ?? '',
+    images: thumbnail
+      ? [resolveMediaUrl(thumbnail)]
+      : product.images?.map(resolveMediaUrl),
+  }))
+}
+
+export async function fetchAllProducts(): Promise<Product[]> {
+  const products: Product[] = []
+  let page = 1
+  let total = Number.POSITIVE_INFINITY
+
+  while (products.length < total) {
+    const body = await apiRequest<ProductPageResponse>(
+      `/v1/catalog/products?page=${page}&limit=${PRODUCT_PAGE_SIZE}`,
+    )
+    if (!Array.isArray(body.items) || typeof body.total !== 'number' ||
+      !Number.isInteger(body.total) || body.total < 0) {
+      throw new Error('Réponse paginée du catalogue invalide')
+    }
+    if (body.page !== undefined && body.page !== page) {
+      throw new Error('Page de catalogue inattendue')
+    }
+    products.push(...body.items)
+    total = body.total
+    if (body.page === undefined) {
+      if (products.length !== total) {
+        throw new Error('Le backend ne renvoie pas les métadonnées de pagination attendues')
+      }
+      break
+    }
+    if (body.items.length === 0 && products.length < total) {
+      throw new Error('La pagination du catalogue est incomplète')
+    }
+    page += 1
+  }
+
+  if (products.length !== total) {
+    throw new Error('La pagination du catalogue ne correspond pas au nombre de produits annoncé')
+  }
+  return normalizeProducts(products)
 }
 
 export async function fetchHomepageSlides(): Promise<BackgroundMedia[]> {

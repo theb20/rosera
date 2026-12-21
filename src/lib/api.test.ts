@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { apiRequest, resolveMediaUrl } from './api'
+import { apiRequest, fetchAllProducts, fetchHomepageProducts, resolveMediaUrl } from './api'
 import { getActiveRequests } from './loading'
 
 afterEach(() => vi.unstubAllGlobals())
@@ -61,5 +61,86 @@ describe('apiRequest', () => {
     }))
     await expect(request).resolves.toEqual({ items: [] })
     expect(getActiveRequests()).toBe(0)
+  })
+})
+
+describe('product catalog loading', () => {
+  it('loads full catalogs in sequential pages and returns every product once', async () => {
+    const firstPage = Array.from({ length: 100 }, (_, index) => ({
+      id: `product-${index}`,
+      name: `Product ${index}`,
+      brand: 'ROSERA',
+      category: 'soin',
+      subcategory: 'visage',
+      type: 'serum',
+      price: 1000,
+      rating: 4.5,
+      reviews: 10,
+      tint: ['#ffffff', '#000000'],
+    }))
+    const fetchMock = vi.fn()
+      .mockResolvedValueOnce(new Response(JSON.stringify({
+        items: firstPage,
+        total: 101,
+        page: 1,
+        limit: 100,
+        hasMore: true,
+      }), { status: 200, headers: { 'Content-Type': 'application/json' } }))
+      .mockResolvedValueOnce(new Response(JSON.stringify({
+        items: [{
+          id: 'product-100',
+          name: 'Product 100',
+          brand: 'ROSERA',
+          category: 'soin',
+          subcategory: 'visage',
+          type: 'serum',
+          price: 1000,
+          rating: 4.5,
+          reviews: 10,
+          tint: ['#ffffff', '#000000'],
+        }],
+        total: 101,
+        page: 2,
+        limit: 100,
+        hasMore: false,
+      }), { status: 200, headers: { 'Content-Type': 'application/json' } }))
+    vi.stubGlobal('fetch', fetchMock)
+
+    const products = await fetchAllProducts()
+
+    expect(products).toHaveLength(101)
+    expect(products[100].id).toBe('product-100')
+    expect(fetchMock).toHaveBeenCalledTimes(2)
+    expect(fetchMock.mock.calls.map(([url]) => url)).toEqual([
+      '/v1/catalog/products?page=1&limit=100',
+      '/v1/catalog/products?page=2&limit=100',
+    ])
+  })
+
+  it('requests only the homepage product selection and maps its thumbnail', async () => {
+    const fetchMock = vi.fn().mockResolvedValue(new Response(JSON.stringify({
+      items: [{
+        id: 'homepage-product',
+        name: 'Soin',
+        brand: 'ROSERA',
+        category: 'maquillage',
+        subcategory: 'teint',
+        type: 'blush',
+        price: 2500,
+        rating: 4.5,
+        reviews: 10,
+        tint: ['#ffffff', '#000000'],
+        thumbnail: 'https://cdn.example/thumbnail.webp',
+      }],
+      total: 1,
+    }), { status: 200, headers: { 'Content-Type': 'application/json' } }))
+    vi.stubGlobal('fetch', fetchMock)
+
+    const products = await fetchHomepageProducts()
+    const requestedUrl = String(fetchMock.mock.calls[0][0])
+
+    expect(requestedUrl).toContain('/v1/catalog/products?view=home&fields=')
+    expect(products[0].images).toEqual(['https://cdn.example/thumbnail.webp'])
+    expect(products[0].id).toBe('homepage-product')
   })
 })

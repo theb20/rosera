@@ -5,6 +5,7 @@ import {
   getShadeProducts,
   getSubcategory,
   interleaveProductsByBrand,
+  mergeProducts,
   replaceProducts,
   type Product,
 } from './products'
@@ -97,6 +98,28 @@ describe('groupes de teintes produit', () => {
       'blush-rose',
     ])
     expect(getDefaultShadeProduct(parent).id).toBe(rose.id)
+  })
+
+  it('fusionne la sélection d’accueil sans perdre les détails complets déjà chargés', () => {
+    replaceProducts([
+      product('blush', {
+        description: 'Description complète.',
+        images: ['https://cdn.example/main.webp', 'https://cdn.example/gallery.webp'],
+        story: [{ image: '/imgs/story.webp', alt: '', text: 'Histoire complète.' }],
+      }),
+    ])
+    mergeProducts([
+      product('blush', {
+        description: '',
+        images: ['https://cdn.example/updated.webp'],
+      }),
+    ])
+
+    expect(getCatalogProducts()[0]).toMatchObject({
+      description: 'Description complète.',
+      images: ['https://cdn.example/updated.webp', 'https://cdn.example/gallery.webp'],
+      story: [{ text: 'Histoire complète.' }],
+    })
   })
 })
 

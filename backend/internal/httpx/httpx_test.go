@@ -1,8 +1,12 @@
 package httpx
 
 import (
+	"bytes"
+	"compress/gzip"
+	"io"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
 )
 
@@ -45,5 +49,62 @@ func TestCORSDefaultsToWildcardWithoutCredentials(t *testing.T) {
 	}
 	if response.Header().Get("Access-Control-Allow-Credentials") != "" {
 		t.Fatal("CORS must not enable credentialed cross-origin requests")
+	}
+}
+
+func TestCachedJSONReturnsNotModifiedForMatchingETag(t *testing.T) {
+	handler := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		CachedJSON(w, r, http.StatusOK, map[string]string{"value": "catalogue"}, "public, max-age=60")
+	})
+
+	first := httptest.NewRecorder()
+	handler.ServeHTTP(first, httptest.NewRequest(http.MethodGet, "/", nil))
+	etag := first.Header().Get("ETag")
+	if first.Code != http.StatusOK || etag == "" || !strings.Contains(first.Header().Get("Cache-Control"), "max-age=60") {
+		t.Fatalf("initial cached response: status=%d headers=%v", first.Code, first.Header())
+	}
+
+	request := httptest.NewRequest(http.MethodGet, "/", nil)
+	request.Header.Set("If-None-Match", etag)
+	second := httptest.NewRecorder()
+	handler.ServeHTTP(second, request)
+	if second.Code != http.StatusNotModified || second.Body.Len() != 0 {
+		t.Fatalf("conditional response: status=%d body=%s", second.Code, second.Body.String())
+	}
+}
+
+func TestGzipCompressesJSONAndRespectsExplicitQuality(t *testing.T) {
+	handler := Gzip(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		JSON(w, http.StatusOK, map[string]string{"message": strings.Repeat("catalogue ", 40)})
+	}))
+
+	request := httptest.NewRequest(http.MethodGet, "/", nil)
+	request.Header.Set("Accept-Encoding", "br, gzip")
+	response := httptest.NewRecorder()
+	handler.ServeHTTP(response, request)
+	if response.Code != http.StatusOK || response.Header().Get("Content-Encoding") != "gzip" {
+		t.Fatalf("compressed response: status=%d headers=%v", response.Code, response.Header())
+	}
+	reader, err := gzip.NewReader(bytes.NewReader(response.Body.Bytes()))
+	if err != nil {
+		t.Fatal(err)
+	}
+	body, err := io.ReadAll(reader)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := reader.Close(); err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(string(body), `"message"`) {
+		t.Fatalf("decompressed response body = %s", body)
+	}
+
+	request = httptest.NewRequest(http.MethodGet, "/", nil)
+	request.Header.Set("Accept-Encoding", "gzip;q=0, *;q=1")
+	response = httptest.NewRecorder()
+	handler.ServeHTTP(response, request)
+	if response.Header().Get("Content-Encoding") != "" {
+		t.Fatalf("explicit gzip exclusion was ignored: headers=%v", response.Header())
 	}
 }

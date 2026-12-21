@@ -121,7 +121,7 @@ func main() {
 	mux.HandleFunc(productPath+"/", products(db))
 
 	log.Printf("catalog service listening on :%s", port)
-	log.Fatal(http.ListenAndServe(":"+port, httpx.CORS(mux)))
+	log.Fatal(http.ListenAndServe(":"+port, httpx.CORS(httpx.Gzip(mux))))
 }
 
 func adminConfig(db *database.DB) http.HandlerFunc {
@@ -395,18 +395,19 @@ func homeContent(db *database.DB) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		switch r.Method {
 		case http.MethodGet:
-			w.Header().Set("Cache-Control", "no-store")
 			var raw string
 			err := db.QueryRowContext(r.Context(), `SELECT payload_json FROM site_content WHERE content_key='homepage-hero'`).Scan(&raw)
 			if err == sql.ErrNoRows {
-				httpx.JSON(w, http.StatusOK, map[string]any{"items": []homeSlide{}})
+				httpx.CachedJSON(w, r, http.StatusOK, map[string]any{"items": []homeSlide{}},
+					"public, max-age=300, stale-while-revalidate=600")
 				return
 			}
 			if err != nil {
 				httpx.Error(w, http.StatusInternalServerError, "could not load homepage content")
 				return
 			}
-			httpx.JSON(w, http.StatusOK, json.RawMessage(raw))
+			httpx.CachedJSON(w, r, http.StatusOK, json.RawMessage(raw),
+				"public, max-age=300, stale-while-revalidate=600")
 		case http.MethodPut:
 			if !requireAdmin(w, r) {
 				return
@@ -483,18 +484,19 @@ func homeNavigation(db *database.DB) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		switch r.Method {
 		case http.MethodGet:
-			w.Header().Set("Cache-Control", "no-store")
 			var raw string
 			err := db.QueryRowContext(r.Context(), `SELECT payload_json FROM site_content WHERE content_key='homepage-navigation'`).Scan(&raw)
 			if err == sql.ErrNoRows {
-				httpx.JSON(w, http.StatusOK, map[string]any{"items": []homeNavigationItem{}})
+				httpx.CachedJSON(w, r, http.StatusOK, map[string]any{"items": []homeNavigationItem{}},
+					"public, max-age=300, stale-while-revalidate=600")
 				return
 			}
 			if err != nil {
 				httpx.Error(w, http.StatusInternalServerError, "could not load homepage navigation")
 				return
 			}
-			httpx.JSON(w, http.StatusOK, json.RawMessage(raw))
+			httpx.CachedJSON(w, r, http.StatusOK, json.RawMessage(raw),
+				"public, max-age=300, stale-while-revalidate=600")
 		case http.MethodPut:
 			if !requireAdmin(w, r) {
 				return
@@ -598,11 +600,49 @@ func products(db *database.DB) http.HandlerFunc {
 			if includeInactive && !requireAdmin(w, r) {
 				return
 			}
-			query := `SELECT payload_json FROM products WHERE active = 1 ORDER BY name COLLATE NOCASE`
-			if includeInactive {
-				query = `SELECT payload_json FROM products ORDER BY name COLLATE NOCASE`
+			fields, err := parseProductFields(r.URL.Query().Get("fields"))
+			if err != nil {
+				httpx.Error(w, http.StatusBadRequest, err.Error())
+				return
 			}
-			rows, err := db.QueryContext(r.Context(), query)
+			page, limit, paginated, err := parseProductPagination(r)
+			if err != nil {
+				httpx.Error(w, http.StatusBadRequest, err.Error())
+				return
+			}
+			view := r.URL.Query().Get("view")
+			if view != "" && view != "home" {
+				httpx.Error(w, http.StatusBadRequest, "invalid product view")
+				return
+			}
+			if view == "home" && paginated {
+				httpx.Error(w, http.StatusBadRequest, "homepage product view cannot be paginated")
+				return
+			}
+			if view == "home" && includeInactive {
+				httpx.Error(w, http.StatusBadRequest, "homepage product view cannot include inactive products")
+				return
+			}
+
+			where := " WHERE active = 1"
+			if includeInactive {
+				where = ""
+			}
+			var total int
+			if err := db.QueryRowContext(r.Context(), `SELECT COUNT(*) FROM products`+where).Scan(&total); err != nil {
+				httpx.Error(w, http.StatusInternalServerError, "could not count products")
+				return
+			}
+			query := `SELECT payload_json FROM products` + where + ` ORDER BY name COLLATE NOCASE,id COLLATE NOCASE`
+			if paginated {
+				query += ` LIMIT ? OFFSET ?`
+			}
+			var rows *sql.Rows
+			if paginated {
+				rows, err = db.QueryContext(r.Context(), query, limit, (page-1)*limit)
+			} else {
+				rows, err = db.QueryContext(r.Context(), query)
+			}
 			if err != nil {
 				httpx.Error(w, http.StatusInternalServerError, "could not load products")
 				return
@@ -621,7 +661,34 @@ func products(db *database.DB) http.HandlerFunc {
 				httpx.Error(w, http.StatusInternalServerError, "could not read products")
 				return
 			}
-			httpx.JSON(w, http.StatusOK, map[string]any{"items": items, "total": len(items)})
+			if view == "home" {
+				items, err = selectHomepageProducts(items)
+				if err != nil {
+					httpx.Error(w, http.StatusInternalServerError, "could not select homepage products")
+					return
+				}
+				total = len(items)
+			}
+			if len(fields) > 0 {
+				for index, item := range items {
+					items[index], err = projectProductFields(item, fields)
+					if err != nil {
+						httpx.Error(w, http.StatusInternalServerError, "could not project product fields")
+						return
+					}
+				}
+			}
+			response := map[string]any{"items": items, "total": total}
+			if paginated {
+				response["page"] = page
+				response["limit"] = limit
+				response["hasMore"] = page*limit < total
+			}
+			cacheControl := "public, max-age=60, stale-while-revalidate=300"
+			if includeInactive {
+				cacheControl = "no-store"
+			}
+			httpx.CachedJSON(w, r, http.StatusOK, response, cacheControl)
 		case http.MethodPost:
 			if !requireAdmin(w, r) {
 				return
@@ -649,6 +716,134 @@ func products(db *database.DB) http.HandlerFunc {
 			httpx.Error(w, http.StatusMethodNotAllowed, "method not allowed")
 		}
 	}
+}
+
+var productFieldNames = map[string]struct{}{
+	"id": {}, "slug": {}, "name": {}, "brand": {}, "category": {}, "subcategory": {}, "type": {},
+	"price": {}, "oldPrice": {}, "rating": {}, "reviews": {}, "description": {}, "seoTitle": {},
+	"seoDescription": {}, "parentProductId": {}, "shadeLabel": {}, "shadeColor": {}, "shades": {},
+	"volume": {}, "images": {}, "thumbnail": {}, "highlights": {}, "ingredients": {}, "usage": {},
+	"story": {}, "variants": {}, "stock": {}, "engravable": {}, "noPromo": {}, "isNew": {},
+	"isBestSeller": {}, "tint": {}, "collection": {},
+}
+
+func parseProductFields(value string) (map[string]struct{}, error) {
+	if value == "" {
+		return nil, nil
+	}
+	fields := make(map[string]struct{})
+	for _, field := range strings.Split(value, ",") {
+		field = strings.TrimSpace(field)
+		if _, ok := productFieldNames[field]; !ok {
+			return nil, fmt.Errorf("unknown product field %q", field)
+		}
+		fields[field] = struct{}{}
+	}
+	return fields, nil
+}
+
+func parseProductPagination(r *http.Request) (page, limit int, paginated bool, err error) {
+	query := r.URL.Query()
+	pageValue, limitValue := query.Get("page"), query.Get("limit")
+	if pageValue == "" && limitValue == "" {
+		return 0, 0, false, nil
+	}
+	page, limit = 1, 24
+	if pageValue != "" {
+		page, err = strconv.Atoi(pageValue)
+		if err != nil || page < 1 || page > 1_000_000 {
+			return 0, 0, false, fmt.Errorf("page must be between 1 and 1000000")
+		}
+	}
+	if limitValue != "" {
+		limit, err = strconv.Atoi(limitValue)
+		if err != nil || limit < 1 || limit > 100 {
+			return 0, 0, false, fmt.Errorf("limit must be between 1 and 100")
+		}
+	}
+	return page, limit, true, nil
+}
+
+func selectHomepageProducts(items []json.RawMessage) ([]json.RawMessage, error) {
+	const maxRailItems = 8
+	type productSummary struct {
+		ID              string `json:"id"`
+		Category        string `json:"category"`
+		ParentProductID string `json:"parentProductId"`
+		IsBestSeller    bool   `json:"isBestSeller"`
+	}
+	summaries := make([]productSummary, len(items))
+	productIDs := make(map[string]struct{}, len(items))
+	for index, item := range items {
+		if err := json.Unmarshal(item, &summaries[index]); err != nil {
+			return nil, err
+		}
+		if summaries[index].ID == "" {
+			return nil, errors.New("product is missing an id")
+		}
+		productIDs[summaries[index].ID] = struct{}{}
+	}
+
+	selected := make(map[string]struct{})
+	generalCount := 0
+	bestSellerCount := 0
+	for _, product := range summaries {
+		_, hasParent := productIDs[product.ParentProductID]
+		isShadeChild := product.ParentProductID != "" && hasParent
+		if !isShadeChild && generalCount < maxRailItems {
+			selected[product.ID] = struct{}{}
+			generalCount++
+		}
+		if !isShadeChild && product.IsBestSeller && bestSellerCount < maxRailItems {
+			selected[product.ID] = struct{}{}
+			bestSellerCount++
+		}
+		if product.Category == "maquillage" {
+			selected[product.ID] = struct{}{}
+		}
+	}
+
+	homepage := make([]json.RawMessage, 0, len(selected))
+	for index, item := range items {
+		if _, ok := selected[summaries[index].ID]; ok {
+			homepage = append(homepage, item)
+		}
+	}
+	return homepage, nil
+}
+
+func projectProductFields(item json.RawMessage, fields map[string]struct{}) (json.RawMessage, error) {
+	var product map[string]json.RawMessage
+	if err := json.Unmarshal(item, &product); err != nil {
+		return nil, err
+	}
+	projected := make(map[string]json.RawMessage, len(fields))
+	for field := range fields {
+		switch field {
+		case "thumbnail":
+			var images []json.RawMessage
+			if err := json.Unmarshal(product["images"], &images); err != nil && len(product["images"]) > 0 {
+				return nil, err
+			}
+			if len(images) > 0 {
+				projected[field] = images[0]
+			}
+		case "slug":
+			value, ok := product[field]
+			if !ok {
+				value = product["id"]
+			}
+			if len(value) > 0 {
+				projected[field] = value
+			}
+		default:
+			if value, ok := product[field]; ok {
+				projected[field] = value
+			}
+		}
+	}
+	result, err := json.Marshal(projected)
+	return result, err
 }
 
 type stockAdjustmentInput struct {
@@ -1542,7 +1737,8 @@ func productByID(db *database.DB, w http.ResponseWriter, r *http.Request, id str
 			httpx.Error(w, http.StatusInternalServerError, "could not load product")
 			return
 		}
-		httpx.JSON(w, http.StatusOK, json.RawMessage(raw))
+		httpx.CachedJSON(w, r, http.StatusOK, json.RawMessage(raw),
+			"public, max-age=60, stale-while-revalidate=300")
 	case http.MethodPut:
 		if !requireAdmin(w, r) {
 			return

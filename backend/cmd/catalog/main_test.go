@@ -396,6 +396,135 @@ func TestProductCRUDRequiresAdminForWrites(t *testing.T) {
 	}
 }
 
+func TestProductsPaginationFieldsAndETag(t *testing.T) {
+	db, err := database.Open(filepath.Join(t.TempDir(), "rosera.sqlite"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+
+	for _, product := range []struct {
+		id, name, image string
+	}{
+		{"alpha", "Alpha", "/imgs/alpha.webp"},
+		{"beta", "Beta", "/imgs/beta.webp"},
+		{"gamma", "Gamma", "/imgs/gamma.webp"},
+	} {
+		payload := `{"id":"` + product.id + `","name":"` + product.name +
+			`","images":["` + product.image + `","/imgs/extra.webp"]}`
+		if _, err := db.Exec(`INSERT INTO products(id,name,price,active,payload_json) VALUES(?,?,1000,1,?)`,
+			product.id, product.name, payload); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	mux := http.NewServeMux()
+	mux.HandleFunc(productPath, products(db))
+	request := httptest.NewRequest(http.MethodGet, productPath+"?page=2&limit=1&fields=id,name,slug,thumbnail", nil)
+	response := httptest.NewRecorder()
+	mux.ServeHTTP(response, request)
+	if response.Code != http.StatusOK {
+		t.Fatalf("page status=%d body=%s", response.Code, response.Body.String())
+	}
+	var result struct {
+		Items   []map[string]json.RawMessage `json:"items"`
+		Total   int                          `json:"total"`
+		Page    int                          `json:"page"`
+		Limit   int                          `json:"limit"`
+		HasMore bool                         `json:"hasMore"`
+	}
+	if err := json.Unmarshal(response.Body.Bytes(), &result); err != nil {
+		t.Fatal(err)
+	}
+	if result.Total != 3 || result.Page != 2 || result.Limit != 1 || !result.HasMore || len(result.Items) != 1 {
+		t.Fatalf("unexpected pagination metadata: %s", response.Body.String())
+	}
+	item := result.Items[0]
+	if string(item["id"]) != `"beta"` || string(item["slug"]) != `"beta"` ||
+		string(item["thumbnail"]) != `"/imgs/beta.webp"` || string(item["name"]) != `"Beta"` || len(item) != 4 {
+		t.Fatalf("unexpected projected product: %s", response.Body.String())
+	}
+	etag := response.Header().Get("ETag")
+	if etag == "" || !strings.Contains(response.Header().Get("Cache-Control"), "max-age=60") {
+		t.Fatalf("missing cache headers: %v", response.Header())
+	}
+
+	conditional := httptest.NewRequest(http.MethodGet, productPath+"?page=2&limit=1&fields=id,name,slug,thumbnail", nil)
+	conditional.Header.Set("If-None-Match", etag)
+	notModified := httptest.NewRecorder()
+	mux.ServeHTTP(notModified, conditional)
+	if notModified.Code != http.StatusNotModified || notModified.Body.Len() != 0 {
+		t.Fatalf("conditional response status=%d body=%s", notModified.Code, notModified.Body.String())
+	}
+
+	invalid := httptest.NewRecorder()
+	mux.ServeHTTP(invalid, httptest.NewRequest(http.MethodGet, productPath+"?fields=id,unknown", nil))
+	if invalid.Code != http.StatusBadRequest {
+		t.Fatalf("unknown field status=%d body=%s", invalid.Code, invalid.Body.String())
+	}
+}
+
+func TestHomepageProductViewSelectsDisplayedGroups(t *testing.T) {
+	db, err := database.Open(filepath.Join(t.TempDir(), "rosera.sqlite"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+
+	records := []struct {
+		id, name, category string
+		bestSeller         bool
+	}{
+		{"a1", "A product", "parfum", false},
+		{"a2", "B product", "parfum", false},
+		{"a3", "C product", "parfum", false},
+		{"a4", "D product", "parfum", false},
+		{"a5", "E product", "parfum", false},
+		{"a6", "F product", "parfum", false},
+		{"a7", "G product", "parfum", false},
+		{"a8", "H product", "parfum", false},
+		{"best", "Middle best seller", "soin", true},
+		{"makeup", "Makeup item", "maquillage", false},
+		{"other", "Z other item", "soin", false},
+	}
+	for _, product := range records {
+		payload, err := json.Marshal(map[string]any{
+			"id": product.id, "name": product.name, "category": product.category,
+			"isBestSeller": product.bestSeller,
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err := db.Exec(`INSERT INTO products(id,name,price,active,payload_json) VALUES(?,?,1000,1,?)`,
+			product.id, product.name, string(payload)); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	mux := http.NewServeMux()
+	mux.HandleFunc(productPath, products(db))
+	response := httptest.NewRecorder()
+	mux.ServeHTTP(response, httptest.NewRequest(http.MethodGet, productPath+"?view=home&fields=id", nil))
+	if response.Code != http.StatusOK {
+		t.Fatalf("homepage products status=%d body=%s", response.Code, response.Body.String())
+	}
+	var result struct {
+		Items []map[string]string `json:"items"`
+		Total int                 `json:"total"`
+	}
+	if err := json.Unmarshal(response.Body.Bytes(), &result); err != nil {
+		t.Fatal(err)
+	}
+	if result.Total != 10 || len(result.Items) != 10 {
+		t.Fatalf("homepage returned %d products, want 10: %s", len(result.Items), response.Body.String())
+	}
+	for _, item := range result.Items {
+		if item["id"] == "other" {
+			t.Fatalf("unrendered product was included: %s", response.Body.String())
+		}
+	}
+}
+
 func TestBulkDeleteProductsRemovesRelatedDataAndPreservesOrderHistory(t *testing.T) {
 	testAuth(t)
 

@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
 import { createPortal } from 'react-dom'
 import { useLocation, useNavigate } from 'react-router-dom'
+import { useQuery } from '@tanstack/react-query'
 import { Search, X } from 'lucide-react'
 import { useLenis } from '../motion'
 import { CATEGORIES, catalogVersion, getCatalogProducts, subscribeCatalog } from '../data/products'
@@ -8,6 +9,8 @@ import type { Product } from '../data/products'
 import { formatPrice } from '../config'
 import { ROUTES, productPath } from '../routes'
 import { slugify } from '../lib/slug'
+import { fetchAllProducts } from '../lib/api'
+import { queryKeys } from '../lib/queryKeys'
 
 const MAX_PRODUCTS = 8
 
@@ -65,6 +68,12 @@ export default function SearchBar() {
   const [portalTarget, setPortalTarget] = useState<HTMLElement | null>(null)
   const navigate = useNavigate()
   const location = useLocation()
+  const fullCatalogQuery = useQuery({
+    queryKey: queryKeys.catalogProducts,
+    queryFn: fetchAllProducts,
+    enabled: open,
+    staleTime: 60_000,
+  })
   const lenis = useLenis()
   const rootRef = useRef<HTMLDivElement>(null)
   const panelRef = useRef<HTMLDivElement>(null)
@@ -73,7 +82,11 @@ export default function SearchBar() {
   const catalogRevision = useSyncExternalStore(subscribeCatalog, catalogVersion, catalogVersion)
 
   const term = normalize(query.trim())
-  const products = useMemo(() => getCatalogProducts(), [catalogRevision])
+  const products = useMemo(
+    () => open ? fullCatalogQuery.data ?? [] : getCatalogProducts(),
+    [catalogRevision, fullCatalogQuery.data, open],
+  )
+  const catalogError = fullCatalogQuery.failureReason ?? fullCatalogQuery.error
 
   // Le catalogue tient en mémoire : le filtre tourne à chaque frappe sans
   // réseau ni temporisation, et la liste suit la saisie sans décalage.
@@ -333,8 +346,15 @@ export default function SearchBar() {
                   )}
 
                   {suggestions.length === 0 && (
-                    <p className="g-[#faf8f8] px-4 py-5 text-center text-sm text-[#6b6b73]">
-                      Aucun produit pour « {query.trim()} ».
+                    <p
+                      role={fullCatalogQuery.isPending ? 'status' : catalogError ? 'alert' : undefined}
+                      className="g-[#faf8f8] px-4 py-5 text-center text-sm text-[#6b6b73]"
+                    >
+                      {fullCatalogQuery.isPending
+                        ? 'Chargement du catalogue…'
+                        : catalogError
+                          ? 'La recherche est temporairement indisponible.'
+                          : `Aucun produit pour « ${query.trim()} ».`}
                     </p>
                   )}
 
