@@ -406,6 +406,20 @@ compteur neuf — sans quoi corriger la cause d’une panne ne servirait à rien
 pour les commandes déjà passées. Une demande déjà transmise n’est pas
 relançable : ce serait demander deux fois le même avis.
 
+La relance **reconstruit** la liste des produits depuis le catalogue au lieu
+de rejouer celle qui avait été figée. C’est tout l’intérêt du geste : une
+demande mise en file avant un correctif porte la charge utile fautive, et la
+rejouer à l’identique échouerait de la même façon. Contrepartie assumée : si
+une fiche a changé depuis l’achat, la demande relancée portera le nom et
+l’image d’aujourd’hui.
+
+Les règles de composition de cette liste — photo obligatoire et en HTTPS
+absolu, doublons écartés, produit sans image écarté — vivent dans
+`kundello.ProduitsDeLaCommande`, employée aussi bien à la mise en file qu’à
+la relance. Deux implémentations finiraient par diverger, et une demande
+relancée ne vaudrait alors plus la demande d’origine sans que rien ne le
+signale.
+
 À savoir avant d’activer :
 
 - Cette intégration **transmet à un tiers** le nom, l’adresse e-mail et les

@@ -255,3 +255,78 @@ func TestSansProduitLeChampProductsEstAbsent(t *testing.T) {
 		t.Error("la demande d’avis sur la boutique doit tout de même partir")
 	}
 }
+
+// catalogueEtCommande pose une commande et ses fiches produit.
+func catalogueEtCommande(t *testing.T, db *database.DB, articles string) {
+	t.Helper()
+	for _, fiche := range []struct{ id, payload string }{
+		{"p1", `{"images":["https://exemple.test/oud.jpg"]}`},
+		{"p2", `{"images":["https://exemple.test/creme.jpg"]}`},
+		{"sans-photo", `{"images":[]}`},
+		{"photo-relative", `{"images":["/imgs/oud.jpg"]}`},
+		{"photo-en-clair", `{"images":["http://exemple.test/oud.jpg"]}`},
+	} {
+		if _, err := db.Exec(`INSERT INTO products(id,name,price,payload_json) VALUES(?,?,1000,?)`,
+			fiche.id, "Produit "+fiche.id, fiche.payload); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if _, err := db.Exec(`INSERT INTO orders(id,number,status,currency,subtotal,total,
+		customer_snapshot,payload_json,placed_at)
+		VALUES('o1','CMD-1','livree','XOF',1000,1000,'{}',?,'2026-12-20T10:00:00Z')`,
+		`{"items":`+articles+`}`); err != nil {
+		t.Fatal(err)
+	}
+}
+
+/*
+ * Les règles de composition tiennent en un endroit, et ce test les fige.
+ *
+ * Kundello documente `photo` comme facultative mais refuse la requête sans
+ * elle. Un produit sans image utilisable est donc écarté plutôt qu'envoyé
+ * avec une image de remplacement, qui ferait noter le mauvais produit.
+ */
+func TestLesProduitsPortentUnePhotoUtilisableOuSontEcartes(t *testing.T) {
+	db := baseAvis(t)
+	catalogueEtCommande(t, db, `[
+		{"productId":"p1","name":"Eau de parfum Oud","qty":2},
+		{"productId":"p1","name":"Eau de parfum Oud","qty":1},
+		{"productId":"p2","name":"Crème de jour","qty":1},
+		{"productId":"sans-photo","name":"Coffret","qty":1},
+		{"productId":"photo-relative","name":"Baume","qty":1},
+		{"productId":"photo-en-clair","name":"Lait","qty":1},
+		{"productId":"","name":"Échantillon","qty":1},
+		{"productId":"inconnu-au-catalogue","name":"Ancien produit","qty":1}
+	]`)
+
+	produits, err := ProduitsDeLaCommande(context.Background(), db, "CMD-1")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(produits) != 2 {
+		t.Fatalf("%d produit(s), attendu 2 (p1 et p2) — %+v", len(produits), produits)
+	}
+	for _, produit := range produits {
+		if !strings.HasPrefix(produit.Photo, "https://") {
+			t.Errorf("%s: photo inutilisable %q, Kundello refuserait la demande", produit.SKU, produit.Photo)
+		}
+	}
+	if produits[0].SKU != "p1" || produits[0].Nom != "Eau de parfum Oud" {
+		t.Errorf("premier produit = %+v", produits[0])
+	}
+}
+
+// Une commande dont aucun produit n'a de photo ne porte aucune liste: seule
+// la demande d'avis boutique part, ce que le service accepte.
+func TestSansAucunePhotoLaListeEstVide(t *testing.T) {
+	db := baseAvis(t)
+	catalogueEtCommande(t, db, `[{"productId":"sans-photo","name":"Coffret","qty":1}]`)
+
+	produits, err := ProduitsDeLaCommande(context.Background(), db, "CMD-1")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(produits) != 0 {
+		t.Errorf("produits = %+v, attendu aucun", produits)
+	}
+}

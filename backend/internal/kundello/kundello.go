@@ -391,3 +391,66 @@ func identifiant() (string, error) {
 	}
 	return hex.EncodeToString(brut), nil
 }
+
+// Querier couvre une base comme une transaction en cours.
+type Querier interface {
+	QueryContext(ctx context.Context, query string, args ...any) (*sql.Rows, error)
+}
+
+/*
+ * ProduitsDeLaCommande relit les articles d'une commande et leur photo.
+ *
+ * Elle vit ici, et non dans le service des commandes, parce que deux endroits
+ * en ont besoin : la mise en file à la livraison, et la relance d'une demande
+ * depuis le back-office. Deux implémentations finiraient par diverger, et le
+ * jour où elles divergent, une demande relancée ne vaudrait plus la demande
+ * d'origine sans que rien ne le signale.
+ *
+ * Les règles, toutes au même endroit :
+ *
+ *   - le `sku` est l'identifiant catalogue du produit, seul identifiant que
+ *     porte une ligne de commande et seul à rester stable quand un nom change;
+ *   - un produit acheté deux fois ne donne qu'une entrée, sinon la cliente
+ *     recevrait deux fois la même demande;
+ *   - la photo est obligatoire — Kundello la documente comme facultative mais
+ *     refuse la requête sans elle — et doit être une URL HTTPS absolue, seule
+ *     forme exploitable par un tiers qui ignore le domaine de la boutique;
+ *   - un produit sans photo utilisable est écarté plutôt qu'envoyé avec une
+ *     image de remplacement : montrer la photo d'autre chose ferait noter le
+ *     mauvais produit. La demande part quand même pour les autres, et si
+ *     aucun n'en a, seule la demande d'avis boutique part.
+ */
+func ProduitsDeLaCommande(ctx context.Context, q Querier, numero string) ([]Produit, error) {
+	rows, err := q.QueryContext(ctx, `
+		SELECT json_extract(article.value,'$.productId'),
+		       json_extract(article.value,'$.name'),
+		       json_extract(p.payload_json,'$.images[0]')
+		FROM orders o, json_each(o.payload_json,'$.items') AS article
+		LEFT JOIN products p ON p.id = json_extract(article.value,'$.productId')
+		WHERE o.number = ?`, numero)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+
+	produits := []Produit{}
+	vus := map[string]struct{}{}
+	for rows.Next() {
+		var sku, nom, photo sql.NullString
+		if err := rows.Scan(&sku, &nom, &photo); err != nil {
+			return nil, err
+		}
+		identifiant := strings.TrimSpace(sku.String)
+		libelle := strings.TrimSpace(nom.String)
+		image := strings.TrimSpace(photo.String)
+		if identifiant == "" || libelle == "" || !strings.HasPrefix(image, "https://") {
+			continue
+		}
+		if _, deja := vus[identifiant]; deja {
+			continue
+		}
+		vus[identifiant] = struct{}{}
+		produits = append(produits, Produit{SKU: identifiant, Nom: libelle, Photo: image})
+	}
+	return produits, rows.Err()
+}

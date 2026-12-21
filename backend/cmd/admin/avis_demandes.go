@@ -2,7 +2,9 @@ package main
 
 import (
 	"context"
+	"database/sql"
 	"encoding/json"
+	"errors"
 	"log"
 	"net/http"
 	"strings"
@@ -152,6 +154,16 @@ func lireFileAvis(ctx context.Context, db *database.DB, statut string) (fileAvis
  * commandes déjà passées: elles resteraient définitivement sans demande
  * d'avis, et la seule issue serait d'écrire dans la base à la main.
  *
+ * La liste des produits est **reconstruite** depuis le catalogue, elle n'est
+ * pas rejouée telle qu'elle avait été figée. C'est tout l'intérêt du geste:
+ * une demande mise en file avant un correctif porte la charge utile fautive,
+ * et la rejouer à l'identique échouerait exactement de la même façon. En la
+ * reconstruisant, relancer applique les règles d'aujourd'hui.
+ *
+ * Contrepartie assumée: si une fiche produit a changé depuis l'achat, la
+ * demande relancée portera le nom et l'image d'aujourd'hui. Entre une demande
+ * à jour et une demande vouée à l'échec, le choix est vite fait.
+ *
  * Le compteur d'essais est remis à zéro, sinon la demande relancée serait
  * abandonnée au premier échec suivant. La clé d'idempotence n'est pas touchée:
  * c'est la même demande qu'on rejoue, pas une nouvelle.
@@ -164,22 +176,49 @@ func avisRelancerHandler(db *database.DB) http.HandlerFunc {
 		if !requireAdmin(w, r) {
 			return
 		}
-		resultat, err := db.ExecContext(r.Context(), `UPDATE review_invitations
-			SET status='en-attente', attempts=0, next_attempt_at=?, last_error='',
-			    updated_at=CURRENT_TIMESTAMP
-			WHERE id=? AND status<>'envoye'`,
-			time.Now().UTC().Format(time.RFC3339), r.PathValue("id"))
-		if err != nil {
-			log.Printf("retry review invitation: %v", err)
-			httpx.Error(w, http.StatusInternalServerError, "la demande n’a pas pu être relancée")
-			return
-		}
-		if lignes, _ := resultat.RowsAffected(); lignes == 0 {
+		identifiant := r.PathValue("id")
+
+		var numero string
+		err := db.QueryRowContext(r.Context(),
+			`SELECT order_number FROM review_invitations WHERE id=? AND status<>'envoye'`,
+			identifiant).Scan(&numero)
+		if errors.Is(err, sql.ErrNoRows) {
 			// Soit la demande n'existe pas, soit elle est déjà partie. Dans
 			// les deux cas, la relancer n'a pas de sens.
 			httpx.Error(w, http.StatusNotFound, "aucune demande à relancer sous cet identifiant")
 			return
 		}
-		httpx.JSON(w, http.StatusOK, map[string]string{"statut": "en-attente"})
+		if err != nil {
+			log.Printf("read review invitation before retry: %v", err)
+			httpx.Error(w, http.StatusInternalServerError, "la demande n’a pas pu être relancée")
+			return
+		}
+
+		produits, err := kundello.ProduitsDeLaCommande(r.Context(), db, numero)
+		if err != nil {
+			log.Printf("rebuild products before retry: %v", err)
+			httpx.Error(w, http.StatusInternalServerError, "les produits de la commande n’ont pas pu être relus")
+			return
+		}
+		charge, err := json.Marshal(produits)
+		if err != nil {
+			log.Printf("encode products before retry: %v", err)
+			httpx.Error(w, http.StatusInternalServerError, "la demande n’a pas pu être relancée")
+			return
+		}
+
+		if _, err := db.ExecContext(r.Context(), `UPDATE review_invitations
+			SET products_json=?, status='en-attente', attempts=0, next_attempt_at=?,
+			    last_error='', updated_at=CURRENT_TIMESTAMP
+			WHERE id=?`,
+			string(charge), time.Now().UTC().Format(time.RFC3339), identifiant); err != nil {
+			log.Printf("retry review invitation: %v", err)
+			httpx.Error(w, http.StatusInternalServerError, "la demande n’a pas pu être relancée")
+			return
+		}
+		httpx.JSON(w, http.StatusOK, map[string]any{
+			"statut":   "en-attente",
+			"produits": len(produits),
+		})
 	}
 }

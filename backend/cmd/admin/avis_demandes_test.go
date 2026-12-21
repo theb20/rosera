@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/theb20/rosera/backend/internal/database"
+	"github.com/theb20/rosera/backend/internal/kundello"
 )
 
 func baseFileAvis(t *testing.T) *database.DB {
@@ -135,6 +136,7 @@ func TestLaFileExigeUnAdministrateur(t *testing.T) {
 func TestRelancerRemetLaDemandeEnFileAvecUnCompteurNeuf(t *testing.T) {
 	testAdminAuth(t)
 	db := baseFileAvis(t)
+	commandeRelancable(t, db, "CMD-3")
 
 	r := httptest.NewRequest(http.MethodPost, "/v1/admin/avis-demandes/i3/reessayer", nil)
 	r.SetPathValue("id", "i3")
@@ -168,5 +170,68 @@ func TestOnNeRelancePasUneDemandeDejaTransmise(t *testing.T) {
 	avisRelancerHandler(db).ServeHTTP(w, r)
 	if w.Code != http.StatusNotFound {
 		t.Errorf("statut = %d, attendu 404", w.Code)
+	}
+}
+
+// commandeRelancable pose la commande et la fiche que la relance relit.
+func commandeRelancable(t *testing.T, db *database.DB, numero string) {
+	t.Helper()
+	if _, err := db.ExecContext(context.Background(),
+		`INSERT INTO products(id,name,price,payload_json) VALUES('p1','Sérum',1000,?)`,
+		`{"images":["https://exemple.test/serum.jpg"]}`); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := db.ExecContext(context.Background(),
+		`INSERT INTO orders(id,number,status,currency,subtotal,total,
+		 customer_snapshot,payload_json,placed_at)
+		 VALUES('o1',?,'livree','XOF',1000,1000,'{}',?,'2026-12-20T10:00:00Z')`,
+		numero, `{"items":[{"productId":"p1","name":"Sérum éclat","qty":1}]}`); err != nil {
+		t.Fatal(err)
+	}
+}
+
+/*
+ * La relance reconstruit la liste des produits, elle ne rejoue pas celle qui
+ * avait été figée.
+ *
+ * C'est tout l'intérêt du geste: une demande mise en file avant un correctif
+ * porte la charge utile fautive — ici, un produit sans photo, que Kundello
+ * refuse — et la rejouer à l'identique échouerait exactement de la même
+ * façon.
+ */
+func TestLaRelanceReconstruitLesProduitsDepuisLeCatalogue(t *testing.T) {
+	testAdminAuth(t)
+	db := baseFileAvis(t)
+	commandeRelancable(t, db, "CMD-3")
+	// La demande figée porte un produit sans photo, comme avant le correctif.
+	if _, err := db.ExecContext(context.Background(),
+		`UPDATE review_invitations SET products_json=? WHERE id='i3'`,
+		`[{"sku":"p1","name":"Sérum éclat"}]`); err != nil {
+		t.Fatal(err)
+	}
+
+	r := httptest.NewRequest(http.MethodPost, "/v1/admin/avis-demandes/i3/reessayer", nil)
+	r.SetPathValue("id", "i3")
+	r.Header.Set("Authorization", "Bearer valid-test-token")
+	w := httptest.NewRecorder()
+	avisRelancerHandler(db).ServeHTTP(w, r)
+	if w.Code != http.StatusOK {
+		t.Fatalf("statut = %d (%s)", w.Code, w.Body.String())
+	}
+
+	var charge string
+	if err := db.QueryRow(`SELECT products_json FROM review_invitations WHERE id='i3'`).
+		Scan(&charge); err != nil {
+		t.Fatal(err)
+	}
+	var produits []kundello.Produit
+	if err := json.Unmarshal([]byte(charge), &produits); err != nil {
+		t.Fatal(err)
+	}
+	if len(produits) != 1 {
+		t.Fatalf("%d produit(s) après relance, attendu 1", len(produits))
+	}
+	if produits[0].Photo != "https://exemple.test/serum.jpg" {
+		t.Errorf("photo après relance = %q: la liste n’a pas été reconstruite", produits[0].Photo)
 	}
 }
