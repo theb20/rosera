@@ -765,6 +765,81 @@ clientes doit l’apprendre au premier test plutôt qu’au premier reproche.
   commerciaux de nuit ou de jour férié sont restreints dans plusieurs
   juridictions ; à vérifier avant toute campagne.
 
+### Éprouver l’intégration : trois niveaux
+
+Un SMS reçu sur un téléphone coûte de l’argent, et il n’y a aucun moyen d’y
+couper : **Jasmin ne vend aucun crédit**. Mais on peut vérifier presque toute
+la chaîne sans dépenser, et il serait absurde de découvrir une faute de
+configuration après avoir souscrit.
+
+#### Niveau 1 — mode test  *(0 €, immédiat, aucune dépendance)*
+
+```bash
+cp backend/.env.sms.example backend/.env.sms   # SMS_TEST_MODE=true par défaut
+./play.sh
+```
+
+Back-office → **SMS** → un numéro → *Envoyer un SMS de test*.
+
+Attendu : bandeau « Mode test actif », une ligne **Simulé** au registre, aucun
+SMS envoyé. Valide la saisie, la normalisation E.164, le comptage des
+segments, les garde-fous, le registre, la pagination et l’écran. Ne touche pas
+Jasmin.
+
+#### Niveau 2 — Jasmin + simulateur SMPP  *(0 €, demande Docker)*
+
+```bash
+cd backend
+docker compose --profile essai up --build
+# puis, dans un shell ayant accès au conteneur Jasmin :
+set -a; . ./.env.sms; set +a
+SMPP_HOST=smppsim ./scripts/jasmin-configurer.sh
+```
+
+Puis `SMS_TEST_MODE=false` et relancez le backend.
+
+Attendu : bandeau « Passerelle connectée », et un envoi qui remonte une
+**référence passerelle non vide** — un véritable `Success "<id>"` de Jasmin, et
+non une simulation du backend. C’est le test qui prouve que l’utilisateur HTTP,
+le connecteur et la route sont corrects.
+
+Ce qu’il ne prouve pas : qu’un SMS arrive sur un téléphone.
+
+Le simulateur est rangé derrière le profil `essai` : `docker compose up` ne le
+démarre pas, et il n’existe pas sur Railway. Un simulateur joignable en
+production accepterait des messages en les faisant disparaître en silence,
+panne bien pire qu’un refus franc.
+
+#### Niveau 3 — fournisseur réel  *(payant)*
+
+Seul moyen d’avoir le SMS en main. Le passage du niveau 2 au niveau 3 ne change
+que trois variables — `SMPP_HOST`, `SMPP_USERNAME`, `SMPP_PASSWORD` — puis une
+relance du même script. C’est délibéré : si l’essai empruntait un autre chemin
+que la production, il ne prouverait rien sur la production.
+
+**À faire confirmer par écrit avant de payer**, car c’est éliminatoire :
+
+1. **« Proposez-vous un accès SMPP, et pas seulement une API HTTP ? »**
+   Beaucoup de fournisseurs bon marché n’exposent que du HTTP. Jasmin ne sait
+   parler que SMPP vers l’amont : un tel compte est inutilisable ici.
+2. `host`, `port`, `system_id`, `password`, et un bind **transceiver** —
+   nécessaire pour recevoir accusés et réponses STOP.
+3. Le débit autorisé, à reporter dans `SMPP_THROUGHPUT`. Le dépasser fait
+   couper la connexion par le fournisseur.
+4. La couverture du pays visé **et** l’autorisation d’un expéditeur
+   alphanumérique, qui doit y être déclaré et approuvé au préalable et n’est
+   pas accepté sur tous les réseaux.
+5. Les crédits d’essai réellement accordés.
+
+Pour la **France** en particulier : l’expéditeur alphanumérique doit être
+déclaré auprès des opérateurs, et les SMS commerciaux y sont interdits la nuit,
+le dimanche et les jours fériés — **le code n’applique aucune borne horaire**.
+
+Pour un numéro français depuis une boutique configurée en `+225`, saisissez-le
+en **forme internationale** (`+33 6 12 34 56 78`) : l’indicatif par défaut
+n’intervient alors pas. En forme nationale, `06 12 34 56 78` deviendrait
+`+2250612345678`, un numéro ivoirien.
+
 ### Limites connues
 
 - **Les accusés de réception ne sont pas reçus.** `jasmin.NoterAccuse` sait les

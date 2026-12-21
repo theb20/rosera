@@ -148,6 +148,39 @@ services:
     volumes: ["jasmin-rabbitmq:/var/lib/rabbitmq"]
     restart: unless-stopped
 
+  # ─────────────────────────────────────────────────────────────────────
+  # Simulateur SMPP — niveau d'essai intermédiaire
+  # ─────────────────────────────────────────────────────────────────────
+  #
+  # Jasmin ne vend aucun crédit: sans fournisseur SMPP, chaque envoi répond
+  # « No route found ». Souscrire un fournisseur pour simplement vérifier que
+  # l'attelage fonctionne est cher et lent; ne rien vérifier du tout est pire.
+  #
+  # Ce simulateur accepte les connexions SMPP et acquitte les messages comme
+  # le ferait un opérateur. Il éprouve donc toute la chaîne — back-office,
+  # backend, Jasmin, connecteur, route — et l'envoi remonte un véritable
+  # identifiant de passerelle, pas une simulation du backend.
+  #
+  # Ce qu'il ne prouve PAS: qu'un SMS arrive sur un téléphone. Ce dernier
+  # tronçon n'a pas de substitut gratuit.
+  #
+  # Il est rangé derrière un profil: `docker compose up` ne le démarre pas, et
+  # il n'existe pas sur Railway. Un simulateur joignable en production
+  # accepterait des messages en les faisant disparaître en silence — une panne
+  # bien pire qu'un refus franc.
+  #
+  #   docker compose --profile essai up --build
+  #   ./scripts/jasmin-configurer.sh     # avec SMPP_HOST=smppsim
+  #
+  # L'image vient des auteurs de Jasmin, mais elle n'est plus mise à jour. Si
+  # elle refuse de démarrer, c'est l'essai qui est à revoir, pas la
+  # configuration de production: aucun service ci-dessus n'en dépend.
+  smppsim:
+    image: jookies/smppsim:latest
+    profiles: ["essai"]
+    expose: ["2775"]
+    restart: unless-stopped
+
 volumes:
   rosera-data:
   jasmin-config:
