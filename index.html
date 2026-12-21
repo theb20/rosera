@@ -9,6 +9,8 @@
     <link rel="manifest" href="/site.webmanifest" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <meta name="theme-color" content="#66002c" />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link
       rel="preload"
       as="image"
@@ -130,10 +132,32 @@
       depuis le tableau de bord Kundello. Il ne collecte rien ici ; la demande
       d'avis part du serveur à la livraison (voir backend/internal/kundello).
 
-      `async` et le chargement depuis un domaine tiers : l'encart apparaît
-      après le reste de la page plutôt que de retarder son affichage.
+      Le script est ajouté après la première interaction ou quand le navigateur
+      est inactif, afin de ne pas concurrencer le rendu initial.
     -->
-    <script type="text/javascript" src="https://widget.kundello.com/customerreviews.js" async></script>
+    <script>
+      (() => {
+        let loaded = false;
+        const loadKundello = () => {
+          if (loaded) return;
+          loaded = true;
+          const script = document.createElement('script');
+          script.src = 'https://widget.kundello.com/customerreviews.js';
+          script.async = true;
+          document.head.appendChild(script);
+        };
+
+        window.addEventListener('pointerdown', loadKundello, { once: true, passive: true });
+        window.addEventListener('keydown', loadKundello, { once: true });
+        window.addEventListener('load', () => {
+          if ('requestIdleCallback' in window) {
+            window.requestIdleCallback(loadKundello, { timeout: 5000 });
+          } else {
+            window.setTimeout(loadKundello, 1500);
+          }
+        }, { once: true });
+      })();
+    </script>
   </head>
   <body>
     <div id="root"></div>
