@@ -17,16 +17,19 @@ NOTIFICATIONS_PORT=${NOTIFICATIONS_PORT:-8087}
 # Vide, le service refuse toute connexion Google plutôt que de vérifier à moitié.
 FIREBASE_PROJECT_ID=${FIREBASE_PROJECT_ID:-rosera-by-skignas}
 
-# --- Courrier ---------------------------------------------------------
-# Le fichier backend/.env.mail n'est pas versionné : il porte la clé Resend.
-# Sans clé, le service écrit les messages dans son journal au lieu de les
-# envoyer — on développe sans risquer d'écrire à de vraies adresses.
-# Lu ligne à ligne plutôt qu'exécuté par le shell. Ce fichier se remplit à
-# la main, et « . fichier » en fait du code : une espace après le signe égal
-# (SHOP_CONTACT_EMAIL= adresse) y devient une commande à lancer, et tout le
-# démarrage s'arrête sur « command not found ». Ici une valeur reste une
-# valeur, espaces et chevrons compris.
-if [ -f "$ROOT_DIR/backend/.env.mail" ]; then
+# --- Courrier et SMS --------------------------------------------------
+# backend/.env.mail et backend/.env.sms ne sont pas versionnés : le premier
+# porte la clé Resend, le second les identifiants de la passerelle SMS.
+# Sans eux, rien n'est envoyé : les messages sont rendus, rangés en file et
+# écrits au journal — on développe sans risquer d'écrire à de vraies
+# adresses, ni de facturer de vrais SMS.
+# Lus ligne à ligne plutôt qu'exécutés par le shell. Ces fichiers se
+# remplissent à la main, et « . fichier » en fait du code : une espace après
+# le signe égal (SHOP_CONTACT_EMAIL= adresse) y devient une commande à
+# lancer, et tout le démarrage s'arrête sur « command not found ». Ici une
+# valeur reste une valeur, espaces et chevrons compris.
+for fichier_env in .env.mail .env.sms; do
+  [ -f "$ROOT_DIR/backend/$fichier_env" ] || continue
   while IFS= read -r ligne || [ -n "$ligne" ]; do
     case "$ligne" in
       ''|'#'*) continue ;;
@@ -42,8 +45,8 @@ if [ -f "$ROOT_DIR/backend/.env.mail" ]; then
       \'*\') valeur=$(printf '%s' "$valeur" | sed -e "s/^'//" -e "s/'$//") ;;
     esac
     export "$cle=$valeur"
-  done < "$ROOT_DIR/backend/.env.mail"
-fi
+  done < "$ROOT_DIR/backend/$fichier_env"
+done
 SHOP_NAME=${SHOP_NAME:-ROSERA}
 SHOP_URL=${SHOP_URL:-http://localhost:5173}
 MAIL_FROM=${MAIL_FROM:-"ROSERA <onboarding@resend.dev>"}

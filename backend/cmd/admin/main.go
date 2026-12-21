@@ -66,6 +66,16 @@ func main() {
 	mux.HandleFunc("GET /v1/admin/avis-demandes", fileAvisHandler(db))
 	mux.HandleFunc("POST /v1/admin/avis-demandes/diagnostic", avisDiagnosticHandler())
 	mux.HandleFunc("POST /v1/admin/avis-demandes/{id}/reessayer", avisRelancerHandler(db))
+	// SMS. Toutes ces routes exigent la section « sms » et une session
+	// administrateur; aucune n'a d'équivalent public. Voir cmd/admin/sms.go.
+	mux.HandleFunc("GET /v1/admin/sms/status", smsStatusHandler())
+	mux.HandleFunc("GET /v1/admin/sms/stats", smsStatsHandler(db))
+	mux.HandleFunc("GET /v1/admin/sms/messages", smsMessagesHandler(db))
+	// Le chemin fixe avant le paramètre: sinon « messages » serait lu comme
+	// un identifiant de message.
+	mux.HandleFunc("GET /v1/admin/sms/messages/{id}", smsMessageHandler(db))
+	mux.HandleFunc("POST /v1/admin/sms/send", smsSendHandler(db))
+	mux.HandleFunc("POST /v1/admin/sms/test", smsTestHandler(db))
 	mux.HandleFunc("GET /v1/admin/utilisateurs", comptesHandler(db))
 	mux.HandleFunc("POST /v1/admin/utilisateurs", compteCreerHandler(db))
 	mux.HandleFunc("PATCH /v1/admin/utilisateurs/{id}", compteModifierHandler(db))

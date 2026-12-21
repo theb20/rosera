@@ -60,6 +60,20 @@ services:
     build: { context: ., args: { SERVICE: admin } }
     environment:
       <<: *cors-environment
+      # C'est le service `admin` qui porte les routes SMS, et lui seul parle à
+      # la passerelle. Les identifiants viennent de l'environnement du shell
+      # — `set -a; . ./.env.sms; set +a` — et non d'une valeur écrite ici.
+      # Sans eux, le backend reste en mode test et n'envoie rien.
+      JASMIN_HTTP_URL: http://jasmin:1401
+      JASMIN_HTTP_USER: ${JASMIN_HTTP_USER:-}
+      JASMIN_HTTP_PASSWORD: ${JASMIN_HTTP_PASSWORD:-}
+      JASMIN_TIMEOUT_SECONDS: ${JASMIN_TIMEOUT_SECONDS:-12}
+      SMS_TEST_MODE: ${SMS_TEST_MODE:-true}
+      SMS_DEFAULT_COUNTRY_CODE: ${SMS_DEFAULT_COUNTRY_CODE:-225}
+      SMS_KEEP_NATIONAL_ZERO: ${SMS_KEEP_NATIONAL_ZERO:-true}
+      SMS_SENDER_ID: ${SMS_SENDER_ID:-}
+      SMS_MAX_SEGMENTS: ${SMS_MAX_SEGMENTS:-4}
+      SMS_MAX_ATTEMPTS: ${SMS_MAX_ATTEMPTS:-3}
     volumes: ["rosera-data:/data"]
 
   notifications:
@@ -69,5 +83,74 @@ services:
       AUTH_URL: http://auth:8081
     volumes: ["rosera-data:/data"]
 
+  # ─────────────────────────────────────────────────────────────────────
+  # Passerelle SMS
+  # ─────────────────────────────────────────────────────────────────────
+  #
+  # Jasmin EXIGE RabbitMQ et Redis. Ce ne sont pas des options de
+  # performance: RabbitMQ porte sa file de messages, Redis la correspondance
+  # des accusés de réception et la facturation. Sans l'un ou l'autre, le
+  # processus ne démarre pas — d'où les `depends_on` conditionnés à leur
+  # santé, et non au seul démarrage du conteneur.
+  #
+  # Aucun secret n'est écrit ici, et il n'y en a pas besoin: l'utilisateur de
+  # l'API HTTP et la route SMPP ne se configurent pas par variable
+  # d'environnement mais dans la console jCli, puis se figent avec `persist`
+  # sur le volume ci-dessous. Les identifiants que le BACKEND emploie pour
+  # parler à cette passerelle vivent, eux, dans backend/.env.sms, que git
+  # ignore.
+  #
+  # Les ports 2775 (SMPP) et 8990 (console jCli) ne sont PAS publiés. La
+  # console jCli donne le contrôle total de la passerelle, crédit compris, et
+  # son mot de passe par défaut est public. Pour l'administrer, entrez dans le
+  # conteneur:
+  #   docker compose exec jasmin telnet 127.0.0.1 8990
+  jasmin:
+    image: jookies/jasmin:latest
+    environment:
+      REDIS_CLIENT_HOST: redis
+      AMQP_BROKER_HOST: rabbit-mq
+    ports:
+      # Seule l'API HTTP est publiée, et seulement sur la boucle locale: en
+      # développement le backend tourne hors Docker et doit l'atteindre.
+      - "127.0.0.1:1401:1401"
+    volumes:
+      # La configuration de Jasmin s'écrit dans jCli et se fige avec
+      # `persist`. Sans ce volume, chaque redémarrage repartirait sans
+      # utilisateur ni route SMPP, et tous les envois répondraient
+      # « No route found » sans explication.
+      - jasmin-config:/etc/jasmin
+      - jasmin-logs:/var/log/jasmin
+    depends_on:
+      redis:
+        condition: service_healthy
+      rabbit-mq:
+        condition: service_healthy
+    restart: unless-stopped
+
+  redis:
+    image: redis:alpine
+    healthcheck:
+      test: ["CMD-SHELL", "redis-cli ping | grep PONG"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    volumes: ["jasmin-redis:/data"]
+    restart: unless-stopped
+
+  rabbit-mq:
+    image: rabbitmq:3.10-management-alpine
+    healthcheck:
+      test: ["CMD-SHELL", "rabbitmq-diagnostics -q ping"]
+      interval: 15s
+      timeout: 10s
+      retries: 5
+    volumes: ["jasmin-rabbitmq:/var/lib/rabbitmq"]
+    restart: unless-stopped
+
 volumes:
   rosera-data:
+  jasmin-config:
+  jasmin-logs:
+  jasmin-redis:
+  jasmin-rabbitmq:

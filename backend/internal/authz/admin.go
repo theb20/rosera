@@ -89,7 +89,7 @@ var sectionsAdmin = []string{
 	"fidelite", "promotions", "marketing", "produits", "marques", "categories",
 	"collections", "stock", "portefeuille", "avis", "fournisseurs", "livraison",
 	"paiements", "contenu", "comptabilite", "registre-financier", "seo",
-	"personnalisation", "paniers-abandonnes", "notifications", "emails", "rapports",
+	"personnalisation", "paniers-abandonnes", "notifications", "sms", "emails", "rapports",
 	"integrations", "reglages", "utilisateurs", "journal",
 }
 
@@ -234,6 +234,13 @@ func sectionsPourChemin(path string) []string {
 		return []string{"rapports"}
 	case strings.HasPrefix(path, "/v1/admin/avis-demandes"):
 		return []string{"avis"}
+	// Les SMS ont leur propre section plutôt que de se ranger sous
+	// « notifications »: envoyer un SMS coûte de l'argent et touche un
+	// téléphone personnel. Confier ce droit à quiconque peut lire le journal
+	// des notifications internes serait accorder beaucoup plus qu'il n'y
+	// paraît.
+	case strings.HasPrefix(path, "/v1/admin/sms"):
+		return []string{"sms"}
 	case strings.HasPrefix(path, "/v1/admin/finances"):
 		return []string{"registre-financier"}
 	case strings.HasPrefix(path, "/v1/admin/integrations"):

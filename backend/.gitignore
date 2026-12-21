@@ -5,3 +5,7 @@ data/
 .env.mail.*
 .env.example
 .env.mail.example
+# Le modele, lui, est fait pour etre versionne : il ne porte aucun secret.
+# La regle « .env.* » de la racine l'attrape sinon, et la configuration SMS
+# ne serait documentee nulle part.
+!.env.sms.example

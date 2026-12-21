@@ -27,6 +27,7 @@ const ServiceClient = lazyPage(() => import('./pages/FeatureModules').then((m) =
 const Retours = lazyPage(() => import('./pages/Returns'))
 const Marketing = lazyPage(() => import('./pages/FeatureModules').then((m) => ({ default: m.Marketing })))
 const Notifications = lazyPage(() => import('./pages/Notifications'))
+const Sms = lazyPage(() => import('./pages/Sms'))
 const Emails = lazyPage(() => import('./pages/Emails'))
 const Fournisseurs = lazyPage(() => import('./pages/FeatureModules').then((m) => ({ default: m.Fournisseurs })))
 const Utilisateurs = lazyPage(() => import('./pages/Users'))
@@ -178,6 +179,7 @@ export default function AdminApp() {
           <Route path="personnalisation" element={<Personnalisation />} />
           <Route path="paniers-abandonnes" element={<PaniersAbandonnes />} />
           <Route path="notifications" element={<Notifications />} />
+          <Route path="sms" element={<Sms />} />
           <Route path="emails" element={<Emails />} />
           <Route path="rapports" element={<Rapports />} />
           <Route path="integrations" element={<Integrations />} />

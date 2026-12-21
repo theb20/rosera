@@ -8,6 +8,7 @@ import (
 
 	"github.com/theb20/rosera/backend/internal/database"
 	"github.com/theb20/rosera/backend/internal/httpx"
+	"github.com/theb20/rosera/backend/internal/jasmin"
 )
 
 type integrationStatus struct {
@@ -59,6 +60,24 @@ func integrationsHandler(db *database.DB) http.HandlerFunc {
 			emailState = "ready"
 		}
 
+		/*
+		 * Jasmin. Trois états, parce que les trois appellent des gestes
+		 * différents: pas d'adresse (rien n'est branché), adresse sans
+		 * identifiants ou mode test (branché mais rien ne partira), et prêt.
+		 * Aucun identifiant n'entre dans cette réponse.
+		 */
+		sms := jasmin.ConfigurationDepuisEnv()
+		smsState, smsDetail := "needs-configuration",
+			"L’adresse et les identifiants de la passerelle SMS manquent sur le serveur."
+		switch {
+		case sms.Active() && !sms.ModeTest:
+			smsState = "ready"
+			smsDetail = "La passerelle SMS est configurée. L’état de la connexion se vérifie dans SMS."
+		case sms.ModeTest && strings.TrimSpace(sms.URL) != "":
+			smsState = "not-connected"
+			smsDetail = "La passerelle est en mode test: les messages sont enregistrés, aucun n’est envoyé."
+		}
+
 		httpx.JSON(w, http.StatusOK, map[string]any{
 			"services": []integrationStatus{
 				{
@@ -67,6 +86,7 @@ func integrationsHandler(db *database.DB) http.HandlerFunc {
 				},
 				{Key: "canva", Name: "Canva", State: canvaState, Detail: canvaDetail, Path: "/emails"},
 				{Key: "email", Name: "Envoi des e-mails", State: emailState, Detail: emailDetail, Path: "/emails"},
+				{Key: "sms", Name: "Jasmin SMS Gateway", State: smsState, Detail: smsDetail, Path: "/sms"},
 				{
 					Key: "payments", Name: "Paiement en ligne", State: "not-available",
 					Detail: "Aucun prestataire de paiement externe n’est branché. Les moyens proposés se gèrent dans Paiements.",

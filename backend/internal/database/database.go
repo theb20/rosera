@@ -111,6 +111,7 @@ func (db *DB) migrate(ctx context.Context) error {
 			shipping INTEGER NOT NULL DEFAULT 0 CHECK(shipping >= 0),
 			fee INTEGER NOT NULL DEFAULT 0 CHECK(fee >= 0),
 			total INTEGER NOT NULL CHECK(total >= 0),
+			vat INTEGER NOT NULL DEFAULT 0 CHECK(vat >= 0),
 			customer_snapshot TEXT NOT NULL CHECK(json_valid(customer_snapshot)),
 			shipping_snapshot TEXT CHECK(shipping_snapshot IS NULL OR json_valid(shipping_snapshot)),
 			payload_json TEXT NOT NULL CHECK(json_valid(payload_json)),
@@ -238,7 +239,10 @@ func (db *DB) migrate(ctx context.Context) error {
 	if err := db.migrateVersion25(ctx); err != nil {
 		return err
 	}
-	return db.migrateVersion26(ctx)
+	if err := db.migrateVersion26(ctx); err != nil {
+		return err
+	}
+	return db.migrateVersion27(ctx)
 }
 
 func (db *DB) migrateVersion2(ctx context.Context) error {
@@ -286,6 +290,7 @@ func (db *DB) migrateVersion2(ctx context.Context) error {
 		name       string
 		definition string
 	}{
+		{name: "vat", definition: `INTEGER NOT NULL DEFAULT 0 CHECK(vat >= 0)`},
 		{name: "pricing_status", definition: `TEXT NOT NULL DEFAULT 'awaiting_confirmation' CHECK(pricing_status IN ('awaiting_confirmation','confirmed'))`},
 		{name: "stock_reserved", definition: `INTEGER NOT NULL DEFAULT 0 CHECK(stock_reserved IN (0, 1))`},
 		{name: "lookup_token_hash", definition: `TEXT NOT NULL DEFAULT ''`},
@@ -1510,6 +1515,118 @@ func (db *DB) migrateVersion26(ctx context.Context) error {
 	}
 	if err := tx.Commit(); err != nil {
 		return fmt.Errorf("commit schema migration 26: %w", err)
+	}
+	return nil
+}
+
+/*
+ * migrateVersion27 ouvre l'envoi de SMS.
+ *
+ * Deux tables, et la seconde n'est pas un détail de confort.
+ *
+ * `sms_messages` est le registre. Il existe pour la même raison que la file
+ * des demandes d'avis: sans lui, savoir si un SMS est parti supposerait
+ * d'ouvrir les journaux de la passerelle, et une intégration qu'on ne peut
+ * vérifier que par les logs est une intégration qu'on n'ose pas toucher. Un
+ * SMS coûte de l'argent à chaque envoi, ce qui rend la question « est-il
+ * parti ? » plus pressante encore que pour un e-mail.
+ *
+ * Quelques choix de colonnes :
+ *
+ *   - `recipient` porte le numéro au format E.164, et `recipient_hint` sa
+ *     forme masquée. Les deux, parce qu'ils servent à deux choses: la
+ *     recherche et le rapprochement d'un accusé de réception ont besoin du
+ *     numéro entier, l'affichage et l'export n'en ont pas besoin.
+ *   - `remote_id` est l'identifiant rendu par Jasmin. C'est la seule prise
+ *     pour rattacher un accusé de réception, qui arrive plus tard et ne
+ *     connaît pas notre identifiant à nous.
+ *   - `segments` est figé à l'envoi. Le recalculer depuis `content` donnerait
+ *     le même compte aujourd'hui, mais un message dont le texte serait
+ *     corrigé ne porterait plus le nombre réellement facturé.
+ *   - `sent_by` est l'administrateur. Un envoi facturé sans auteur est un
+ *     envoi que personne n'assume.
+ *   - `kind` sépare l'envoi manuel du déclencheur automatique. Les deux
+ *     n'appellent pas la même lecture quand la facture surprend.
+ *   - aucune colonne ne porte d'identifiant de passerelle: `error_detail`
+ *     reçoit la réponse de Jasmin déjà expurgée (voir internal/jasmin).
+ *
+ * `sms_suppressions` porte les numéros auxquels on n'écrit plus: un STOP, une
+ * plainte, un numéro constaté invalide. C'est l'équivalent SMS de
+ * `email_suppressions`, et il est obligatoire plutôt que facultatif: un SMS
+ * commercial envoyé à quelqu'un qui a répondu STOP est une infraction, pas
+ * une maladresse. La table est consultée avant chaque envoi non
+ * transactionnel.
+ *
+ * Le statut 'simule' existe pour le mode test. Sans lui, un essai de
+ * développement se rangerait en 'envoye' et gonflerait le compteur des
+ * messages réellement partis.
+ */
+func (db *DB) migrateVersion27(ctx context.Context) error {
+	var version int
+	if err := db.QueryRowContext(ctx, `SELECT COALESCE(MAX(version), 0) FROM schema_migrations`).Scan(&version); err != nil {
+		return fmt.Errorf("read schema version: %w", err)
+	}
+	if version >= 27 {
+		return nil
+	}
+
+	tx, err := db.BeginTx(ctx, nil)
+	if err != nil {
+		return fmt.Errorf("begin schema migration 27: %w", err)
+	}
+	defer tx.Rollback()
+
+	for _, statement := range []string{
+		`CREATE TABLE IF NOT EXISTS sms_messages (
+			id TEXT PRIMARY KEY,
+			idempotency_key TEXT NOT NULL UNIQUE,
+			service TEXT NOT NULL DEFAULT 'jasmin',
+			recipient TEXT NOT NULL CHECK(length(recipient) BETWEEN 9 AND 16),
+			recipient_hint TEXT NOT NULL DEFAULT '',
+			content TEXT NOT NULL CHECK(length(content) BETWEEN 1 AND 1600),
+			segments INTEGER NOT NULL DEFAULT 1 CHECK(segments >= 1),
+			status TEXT NOT NULL DEFAULT 'en-attente'
+				CHECK(status IN ('en-attente','envoye','livre','echoue','simule')),
+			kind TEXT NOT NULL DEFAULT 'manuel'
+				CHECK(kind IN ('manuel','test','automatique')),
+			remote_id TEXT NOT NULL DEFAULT '',
+			error_code TEXT NOT NULL DEFAULT '',
+			error_detail TEXT NOT NULL DEFAULT '',
+			sent_by TEXT NOT NULL DEFAULT '',
+			created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+			updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+		)`,
+		// La liste se lit presque toujours par statut et par date décroissante:
+		// c'est l'écran d'accueil de la rubrique SMS.
+		`CREATE INDEX IF NOT EXISTS idx_sms_messages_statut
+			ON sms_messages(status, created_at DESC)`,
+		`CREATE INDEX IF NOT EXISTS idx_sms_messages_date
+			ON sms_messages(created_at DESC)`,
+		// Le numéro sert à deux lectures: la recherche depuis l'écran, et le
+		// compte des envois récents qui borne l'anti-spam.
+		`CREATE INDEX IF NOT EXISTS idx_sms_messages_destinataire
+			ON sms_messages(recipient, created_at DESC)`,
+		// Un accusé de réception arrive avec l'identifiant de Jasmin et rien
+		// d'autre: sans cet index, chaque accusé balaierait toute la table.
+		// Partiel, car la plupart des lignes n'en ont pas.
+		`CREATE INDEX IF NOT EXISTS idx_sms_messages_distant
+			ON sms_messages(remote_id) WHERE remote_id <> ''`,
+
+		`CREATE TABLE IF NOT EXISTS sms_suppressions (
+			phone TEXT PRIMARY KEY,
+			reason TEXT NOT NULL CHECK(reason IN ('stop','plainte','invalide')),
+			detail TEXT NOT NULL DEFAULT '',
+			created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+		)`,
+
+		`INSERT OR IGNORE INTO schema_migrations(version) VALUES (27)`,
+	} {
+		if _, err := tx.ExecContext(ctx, statement); err != nil {
+			return fmt.Errorf("apply database schema migration 27: %w", err)
+		}
+	}
+	if err := tx.Commit(); err != nil {
+		return fmt.Errorf("commit schema migration 27: %w", err)
 	}
 	return nil
 }

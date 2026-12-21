@@ -42,6 +42,14 @@ checks. Il démarre uniquement le backend, pas les serveurs Vite. Pour que le
 lanceur lise votre configuration locale, exportez d'abord les variables dans
 le terminal (`set -a; . backend/.env; set +a` depuis la racine).
 
+Deux configurations facultatives, non versionnées, se remplissent à part :
+`backend/.env.mail` (clé Resend) et `backend/.env.sms` (passerelle Jasmin).
+Copiez les modèles correspondants — `.env.mail.example`, `.env.sms.example` —
+et complétez-les. `./play.sh` les lit automatiquement. Sans eux, rien n’est
+envoyé : les messages sont rendus, rangés en file et écrits au journal, ce qui
+évite d’écrire à de vraies adresses et de facturer de vrais SMS depuis un poste
+de développement.
+
 `CORS_ALLOWED_ORIGINS` accepte une liste d’origines séparées par des virgules
 et est appliqué à tous les services. La valeur d’exemple `*` conserve le
 comportement de développement; remplacez-la par les origines exactes du
@@ -76,6 +84,196 @@ plus par variable d’environnement : voir « Comptes administrateur » plus bas
 Le fichier
 `.dockerignore` exclut les données locales et les fichiers d’environnement du
 contexte de build.
+
+## Railway — ajouter la passerelle SMS
+
+Jasmin s’ajoute comme **service Docker indépendant** dans le même projet
+Railway, à côté du backend. Il n’entre pas dans l’image du backend : ce sont
+deux cycles de vie distincts, et Jasmin garde sa configuration sur un volume.
+
+### 1. Les trois services à créer
+
+Jasmin **exige RabbitMQ et Redis**. Ce ne sont pas des options de performance :
+RabbitMQ porte sa file de messages, Redis la correspondance des accusés de
+réception et la facturation. Sans l’un ou l’autre, le processus ne démarre pas.
+
+Dans le projet Railway, `New → Database` :
+
+1. **Redis** — image `redis:alpine` (ou le Redis géré de Railway).
+2. **RabbitMQ** — `New → Docker Image` → `rabbitmq:3.10-management-alpine`.
+
+Puis `New → Docker Image` → `jookies/jasmin:latest` pour la passerelle.
+
+### 2. Variables du service Jasmin  (PRIVÉES)
+
+| Variable | Valeur | Pourquoi |
+|---|---|---|
+| `REDIS_CLIENT_HOST` | `redis.railway.internal` | nom privé du service Redis |
+| `AMQP_BROKER_HOST` | `rabbitmq.railway.internal` | nom privé du service RabbitMQ |
+
+Remplacez les noms par ceux que Railway attribue réellement (onglet
+*Variables* → *Private Networking* de chaque service).
+
+**N’exposez pas** ce service sur un domaine public : son API HTTP n’est pas
+conçue pour l’être, et la console jCli du port 8990 donne le contrôle total de
+la passerelle, crédit compris.
+
+### 3. Volume du service Jasmin
+
+Attachez un volume sur **`/etc/jasmin`**.
+
+Sans lui, chaque redémarrage repart sans utilisateur HTTP ni route SMPP, et
+tous les envois répondent `No route found` sans explication : la configuration
+de Jasmin ne vit pas dans des variables d’environnement mais dans des fichiers
+que la commande jCli `persist` écrit.
+
+### 4. Configurer Jasmin  (une fois, dans jCli)
+
+La console jCli écoute en telnet sur 8990, et **se lie à 127.0.0.1 par
+défaut** : elle n’est donc pas joignable de l’extérieur du conteneur, ce qui
+est le comportement souhaité. Ouvrez un shell Railway sur le service Jasmin :
+
+```
+telnet 127.0.0.1 8990
+# identifiants par défaut : jcliadmin / jclipwd  ← À CHANGER
+```
+
+```
+# a. l'utilisateur que le backend emploiera
+group -a
+> gid rosera
+> ok
+user -a
+> uid rosera-prod
+> gid rosera
+> username rosera-prod
+> password <JASMIN_HTTP_PASSWORD>
+> ok
+
+# b. la connexion au fournisseur SMPP (ses identifiants, pas les vôtres)
+smppccm -a
+> cid fournisseur
+> host <SMPP_HOST>
+> port <SMPP_PORT>
+> username <SMPP_USERNAME>
+> password <SMPP_PASSWORD>
+> bind_npi <selon le fournisseur>
+> submit_throughput <SMPP_THROUGHPUT>
+> ok
+smppccm -1 fournisseur
+
+# c. la route : sans elle, chaque envoi répond « No route found »
+mtrouter -a
+> type DefaultRoute
+> connector smppc(fournisseur)
+> rate 0.0
+> ok
+
+# d. figer la configuration sur le volume. SANS CETTE LIGNE, tout est perdu
+#    au prochain redémarrage.
+persist
+```
+
+### 5. Variables du service backend
+
+À poser sur le service **backend**, pas sur Jasmin.
+
+**Privées — ne jamais exposer, ne jamais versionner :**
+
+| Variable | Exemple | Note |
+|---|---|---|
+| `JASMIN_HTTP_URL` | `http://jasmin.railway.internal:1401` | réseau privé ; 1401 est le port de l’API HTTP |
+| `JASMIN_HTTP_USER` | `rosera-prod` | l’utilisateur créé en 4a — pas `jcliadmin` |
+| `JASMIN_HTTP_PASSWORD` | `openssl rand -base64 24` | son mot de passe |
+| `JASMIN_TIMEOUT_SECONDS` | `12` | au-delà, l’issue est inconnue et **non réessayée** |
+| `JASMIN_DLR_URL` | *(vide)* | laisser vide : le point d’entrée n’est pas branché |
+| `SMS_MAX_ATTEMPTS` | `3` | pannes passagères seulement |
+| `SMS_TEST_MODE` | `false` | ⚠️ engage de vraies dépenses |
+| `SMS_DEFAULT_COUNTRY_CODE` | `225` | sans le « + » |
+| `SMS_KEEP_NATIONAL_ZERO` | `true` | **à vérifier** : voir ci-dessous |
+| `SMS_MAX_SEGMENTS` | `4` | ne pas dépasser `long_content_max_parts` de Jasmin (5) |
+
+**Publique au sens strict — elle s’affiche sur le téléphone de la cliente, mais
+elle se règle quand même côté serveur :**
+
+| Variable | Exemple |
+|---|---|
+| `SMS_SENDER_ID` | `ROSERA` — à déclarer chez l’opérateur ; empêche la réponse |
+
+**Aucune variable `VITE_*` n’est ajoutée.** Le frontend ne connaît ni l’adresse
+ni les identifiants de la passerelle : il n’appelle que
+`/v1/admin/sms/*`, et le backend seul parle à Jasmin.
+
+⚠️ `SMS_KEEP_NATIONAL_ZERO` se trompe silencieusement. En Côte d’Ivoire,
+depuis la migration à 10 chiffres de 2021, le zéro de tête **fait partie** du
+numéro (`true`). En France, c’est un préfixe de service (`false`). Un réglage
+faux produit des numéros qui ne routent vers personne, facturés comme les
+autres.
+
+### 6. Healthcheck
+
+**Jasmin ne documente aucun point de santé.** Ne configurez pas `/healthz` sur
+ce service : il n’existe pas, et le healthcheck ferait redémarrer un conteneur
+sain en boucle.
+
+Deux sondes réelles, qui ne disent pas la même chose :
+
+- `GET /metrics` (port 1401) — format Prometheus, sans identifiant. Prouve que
+  le processus est vivant et joignable, rien de plus. C’est la sonde à
+  configurer dans Railway si le service en réclame une.
+- `POST /balance` avec les identifiants — prouve en plus qu’ils sont bons.
+
+Le backend interroge les deux, dans cet ordre, et c’est ce qui permet à l’écran
+SMS de distinguer « la passerelle est éteinte » de « la passerelle tourne mais
+refuse notre mot de passe ». Sans cette distinction, les deux pannes se
+présentent de la même façon et se cherchent au mauvais endroit.
+
+### 7. Vérification après déploiement
+
+Dans l’ordre. Chaque étape suppose la précédente.
+
+1. **Redis et RabbitMQ sont sains.** Journaux Railway : `redis-cli ping` →
+   `PONG`, `rabbitmq-diagnostics -q ping` → `Ping succeeded`.
+2. **Jasmin a démarré.** Ses journaux portent `HTTPApi Started.` et
+   `jCli Started.`. S’il boucle au démarrage, c’est presque toujours une
+   dépendance injoignable : vérifiez les deux noms privés de l’étape 2.
+3. **Le backend joint la passerelle en réseau privé.** Shell Railway sur le
+   service backend :
+   ```
+   wget -qO- http://jasmin.railway.internal:1401/metrics | head -3
+   ```
+   Pas de réponse ⇒ le nom privé est faux, ou les deux services ne sont pas
+   dans le même projet.
+4. **Le back-office voit la passerelle.** Ouvrez la rubrique **SMS**. Le
+   bandeau doit afficher « Passerelle connectée ». S’il affiche :
+   - *Passerelle non configurée* → les variables de l’étape 5 manquent ;
+   - *Passerelle injoignable* → revenir à l’étape 3 ;
+   - *Identifiants refusés* → l’utilisateur de l’étape 4a n’existe pas, ou le
+     mot de passe diffère de `JASMIN_HTTP_PASSWORD` ;
+   - *Mode test actif* → `SMS_TEST_MODE` est encore à `true`.
+5. **Un test en mode test.** Avec `SMS_TEST_MODE=true`, bouton « Envoyer un SMS
+   de test » sur votre propre numéro. Attendu : une ligne « Simulé » au
+   registre, aucun SMS reçu. Cela valide toute la chaîne sauf la passerelle.
+6. **Un test réel.** Passez `SMS_TEST_MODE=false`, redéployez, recommencez sur
+   votre propre numéro. Attendu : une ligne « Envoyé », une référence
+   passerelle non vide, et le SMS sur le téléphone.
+   - `aucune-route` ⇒ l’étape 4c manque, ou `persist` n’a pas été lancé ;
+   - `credit-insuffisant` ⇒ le compte SMPP du fournisseur est à recharger ;
+   - `identifiants-invalides` ⇒ étape 4a.
+7. **Les journaux ne fuient pas.** Journaux du backend : vous devez lire
+   `sms <id> → +225•••••78: envoye (1 segment(s), 42 ms)`. Si un numéro complet,
+   un texte de message ou un identifiant apparaît, c’est une régression à
+   corriger avant toute mise en service.
+8. **Le mot de passe jCli a été changé.** `jcliadmin` / `jclipwd` est public.
+
+### 8. Ce qui n’est pas à faire
+
+- Ne publiez pas les ports 8990 (jCli) et 2775 (SMPP) sur un domaine public.
+- Ne mettez aucun identifiant dans `docker-compose.yml`, le `Dockerfile` ou le
+  dépôt : les variables du service font foi.
+- N’activez pas `JASMIN_DLR_URL` tant que le point d’entrée des accusés n’est
+  pas branché.
+- Ne passez pas `SMS_TEST_MODE=false` avant d’avoir réussi l’étape 5.
 
 ## Catalogue
 
@@ -431,6 +629,154 @@ signale.
   s’y synchronise pas : deux jeux d’avis coexisteront, l’un hébergé ici et
   l’autre chez Kundello. Choisir lequel s’affiche sur la fiche produit reste à
   décider.
+
+## SMS (Jasmin SMS Gateway)
+
+La rubrique **SMS** du back-office montre ce que la boutique a envoyé, l’état
+de la passerelle, et permet un envoi manuel. Elle existe pour la même raison
+que la file des demandes d’avis : sans elle, savoir si un SMS est parti
+supposerait d’ouvrir les journaux de l’hébergeur. Un SMS coûte de l’argent à
+chaque envoi, ce qui rend la question plus pressante encore que pour un e-mail.
+
+### Ce que Jasmin est, et n’est pas
+
+Jasmin est une **passerelle**, pas un fournisseur. Elle ne vend aucun crédit
+SMS et n’a aucun accès aux réseaux mobiles : elle reçoit un message en HTTP et
+le remet à un fournisseur SMPP qu’il faut avoir souscrit et déclaré dans sa
+configuration.
+
+**Une installation de Jasmin sans route SMPP répond `Error "No route found"` à
+chaque envoi.** C’est la panne la plus courante d’une passerelle neuve, et elle
+ne se corrige pas dans ce dépôt mais chez le fournisseur.
+
+Trois jeux d’identifiants interviennent, et les confondre est l’erreur la plus
+fréquente :
+
+| # | Identifiants | Où | Ce qu’ils font |
+|---|---|---|---|
+| 1 | `JASMIN_HTTP_USER` / `JASMIN_HTTP_PASSWORD` | variables du backend | le backend les emploie pour envoyer |
+| 2 | `jcliadmin` / `jclipwd` (par défaut) | console jCli, port 8990 | configurent la passerelle — **à changer** |
+| 3 | `SMPP_*` | déclarés dans jCli | portent le crédit et facturent |
+
+### Architecture
+
+Le **backend est le seul composant autorisé à parler à Jasmin**. Le frontend ne
+reçoit jamais l’adresse de la passerelle, ses identifiants, ni la réponse brute
+de Jasmin : il reçoit un code d’erreur stable et une phrase lisible.
+
+Tout passe par `internal/jasmin`, seul endroit du dépôt qui connaisse l’adresse
+et les identifiants. Un second chemin d’appel serait un second endroit où les
+oublier dans un journal.
+
+### Routes
+
+Toutes exigent une **session administrateur** et la section `sms`. Un `lecteur`
+ne peut que consulter : `authz.Exiger` refuse toute méthode autre que GET pour
+ce rôle. **Aucune route publique ne permet d’envoyer un SMS**, et il ne doit
+jamais en exister : une route d’envoi ouverte est une facture ouverte à qui la
+trouve.
+
+- `GET /v1/admin/sms/status` — état de la passerelle (sonde réseau), mode test,
+  indicatif par défaut, expéditeur, bornes de cadence et liste des
+  déclencheurs. Seule route SMS qui puisse mettre une seconde à répondre :
+  elle parle au réseau. N’envoie rien et ne coûte rien.
+- `GET /v1/admin/sms/stats` — compteurs par statut, segments facturés, volume
+  sur sept jours, nombre de numéros en liste de refus.
+- `GET /v1/admin/sms/messages?statut=&nature=&q=&limit=&offset=` — registre
+  paginé. `limit` entre 1 et 100, `q` au plus 120 caractères. Un `statut` ou
+  une `nature` inconnus sont **refusés** (400) et non ignorés : ignorés, une
+  faute de frappe rendrait la liste entière en laissant croire qu’elle est
+  filtrée.
+- `GET /v1/admin/sms/messages/{id}` — détail d’un message, numéro complet
+  compris. C’est le seul endroit où il paraît.
+- `POST /v1/admin/sms/send` — envoi manuel. Corps :
+  `{"destinataire": "...", "contenu": "...", "confirme": false}`.
+  Réponses : `200` avec l’issue (`code` + registre), `400` saisie refusée,
+  `409 confirmation-requise` si le message occupe plusieurs segments,
+  `409 numero-supprime`, `429 cadence-depassee`.
+- `POST /v1/admin/sms/test` — message d’essai. **Même chemin que l’envoi réel** :
+  même validation, même client, même registre. Un test qui n’emprunterait pas
+  la même route ne prouverait rien sur l’envoi. Le contenu est imposé par le
+  serveur, pour que le bouton ne devienne pas un second formulaire libre.
+
+### Protections
+
+- **Validation stricte** du numéro avant tout appel, et normalisation E.164 :
+  la passerelle ne doit pas être payée pour apprendre qu’un numéro était faux.
+- **Longueur bornée** par `SMS_MAX_SEGMENTS` (4 par défaut). Le back-office
+  annonce le coût avant l’envoi : un caractère hors alphabet GSM — « ê », « œ »,
+  un emoji — fait passer la capacité de 160 caractères à 70, et triple donc la
+  facture d’un message plein.
+- **Confirmation** exigée au-delà d’un segment, et à ce moment seulement : une
+  confirmation posée à chaque envoi n’est plus lue au troisième.
+- **Cadence** : 3 messages par numéro toutes les 10 minutes, 60 par heure pour
+  la boutique entière. Les échecs et les simulations n’y comptent pas.
+- **Envois sérialisés** par un verrou : dix requêtes simultanées passeraient
+  toutes le contrôle de cadence avant que la première ait écrit sa ligne.
+- **Contenu sensible refusé** — mot de passe, numéro de carte, clé d’API. Un
+  SMS s’affiche sur un écran verrouillé et se recopie dans la sauvegarde du
+  téléphone : ce canal est à considérer comme public. Le filtre arrête
+  l’erreur, pas la malveillance, et refuse plutôt que d’avertir — un
+  avertissement ignoré dans un formulaire n’arrête rien.
+- **Liste de suppression** (`sms_suppressions`) consultée avant tout envoi
+  commercial. Un STOP vaut pour la boutique entière. Les messages
+  transactionnels — « votre commande est expédiée » — partent malgré le STOP :
+  ils relèvent du contrat, pas de la prospection.
+- **Idempotence** obligatoire : un déclencheur rejoué ou un double clic ne
+  produit pas un second SMS.
+- **Délai dépassé jamais réessayé.** L’issue est inconnue : Jasmin a peut-être
+  accepté et facturé le message. Entre un doublon et un message signalé comme
+  incertain, le second se rattrape.
+- **Journaux expurgés** : seul le numéro masqué (`+225•••••78`) y figure,
+  jamais le texte du message ni les identifiants. Jasmin recopie le nom
+  d’utilisateur dans ses erreurs d’authentification — la réponse est expurgée
+  avant d’être journalisée ou rangée en base.
+- Le **journal d’activité** enregistre qui a envoyé quoi à qui, sans le texte
+  du message : celui-ci vit dans le registre, derrière la section `sms`.
+
+### Envois automatiques
+
+Cinq déclencheurs sont **décrits, outillés et volontairement éteints**
+(`internal/jasmin/declencheurs.go`) : confirmation de commande, changement de
+statut, récupération de mot de passe, alerte sécurité, campagne.
+
+Ce n’est pas un travail inachevé. Un déclencheur automatique envoie des
+messages facturés, à de vraies personnes, sans que personne appuie sur un
+bouton. Trois dégâts qu’aucun correctif ultérieur ne rattrape : le crédit vidé
+en une nuit par une boucle fautive, l’infraction consommée dès le premier
+message commercial non consenti, et la confiance d’une cliente qui reçoit trois
+SMS pour une seule commande.
+
+`Declencher` **refuse** tant que le déclencheur n’est pas marqué actif, et le
+refus est une erreur et non un silence : un service qui croit prévenir ses
+clientes doit l’apprendre au premier test plutôt qu’au premier reproche.
+
+### Obligations liées aux SMS commerciaux
+
+- **Consentement** : la case `customers.sms` existe déjà sur la fiche cliente.
+  Elle conditionne tout envoi commercial, et elle seule — l’accord pour les
+  e-mails n’est pas un accord pour les SMS.
+- **Opt-out** : le gabarit de campagne porte la mention « Répondez STOP ». Un
+  message commercial sans moyen de refus est irrégulier partout. **Le
+  traitement automatique des réponses STOP n’est pas branché** : tant qu’il ne
+  l’est pas, toute campagne suppose de relever les réponses chez le
+  fournisseur et d’inscrire les numéros à la main dans `sms_suppressions`.
+- **Horaires** : aucune borne horaire n’est appliquée par le code. Les envois
+  commerciaux de nuit ou de jour férié sont restreints dans plusieurs
+  juridictions ; à vérifier avant toute campagne.
+
+### Limites connues
+
+- **Les accusés de réception ne sont pas reçus.** `jasmin.NoterAccuse` sait les
+  enregistrer et `JASMIN_DLR_URL` sait les demander, mais le point d’entrée HTTP
+  qui les recevrait n’est pas branché. Laissez `JASMIN_DLR_URL` vide : sinon
+  Jasmin réessaierait trois fois par accusé contre une adresse qui répond 404.
+  Conséquence : le statut « livré » n’est jamais atteint en production.
+- **Les SMS entrants ne sont pas traités** — ni réponses, ni STOP. Voir
+  ci-dessus.
+- **Aucun envoi en masse.** Le formulaire envoie à un numéro à la fois, et la
+  cadence globale (60/heure) est dimensionnée pour un back-office, pas pour une
+  campagne.
 
 ## Intégration Canva
 
