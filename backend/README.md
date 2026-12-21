@@ -364,6 +364,14 @@ Le script d’affichage (`widget.kundello.com/customerreviews.js`) est posé une
 seule fois, dans le `<head>` de `index.html` de la boutique. Ne pas l’installer
 ailleurs. La place et l’apparence des encarts se règlent chez Kundello.
 
+La file se consulte dans le back-office, en bas de la page **Avis** :
+`GET /v1/admin/avis-demandes` rend les compteurs, les cent dernières demandes
+et, pour chacune, son état, son nombre d’essais et le motif du dernier échec —
+réponse de Kundello comprise. L’écran dit aussi si `KUNDELLO_AUTH` manque,
+première explication d’une file qui ne bouge pas. Il ne dit pas si la cliente a
+reçu l’e-mail ni si elle a laissé un avis : cela se passe chez Kundello, et
+l’afficher ici serait une fausse assurance.
+
 À savoir avant d’activer :
 
 - Cette intégration **transmet à un tiers** le nom, l’adresse e-mail et les

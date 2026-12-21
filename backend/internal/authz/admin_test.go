@@ -129,3 +129,18 @@ func TestSectionsAdminValidesRefuseLesValeursInconnuesEtLesDoublons(t *testing.T
 		t.Fatal("duplicate section was accepted")
 	}
 }
+
+// Une route d'administration non cartographiée retombe sur « __unmapped__ »,
+// qui ne figure dans aucune liste d'autorisations : un compte restreint se la
+// voit donc refuser. C'est le bon défaut, mais cela veut dire qu'une nouvelle
+// route oubliée ici devient inaccessible sans qu'on comprenne pourquoi.
+func TestUneRouteCartographieeResteAccessibleAuxComptesRestreints(t *testing.T) {
+	restreint := Session{Role: RoleGestionnaire, Permissions: []string{"avis"}}
+
+	if sections := sectionsPourChemin("/v1/admin/avis-demandes"); !restreint.PeutAccederAUneSection(sections...) {
+		t.Errorf("la file des demandes d’avis est refusée à un compte autorisé sur « avis » (sections=%v)", sections)
+	}
+	if restreint.PeutAccederAUneSection(sectionsPourChemin("/v1/admin/une-route-oubliee")...) {
+		t.Error("une route non cartographiée devrait être refusée à un compte restreint")
+	}
+}

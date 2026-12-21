@@ -13,6 +13,7 @@ import {
   type ReviewStatus,
 } from '../lib/api'
 import { matches, useSearch } from '../lib/search'
+import ReviewInvitations from './ReviewInvitations'
 
 /**
  * Modération des avis.
@@ -164,6 +165,11 @@ export default function Reviews() {
           ))
         )}
       </div>
+
+      {/* Les avis déposés et les demandes envoyées sont deux moments de la
+          même chose: les séparer en deux pages obligerait à chercher ailleurs
+          pourquoi personne n'écrit. */}
+      <ReviewInvitations />
     </>
   )
 }

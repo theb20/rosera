@@ -232,6 +232,8 @@ func sectionsPourChemin(path string) []string {
 		return []string{"journal"}
 	case strings.HasPrefix(path, "/v1/admin/reports"):
 		return []string{"rapports"}
+	case strings.HasPrefix(path, "/v1/admin/avis-demandes"):
+		return []string{"avis"}
 	case strings.HasPrefix(path, "/v1/admin/finances"):
 		return []string{"registre-financier"}
 	case strings.HasPrefix(path, "/v1/admin/integrations"):

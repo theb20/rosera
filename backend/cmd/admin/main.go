@@ -63,6 +63,7 @@ func main() {
 	mux.HandleFunc("GET /v1/admin/email-tests/{id}", emailTestStatusHandler(db))
 	mux.HandleFunc("/v1/admin/audit", auditHandler(db))
 	mux.HandleFunc("GET /v1/admin/finances", financeHandler(db))
+	mux.HandleFunc("GET /v1/admin/avis-demandes", fileAvisHandler(db))
 	mux.HandleFunc("GET /v1/admin/utilisateurs", comptesHandler(db))
 	mux.HandleFunc("POST /v1/admin/utilisateurs", compteCreerHandler(db))
 	mux.HandleFunc("PATCH /v1/admin/utilisateurs/{id}", compteModifierHandler(db))
