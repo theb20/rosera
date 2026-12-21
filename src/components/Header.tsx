@@ -9,7 +9,6 @@ import {
   UserRound,
   X,
 } from 'lucide-react'
-import { gsap } from '../motion'
 import { useCart } from '../context/CartContext'
 import { useFavorites } from '../lib/favorites'
 import { apiRequest } from '../lib/api'
@@ -121,113 +120,36 @@ function DrawerMobile({
   const [visible, setVisible] = useState(open)
 
   useLayoutEffect(() => {
-    if (open) setVisible(true)
+    if (!open) return
+    let active = true
+    void import('../motion/gsap')
+      .then(() => {
+        if (active) setVisible(true)
+      })
+      .catch((error: unknown) => {
+        console.error('Impossible de charger l’animation du menu.', error)
+        if (active) setVisible(true)
+      })
+    return () => { active = false }
   }, [open])
 
   useLayoutEffect(() => {
     const root = rootRef.current
-    if (!root) return
-    if (open && !visible) return
-
-    const panel = root.querySelector<HTMLElement>('[data-sm-panel]')
-    if (!panel) return
-    const layers = gsap.utils.toArray<HTMLElement>('[data-sm-prelayer]', root)
-    const labels = gsap.utils.toArray<HTMLElement>('[data-sm-label]', root)
-    const numbers = gsap.utils.toArray<HTMLElement>('[data-sm-number]', root)
-    const footer = root.querySelector<HTMLElement>('[data-sm-footer]')
-    const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches
-
-    /*
-     * GSAP avertit dès qu'on lui donne une liste vide : « GSAP target  not
-     * found », le double espace venant du tableau vide rendu en chaîne. Le
-     * menu n'a ses intitulés et ses numéros qu'une fois ses liens montés —
-     * d'ici là `toArray` ne trouve rien, et chaque ouverture écrivait un
-     * avertissement dans la console sans que rien ne soit cassé.
-     *
-     * On ne pose donc que ce qui existe. Plutôt que d'entourer chaque appel
-     * d'un `if`, ce passe-plat le fait une fois pour toutes.
-     */
-    const poser = (cibles: HTMLElement[] | HTMLElement | null, vars: gsap.TweenVars) => {
-      if (!cibles || (Array.isArray(cibles) && cibles.length === 0)) return
-      gsap.set(cibles, vars)
+    if (!root || (!open && !visible) || (open && !visible)) return
+    let active = true
+    let revert = () => {}
+    void animateDrawer(root, open, visible, () => setVisible(false))
+      .then((cleanup) => {
+        if (active) revert = cleanup
+        else cleanup()
+      })
+      .catch((error: unknown) => {
+        console.error('Impossible de jouer l’animation du menu.', error)
+      })
+    return () => {
+      active = false
+      revert()
     }
-    const ctx = gsap.context(() => {
-      if (open) {
-        if (reducedMotion) {
-          poser([...layers, panel], { xPercent: 0, autoAlpha: 1 })
-          poser(labels, { yPercent: 0, rotate: 0 })
-          poser(numbers, { opacity: 1 })
-          poser(footer, { y: 0, opacity: 1 })
-          return
-        }
-
-        poser([...layers, panel], { xPercent: 100, autoAlpha: 0 })
-        poser(labels, { yPercent: 140, rotate: 10 })
-        poser(numbers, { opacity: 0 })
-        poser(footer, { y: 25, opacity: 0 })
-
-        const timeline = gsap.timeline()
-        layers.forEach((layer, index) => {
-          timeline.to(layer, {
-            xPercent: 0,
-            autoAlpha: 1,
-            duration: 0.5,
-            ease: 'power4.out',
-          }, index * 0.07)
-        })
-
-        const panelStart = (layers.length - 1) * 0.07 + 0.08
-        timeline.to(panel, {
-          xPercent: 0,
-          autoAlpha: 1,
-          duration: 0.65,
-          ease: 'power4.out',
-        }, panelStart)
-
-        const itemsStart = panelStart + 0.65 * 0.15
-        timeline.to(labels, {
-          yPercent: 0,
-          rotate: 0,
-          duration: 0.8,
-          ease: 'power4.out',
-          stagger: 0.07,
-        }, itemsStart)
-        timeline.to(numbers, {
-          opacity: 1,
-          duration: 0.4,
-          ease: 'power2.out',
-          stagger: 0.05,
-        }, itemsStart + 0.1)
-        if (footer) {
-          timeline.to(footer, {
-            y: 0,
-            opacity: 1,
-            duration: 0.5,
-            ease: 'power3.out',
-          }, itemsStart + 0.35)
-        }
-        return
-      }
-
-      if (visible && !reducedMotion) {
-        gsap.to([...layers, panel], {
-          xPercent: 100,
-          duration: 0.32,
-          ease: 'power3.in',
-          overwrite: 'auto',
-          onComplete: () => setVisible(false),
-        })
-      } else if (visible) {
-        setVisible(false)
-      } else {
-        poser([...layers, panel], { xPercent: 100, autoAlpha: 0 })
-        poser(labels, { yPercent: 140, rotate: 10 })
-        poser(numbers, { opacity: 0 })
-        poser(footer, { y: 25, opacity: 0 })
-      }
-    }, root)
-
-    return () => ctx.revert()
   }, [open, visible])
 
   // Garder le défilement bloqué jusqu'à la fin de la fermeture animée.
@@ -355,6 +277,105 @@ function DrawerMobile({
     </div>,
     document.body,
   )
+}
+
+async function animateDrawer(
+  root: HTMLDivElement,
+  open: boolean,
+  visible: boolean,
+  onCloseComplete: () => void,
+): Promise<() => void> {
+  const { gsap } = await import('../motion/gsap')
+  const panel = root.querySelector<HTMLElement>('[data-sm-panel]')
+  if (!panel) return () => {}
+  const layers = gsap.utils.toArray<HTMLElement>('[data-sm-prelayer]', root)
+  const labels = gsap.utils.toArray<HTMLElement>('[data-sm-label]', root)
+  const numbers = gsap.utils.toArray<HTMLElement>('[data-sm-number]', root)
+  const footer = root.querySelector<HTMLElement>('[data-sm-footer]')
+  const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches
+
+  const poser = (cibles: HTMLElement[] | HTMLElement | null, vars: gsap.TweenVars) => {
+    if (!cibles || (Array.isArray(cibles) && cibles.length === 0)) return
+    gsap.set(cibles, vars)
+  }
+  const context = gsap.context(() => {
+    if (open) {
+      if (reducedMotion) {
+        poser([...layers, panel], { xPercent: 0, autoAlpha: 1 })
+        poser(labels, { yPercent: 0, rotate: 0 })
+        poser(numbers, { opacity: 1 })
+        poser(footer, { y: 0, opacity: 1 })
+        return
+      }
+
+      poser([...layers, panel], { xPercent: 100, autoAlpha: 0 })
+      poser(labels, { yPercent: 140, rotate: 10 })
+      poser(numbers, { opacity: 0 })
+      poser(footer, { y: 25, opacity: 0 })
+
+      const timeline = gsap.timeline()
+      layers.forEach((layer, index) => {
+        timeline.to(layer, {
+          xPercent: 0,
+          autoAlpha: 1,
+          duration: 0.5,
+          ease: 'power4.out',
+        }, index * 0.07)
+      })
+
+      const panelStart = (layers.length - 1) * 0.07 + 0.08
+      timeline.to(panel, {
+        xPercent: 0,
+        autoAlpha: 1,
+        duration: 0.65,
+        ease: 'power4.out',
+      }, panelStart)
+
+      const itemsStart = panelStart + 0.65 * 0.15
+      timeline.to(labels, {
+        yPercent: 0,
+        rotate: 0,
+        duration: 0.8,
+        ease: 'power4.out',
+        stagger: 0.07,
+      }, itemsStart)
+      if (numbers.length > 0) {
+        timeline.to(numbers, {
+          opacity: 1,
+          duration: 0.4,
+          ease: 'power2.out',
+          stagger: 0.05,
+        }, itemsStart + 0.1)
+      }
+      if (footer) {
+        timeline.to(footer, {
+          y: 0,
+          opacity: 1,
+          duration: 0.5,
+          ease: 'power3.out',
+        }, itemsStart + 0.35)
+      }
+      return
+    }
+
+    if (visible && !reducedMotion) {
+      gsap.to([...layers, panel], {
+        xPercent: 100,
+        duration: 0.32,
+        ease: 'power3.in',
+        overwrite: 'auto',
+        onComplete: onCloseComplete,
+      })
+    } else if (visible) {
+      onCloseComplete()
+    } else {
+      poser([...layers, panel], { xPercent: 100, autoAlpha: 0 })
+      poser(labels, { yPercent: 140, rotate: 10 })
+      poser(numbers, { opacity: 0 })
+      poser(footer, { y: 25, opacity: 0 })
+    }
+  }, root)
+  return () => context.revert()
 }
 
 /** Cœur de l’en-tête : mène aux favoris de l’espace compte, avec leur nombre. */

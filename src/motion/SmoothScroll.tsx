@@ -1,8 +1,7 @@
 import { createContext, useContext, useEffect, useState, type ReactNode } from 'react'
 import { useLocation } from 'react-router-dom'
-import Lenis from 'lenis'
+import type Lenis from 'lenis'
 import 'lenis/dist/lenis.css'
-import { gsap, ScrollTrigger } from './gsap'
 
 const LenisContext = createContext<Lenis | null>(null)
 
@@ -24,22 +23,42 @@ export default function SmoothScroll({ children }: { children: ReactNode }) {
   useEffect(() => {
     if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return
 
-    const instance = new Lenis({
-      lerp: 0.085, // inertie : plus bas = plus soyeux, plus haut = plus nerveux
-      wheelMultiplier: 0.9,
-      anchors: true,
-      autoRaf: false,
-    })
-    instance.on('scroll', ScrollTrigger.update)
+    let active = true
+    let dispose = () => {}
+    const initialize = async () => {
+      const { default: Lenis } = await import('lenis')
+      const desktop = window.matchMedia('(min-width: 768px)').matches
+      const motion = desktop ? await import('./gsap') : undefined
+      if (!active) return
 
-    const tick = (time: number) => instance.raf(time * 1000)
-    gsap.ticker.add(tick)
-    gsap.ticker.lagSmoothing(0)
-    setLenis(instance)
+      const instance = new Lenis({
+        lerp: 0.085,
+        wheelMultiplier: 0.9,
+        anchors: true,
+        autoRaf: !motion,
+      })
+      let removeTicker = () => {}
+      if (motion) {
+        instance.on('scroll', motion.ScrollTrigger.update)
+        const tick = (time: number) => instance.raf(time * 1000)
+        motion.gsap.ticker.add(tick)
+        motion.gsap.ticker.lagSmoothing(0)
+        removeTicker = () => motion.gsap.ticker.remove(tick)
+      }
+      dispose = () => {
+        removeTicker()
+        instance.destroy()
+      }
+      setLenis(instance)
+    }
+
+    void initialize().catch((error: unknown) => {
+      console.error('Impossible de charger le défilement fluide.', error)
+    })
 
     return () => {
-      gsap.ticker.remove(tick)
-      instance.destroy()
+      active = false
+      dispose()
       setLenis(null)
     }
   }, [])

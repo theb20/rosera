@@ -13,7 +13,8 @@ import Seo from '../components/Seo'
 import { ROUTES, productPath } from '../routes'
 import { breadcrumbLd } from '../lib/seo'
 import { SHOP, formatPrice } from '../config'
-import { gsap, ScrollTrigger, useLenis, useScrollFx } from '../motion'
+import { gsap, ScrollTrigger } from '../motion/gsap'
+import { useLenis, useScrollFx } from '../motion'
 
 /**
  * Page Collections — « Chapitres ».

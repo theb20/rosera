@@ -5,6 +5,7 @@ import tailwindcss from '@tailwindcss/vite'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { splashHtml } from './src/data/splashMarkup.ts'
+import { visualizer } from 'rollup-plugin-visualizer'
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url))
 
@@ -28,7 +29,20 @@ function splash(allowLocalDisable: boolean) {
 }
 
 export default defineConfig(({ command }) => ({
-  plugins: [react(), tailwindcss(), splash(command === 'serve')],
+  plugins: [
+    react(),
+    tailwindcss(),
+    splash(command === 'serve'),
+    ...(process.env.ANALYZE_BUNDLE === 'true'
+      ? [visualizer({
+          filename: process.env.BUNDLE_REPORT ?? './bundle-stats.json',
+          template: 'raw-data',
+          gzipSize: true,
+          brotliSize: true,
+          open: false,
+        })]
+      : []),
+  ],
 
   // Alias de chemins
   resolve: {
