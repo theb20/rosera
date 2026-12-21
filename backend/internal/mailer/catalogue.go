@@ -9,14 +9,20 @@ import (
 
 // GabaritCatalogue décrit un gabarit transactionnel embarqué dans les services.
 type GabaritCatalogue struct {
-	ID           string `json:"id"`
-	Categorie    string `json:"category"`
-	Declencheur  string `json:"trigger"`
-	Destinataire string `json:"recipient"`
-	Objet        string `json:"subject"`
-	FichierHTML  string `json:"htmlFile"`
-	FichierTexte string `json:"textFile"`
-	MiseEnPage   string `json:"layoutFile"`
+	ID                   string            `json:"id"`
+	Categorie            string            `json:"category"`
+	Declencheur          string            `json:"trigger"`
+	Destinataire         string            `json:"recipient"`
+	Objet                string            `json:"subject"`
+	FichierHTML          string            `json:"htmlFile"`
+	FichierTexte         string            `json:"textFile"`
+	MiseEnPage           string            `json:"layoutFile"`
+	VariablesDisponibles []VariableGabarit `json:"availableVariables"`
+}
+
+type VariableGabarit struct {
+	Tag         string `json:"tag"`
+	Description string `json:"description"`
 }
 
 // CatalogueGabarits retourne les e-mails réellement embarqués, avec leurs
@@ -51,6 +57,7 @@ func CatalogueGabarits() ([]GabaritCatalogue, error) {
 		item.FichierHTML = item.ID + ".html"
 		item.FichierTexte = item.ID + ".txt"
 		item.MiseEnPage = item.ID + "-layout.html"
+		item.VariablesDisponibles = variablesPourGabarit(item.ID)
 		for _, path := range []string{
 			"templates/" + item.FichierHTML,
 			"templates/" + item.FichierTexte,
@@ -90,4 +97,84 @@ func CatalogueGabarits() ([]GabaritCatalogue, error) {
 		return strings.Compare(items[i].Categorie, items[j].Categorie) < 0
 	})
 	return items, nil
+}
+
+func variablesPourGabarit(id string) []VariableGabarit {
+	var specifique []VariableGabarit
+	switch {
+	case id == "bienvenue":
+		specifique = []VariableGabarit{
+			{Tag: "{{.Data.Prenom}}", Description: "Prénom transmis au message."},
+			{Tag: "{{.Data.Titre}}", Description: "Titre d’accueil."},
+			{Tag: "{{.Data.SousTitre}}", Description: "Sous-titre d’accueil."},
+			{Tag: "{{.Data.Preheader}}", Description: "Texte d’aperçu affiché par la messagerie."},
+			{Tag: "{{.Data.ActionURL}}", Description: "Lien d’action du message."},
+			{Tag: "{{.Data.ActionLabel}}", Description: "Libellé du bouton d’action."},
+			{Tag: "{{.Data.Image}}", Description: "Image principale facultative."},
+			{Tag: "{{index .Images \"univers\"}}", Description: "Image secondaire par nom, lorsqu’elle est fournie."},
+		}
+	case strings.HasPrefix(id, "commande-"), strings.HasPrefix(id, "paiement-"), strings.HasPrefix(id, "remboursement-"):
+		specifique = []VariableGabarit{
+			{Tag: "{{.Data.Numero}}", Description: "Numéro de commande."},
+			{Tag: "{{.Data.Prenom}}", Description: "Prénom transmis avec la commande."},
+			{Tag: "{{.Data.Titre}}", Description: "Titre de l’e-mail."},
+			{Tag: "{{.Data.SousTitre}}", Description: "Sous-titre de l’e-mail."},
+			{Tag: "{{.Data.Preheader}}", Description: "Texte d’aperçu affiché par la messagerie."},
+			{Tag: "{{.Data.Message}}", Description: "Texte principal propre à l’étape."},
+			{Tag: "{{.Data.Lignes}}", Description: "Articles; chaque ligne expose Nom, Variante, Quantite, PrixUnitaire et Total."},
+			{Tag: "{{.Data.Totaux}}", Description: "Totaux; chaque ligne expose Libelle, Valeur et Fort."},
+			{Tag: "{{.Data.Adresse}}", Description: "Lignes de l’adresse de livraison."},
+			{Tag: "{{.Data.ModeLivraison}}", Description: "Mode de livraison choisi."},
+			{Tag: "{{.Data.ModePaiement}}", Description: "Mode de paiement choisi."},
+			{Tag: "{{.Data.Transporteur}}", Description: "Transporteur du colis, si renseigné."},
+			{Tag: "{{.Data.NumeroSuivi}}", Description: "Numéro de suivi, si renseigné."},
+			{Tag: "{{.Data.SuiviURL}}", Description: "Lien de suivi, si renseigné."},
+			{Tag: "{{.Data.Motif}}", Description: "Motif fourni pour l’annulation, l’échec ou le remboursement."},
+			{Tag: "{{.Data.ActionURL}}", Description: "Lien d’action ou de suivi de commande."},
+			{Tag: "{{.Data.ActionLabel}}", Description: "Libellé du bouton d’action."},
+			{Tag: "{{.Data.Image}}", Description: "Image principale facultative."},
+		}
+	case strings.HasPrefix(id, "avis-"):
+		specifique = []VariableGabarit{
+			{Tag: "{{.Data.Prenom}}", Description: "Prénom transmis avec l’avis."},
+			{Tag: "{{.Data.Titre}}", Description: "Titre de l’e-mail."},
+			{Tag: "{{.Data.SousTitre}}", Description: "Sous-titre de l’e-mail."},
+			{Tag: "{{.Data.Preheader}}", Description: "Texte d’aperçu affiché par la messagerie."},
+			{Tag: "{{.Data.Message}}", Description: "Message de modération."},
+			{Tag: "{{.Data.Motif}}", Description: "Motif du refus, le cas échéant."},
+			{Tag: "{{.Data.ActionURL}}", Description: "Lien vers le produit."},
+			{Tag: "{{.Data.ActionLabel}}", Description: "Libellé du lien vers le produit."},
+		}
+	default:
+		specifique = []VariableGabarit{
+			{Tag: "{{.Data.Prenom}}", Description: "Prénom transmis avec le message."},
+			{Tag: "{{.Data.Titre}}", Description: "Titre de l’e-mail."},
+			{Tag: "{{.Data.SousTitre}}", Description: "Sous-titre de l’e-mail."},
+			{Tag: "{{.Data.Preheader}}", Description: "Texte d’aperçu affiché par la messagerie."},
+			{Tag: "{{.Data.Message}}", Description: "Message de sécurité."},
+			{Tag: "{{.Data.ActionURL}}", Description: "Lien sécurisé ou lien vers le compte, si applicable."},
+			{Tag: "{{.Data.ActionLabel}}", Description: "Libellé du bouton d’action, si applicable."},
+			{Tag: "{{.Data.Validite}}", Description: "Durée de validité du lien, si applicable."},
+			{Tag: "{{.Data.SiCeNestPasVous}}", Description: "Consigne si la personne n’est pas à l’origine de l’action."},
+		}
+	}
+
+	return append(append([]VariableGabarit(nil), variablesCommunes...), specifique...)
+}
+
+var variablesCommunes = []VariableGabarit{
+	{Tag: "{{.FirstName}}", Description: "Prénom de la cliente, s’il est connu."},
+	{Tag: "{{.ShopName}}", Description: "Nom de la boutique."},
+	{Tag: "{{.SiteURL}}", Description: "Adresse du site de la boutique."},
+	{Tag: "{{.ContactEmail}}", Description: "Adresse e-mail de contact, si configurée."},
+	{Tag: "{{.ContactPhone}}", Description: "Téléphone de contact, si configuré."},
+	{Tag: "{{.PostalAddress}}", Description: "Adresse postale, si configurée."},
+	{Tag: "{{.Subject}}", Description: "Objet de l’e-mail."},
+	{Tag: "{{.Preheader}}", Description: "Texte d’aperçu de l’e-mail."},
+	{Tag: "{{.ActionURL}}", Description: "Lien d’action principal, si défini."},
+	{Tag: "{{.ActionLabel}}", Description: "Libellé de l’action principale."},
+	{Tag: "{{.LogoURL}}", Description: "Adresse du logo de la boutique."},
+	{Tag: "{{.HeroTitle}}", Description: "Titre du bandeau principal, si défini."},
+	{Tag: "{{.HeroSubtitle}}", Description: "Sous-titre du bandeau principal, si défini."},
+	{Tag: "{{.HeroImage}}", Description: "Adresse de l’image principale, si définie."},
 }

@@ -115,6 +115,7 @@ export interface AdminEmailTemplate {
   trigger?: string
   recipient?: string
   subject: string
+  availableVariables?: AdminEmailTemplateVariable[]
   htmlFile?: string
   textFile?: string
   layoutFile?: string
@@ -134,6 +135,11 @@ export interface AdminEmailTemplate {
   canvaTemplateHasDesign?: boolean
   canvaTemplateHasHTML?: boolean
   canvaTemplateActive?: boolean
+}
+
+export interface AdminEmailTemplateVariable {
+  tag: string
+  description: string
 }
 
 export interface AdminEmailDesign {
