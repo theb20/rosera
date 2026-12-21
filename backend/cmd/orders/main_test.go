@@ -48,7 +48,7 @@ func setupOrderAPI(t *testing.T) (*database.DB, http.Handler) {
 	mux.HandleFunc("/v1/orders", orderCollection(db))
 	mux.Handle("/v1/orders/track", orderTracking(db, &orderLookupLimiter{requests: make(map[string]lookupWindow)}))
 	mux.HandleFunc("/v1/orders/", orderResource(db))
-	return db, turnstile.WithVerifier(mux, turnstile.VerifierFunc(func(context.Context, string, string) error {
+	return db, turnstile.WithVerifier(mux, turnstile.VerifierFunc(func(context.Context, string, string, string) error {
 		return nil
 	}))
 }

@@ -74,7 +74,7 @@ export default function PasswordForgot() {
           />
 
           <div className="mt-5">
-            <TurnstileWidget onToken={turnstile.setToken} resetKey={turnstile.resetKey} />
+            <TurnstileWidget action="password_reset" onToken={turnstile.setToken} resetKey={turnstile.resetKey} />
           </div>
           {erreur && (
             <p role="alert" className="mt-4 rounded-lg bg-[#fbeef2] px-4 py-3 text-center text-xs text-[#b11c47]">

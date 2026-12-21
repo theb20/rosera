@@ -363,7 +363,7 @@ function Formulaire({
       </div>
 
       <div className="mt-5">
-        <TurnstileWidget onToken={turnstile.setToken} resetKey={turnstile.resetKey} />
+        <TurnstileWidget action="review" onToken={turnstile.setToken} resetKey={turnstile.resetKey} />
       </div>
       {erreur && (
         <p role="alert" className="mt-3 text-[13px] leading-snug text-[#b11c47]">

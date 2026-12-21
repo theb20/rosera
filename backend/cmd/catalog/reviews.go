@@ -160,7 +160,7 @@ func createReview(db *database.DB, w http.ResponseWriter, r *http.Request, produ
 		httpx.Error(w, http.StatusBadRequest, "invalid review")
 		return
 	}
-	if !turnstile.Enforce(w, r, input.TurnstileToken, turnstile.ClientIP(r)) {
+	if !turnstile.Enforce(w, r, input.TurnstileToken, turnstile.ClientIP(r), "review") {
 		return
 	}
 

@@ -253,7 +253,7 @@ export default function CheckoutPayment() {
             feeLabel={payment ? `Frais · ${payment.label}` : 'Frais de paiement'}
             action={
               <div className="grid gap-3">
-                <TurnstileWidget onToken={turnstile.setToken} resetKey={turnstile.resetKey} />
+                <TurnstileWidget action="checkout" onToken={turnstile.setToken} resetKey={turnstile.resetKey} />
                 <button
                   type="button"
                   onClick={submit}

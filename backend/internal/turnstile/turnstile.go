@@ -24,39 +24,54 @@ const (
 var errInvalidToken = errors.New("Cloudflare rejected the Turnstile token")
 
 type Verifier interface {
-	Verify(context.Context, string, string) error
+	Verify(context.Context, string, string, string) error
 }
 
-type VerifierFunc func(context.Context, string, string) error
+type VerifierFunc func(context.Context, string, string, string) error
 
-func (verify VerifierFunc) Verify(ctx context.Context, token, ip string) error {
-	return verify(ctx, token, ip)
+func (verify VerifierFunc) Verify(ctx context.Context, token, ip, action string) error {
+	return verify(ctx, token, ip, action)
 }
 
 type Client struct {
-	secret   string
-	endpoint string
-	http     *http.Client
+	secret            string
+	endpoint          string
+	http              *http.Client
+	expectedHostnames map[string]struct{}
 }
 
 func New(secret string) *Client {
+	return NewWithClient(secret, verifyURL, &http.Client{Timeout: 5 * time.Second},
+		strings.Split(os.Getenv("TURNSTILE_HOSTNAMES"), ",")...)
+}
+
+func NewWithClient(secret, endpoint string, client *http.Client, hostnames ...string) *Client {
+	expectedHostnames := make(map[string]struct{}, len(hostnames))
+	for _, hostname := range hostnames {
+		if normalized := normalizeHostname(hostname); normalized != "" {
+			expectedHostnames[normalized] = struct{}{}
+		}
+	}
 	return &Client{
-		secret:   strings.TrimSpace(secret),
-		endpoint: verifyURL,
-		http:     &http.Client{Timeout: 5 * time.Second},
+		secret:            strings.TrimSpace(secret),
+		endpoint:          endpoint,
+		http:              client,
+		expectedHostnames: expectedHostnames,
 	}
 }
 
-func NewWithClient(secret, endpoint string, client *http.Client) *Client {
-	return &Client{secret: strings.TrimSpace(secret), endpoint: endpoint, http: client}
-}
-
-func (client *Client) Verify(ctx context.Context, token, ip string) error {
+func (client *Client) Verify(ctx context.Context, token, ip, expectedAction string) error {
 	if client.secret == "" {
 		return errors.New("TURNSTILE_SECRET_KEY is not configured")
 	}
+	if len(client.expectedHostnames) == 0 {
+		return errors.New("TURNSTILE_HOSTNAMES is not configured")
+	}
+	if !validAction(expectedAction) {
+		return errors.New("expected Turnstile action is invalid")
+	}
 	token = strings.TrimSpace(token)
-	if token == "" {
+	if token == "" || len(token) > 2048 {
 		return errInvalidToken
 	}
 
@@ -86,7 +101,9 @@ func (client *Client) Verify(ctx context.Context, token, ip string) error {
 	}
 
 	var result struct {
-		Success bool `json:"success"`
+		Success  bool   `json:"success"`
+		Action   string `json:"action"`
+		Hostname string `json:"hostname"`
 	}
 	if err := json.NewDecoder(io.LimitReader(response.Body, 32<<10)).Decode(&result); err != nil {
 		return errors.New("could not decode Turnstile verification response")
@@ -94,7 +111,36 @@ func (client *Client) Verify(ctx context.Context, token, ip string) error {
 	if !result.Success {
 		return errInvalidToken
 	}
+	if result.Action != expectedAction {
+		return errors.New("Cloudflare returned an unexpected Turnstile action")
+	}
+	if _, ok := client.expectedHostnames[normalizeHostname(result.Hostname)]; !ok {
+		return errors.New("Cloudflare returned an unexpected Turnstile hostname")
+	}
 	return nil
+}
+
+func validAction(action string) bool {
+	if len(action) == 0 || len(action) > 32 {
+		return false
+	}
+	for _, character := range action {
+		if (character < 'a' || character > 'z') &&
+			(character < 'A' || character > 'Z') &&
+			(character < '0' || character > '9') &&
+			character != '_' && character != '-' {
+			return false
+		}
+	}
+	return true
+}
+
+func normalizeHostname(hostname string) string {
+	hostname = strings.TrimSuffix(strings.ToLower(strings.TrimSpace(hostname)), ".")
+	if hostname == "" || strings.ContainsAny(hostname, "/:@ \t\r\n") || strings.Contains(hostname, "*") {
+		return ""
+	}
+	return hostname
 }
 
 type verifierContextKey struct{}
@@ -106,12 +152,12 @@ func WithVerifier(next http.Handler, verifier Verifier) http.Handler {
 	})
 }
 
-func Enforce(w http.ResponseWriter, r *http.Request, token, ip string) bool {
+func Enforce(w http.ResponseWriter, r *http.Request, token, ip, expectedAction string) bool {
 	verifier, ok := r.Context().Value(verifierContextKey{}).(Verifier)
 	if !ok {
 		verifier = New(os.Getenv("TURNSTILE_SECRET_KEY"))
 	}
-	if err := verifier.Verify(r.Context(), token, ip); err != nil {
+	if err := verifier.Verify(r.Context(), token, ip, expectedAction); err != nil {
 		log.Printf("Turnstile verification failed: %v", err)
 		httpx.Error(w, http.StatusForbidden, rejectionReason)
 		return false

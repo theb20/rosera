@@ -30,12 +30,12 @@ func TestVerifyPostsFormAndAcceptsValidToken(t *testing.T) {
 			form.Get("remoteip") != "203.0.113.8" {
 			t.Errorf("unexpected verification form: %v", form)
 		}
-		_, _ = io.WriteString(w, `{"success":true}`)
+		_, _ = io.WriteString(w, `{"success":true,"action":"contact","hostname":"rosera-beauty.com"}`)
 	}))
 	defer server.Close()
 
-	verifier := NewWithClient("test-secret", server.URL, server.Client())
-	if err := verifier.Verify(context.Background(), "valid-token", "203.0.113.8"); err != nil {
+	verifier := NewWithClient("test-secret", server.URL, server.Client(), "rosera-beauty.com")
+	if err := verifier.Verify(context.Background(), "valid-token", "203.0.113.8", "contact"); err != nil {
 		t.Fatalf("Verify() error = %v", err)
 	}
 }
@@ -54,14 +54,14 @@ func TestVerifyRejectsMissingAndInvalidTokens(t *testing.T) {
 	}))
 	defer server.Close()
 
-	verifier := NewWithClient("2x0000000000000000000000000000000AA", server.URL, server.Client())
-	if err := verifier.Verify(context.Background(), "", ""); err == nil {
+	verifier := NewWithClient("2x0000000000000000000000000000000AA", server.URL, server.Client(), "rosera-beauty.com")
+	if err := verifier.Verify(context.Background(), "", "", "contact"); err == nil {
 		t.Fatal("empty token was accepted")
 	}
 	if requests != 0 {
 		t.Fatalf("empty token made %d verification requests", requests)
 	}
-	if err := verifier.Verify(context.Background(), "invalid-token", ""); err == nil {
+	if err := verifier.Verify(context.Background(), "invalid-token", "", "contact"); err == nil {
 		t.Fatal("invalid token was accepted")
 	}
 	if requests != 1 {
@@ -70,7 +70,7 @@ func TestVerifyRejectsMissingAndInvalidTokens(t *testing.T) {
 }
 
 func TestVerifyFailsClosedWithoutSecretOrOnInvalidResponse(t *testing.T) {
-	if err := New("").Verify(context.Background(), "token", ""); err == nil ||
+	if err := New("").Verify(context.Background(), "token", "", "contact"); err == nil ||
 		!strings.Contains(err.Error(), "TURNSTILE_SECRET_KEY") {
 		t.Fatalf("missing secret error = %v", err)
 	}
@@ -79,8 +79,41 @@ func TestVerifyFailsClosedWithoutSecretOrOnInvalidResponse(t *testing.T) {
 		_, _ = io.WriteString(w, `not-json`)
 	}))
 	defer server.Close()
-	if err := NewWithClient("test-secret", server.URL, server.Client()).Verify(context.Background(), "token", ""); err == nil {
+	if err := NewWithClient("test-secret", server.URL, server.Client(), "rosera-beauty.com").Verify(context.Background(), "token", "", "contact"); err == nil {
 		t.Fatal("malformed Cloudflare response was accepted")
+	}
+}
+
+func TestVerifyRejectsUnexpectedActionAndHostname(t *testing.T) {
+	tests := map[string]string{
+		"wrong action":   `{"success":true,"action":"signup","hostname":"rosera-beauty.com"}`,
+		"wrong hostname": `{"success":true,"action":"contact","hostname":"attacker.example"}`,
+	}
+	for name, payload := range tests {
+		t.Run(name, func(t *testing.T) {
+			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+				_, _ = io.WriteString(w, payload)
+			}))
+			defer server.Close()
+
+			verifier := NewWithClient("test-secret", server.URL, server.Client(), "rosera-beauty.com")
+			if err := verifier.Verify(context.Background(), "valid-token", "", "contact"); err == nil {
+				t.Fatal("unexpected action or hostname was accepted")
+			}
+		})
+	}
+}
+
+func TestVerifyFailsClosedWithoutExpectedHostnames(t *testing.T) {
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		_, _ = io.WriteString(w, `{"success":true,"action":"contact","hostname":"rosera-beauty.com"}`)
+	}))
+	defer server.Close()
+
+	verifier := NewWithClient("test-secret", server.URL, server.Client())
+	if err := verifier.Verify(context.Background(), "valid-token", "", "contact"); err == nil ||
+		!strings.Contains(err.Error(), "TURNSTILE_HOSTNAMES") {
+		t.Fatalf("missing hostname allowlist error = %v", err)
 	}
 }
 

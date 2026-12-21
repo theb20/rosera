@@ -25,7 +25,7 @@ func accountsMux(t *testing.T) (http.Handler, *database.DB) {
 	mux.HandleFunc(accountsPath, accounts(db))
 	mux.HandleFunc(sessionsPath, sessions(db, limiter))
 	mux.HandleFunc(sessionsPath+"/", sessions(db, limiter))
-	return turnstile.WithVerifier(mux, turnstile.VerifierFunc(func(context.Context, string, string) error {
+	return turnstile.WithVerifier(mux, turnstile.VerifierFunc(func(context.Context, string, string, string) error {
 		return nil
 	})), db
 }
@@ -54,7 +54,7 @@ func TestAccountRoutesRejectMissingAndInvalidTurnstileTokensBeforeCreatingAccoun
 		_, _ = w.Write([]byte(`{"success":false}`))
 	}))
 	defer siteverify.Close()
-	verifier := turnstile.NewWithClient("test-secret", siteverify.URL, siteverify.Client())
+	verifier := turnstile.NewWithClient("test-secret", siteverify.URL, siteverify.Client(), "rosera-beauty.com")
 	handler := turnstile.WithVerifier(mux, verifier)
 
 	for _, token := range []string{"", "invalid-test-token"} {

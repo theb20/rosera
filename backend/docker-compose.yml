@@ -34,6 +34,7 @@ services:
       <<: *cors-environment
       AUTH_URL: http://auth:8081
       TURNSTILE_SECRET_KEY: ${TURNSTILE_SECRET_KEY:-}
+      TURNSTILE_HOSTNAMES: ${TURNSTILE_HOSTNAMES:-}
     volumes: ["rosera-data:/data"]
 
   orders:
@@ -42,6 +43,7 @@ services:
       <<: *cors-environment
       AUTH_URL: http://auth:8081
       TURNSTILE_SECRET_KEY: ${TURNSTILE_SECRET_KEY:-}
+      TURNSTILE_HOSTNAMES: ${TURNSTILE_HOSTNAMES:-}
     volumes: ["rosera-data:/data"]
 
   customers:
@@ -50,6 +52,7 @@ services:
       <<: *cors-environment
       AUTH_URL: http://auth:8081
       TURNSTILE_SECRET_KEY: ${TURNSTILE_SECRET_KEY:-}
+      TURNSTILE_HOSTNAMES: ${TURNSTILE_HOSTNAMES:-}
     volumes: ["rosera-data:/data"]
 
   operations:
@@ -58,6 +61,7 @@ services:
       <<: *cors-environment
       AUTH_URL: http://auth:8081
       TURNSTILE_SECRET_KEY: ${TURNSTILE_SECRET_KEY:-}
+      TURNSTILE_HOSTNAMES: ${TURNSTILE_HOSTNAMES:-}
     volumes: ["rosera-data:/data"]
 
   admin:

@@ -150,7 +150,7 @@ export default function TrackOrder() {
           />
         </div>
         <div className="w-full">
-          <TurnstileWidget onToken={trackingTurnstile.setToken} resetKey={trackingTurnstile.resetKey} />
+          <TurnstileWidget action="order_tracking" onToken={trackingTurnstile.setToken} resetKey={trackingTurnstile.resetKey} />
         </div>
         <button
           type="submit"
@@ -236,7 +236,7 @@ export default function TrackOrder() {
                       className="border border-[#d9d9de] bg-white p-4 text-sm text-[#111113]"
                     />
                   </label>
-                  <TurnstileWidget onToken={returnTurnstile.setToken} resetKey={returnTurnstile.resetKey} />
+                  <TurnstileWidget action="order_return" onToken={returnTurnstile.setToken} resetKey={returnTurnstile.resetKey} />
                   <button
                     type="submit"
                     disabled={returnLoading || !returnTurnstile.token}

@@ -41,6 +41,9 @@ La gateway est disponible sur `http://localhost:8080`. À la racine du dépôt,
 checks. Il démarre uniquement le backend, pas les serveurs Vite. Pour que le
 lanceur lise votre configuration locale, exportez d'abord les variables dans
 le terminal (`set -a; . backend/.env; set +a` depuis la racine).
+Turnstile vérifie aussi l'action et l'hôte renvoyés par Cloudflare. Configurez
+`TURNSTILE_HOSTNAMES` comme liste séparée par des virgules; en local, ajoutez
+`localhost` et `127.0.0.1` à la liste.
 
 Deux configurations facultatives, non versionnées, se remplissent à part :
 `backend/.env.mail` (clé Resend) et `backend/.env.sms` (passerelle Jasmin).
@@ -81,6 +84,9 @@ un fichier SQLite. Réglez le health check sur `/healthz` et définissez
 `CORS_ALLOWED_ORIGINS` comme variable Railway; ne placez aucun secret ni
 fichier de données dans le dépôt. Le compte administrateur ne se configure
 plus par variable d’environnement : voir « Comptes administrateur » plus bas.
+Configurez aussi `TURNSTILE_SECRET_KEY` dans les variables du service Railway
+et `TURNSTILE_HOSTNAMES=rosera-beauty.com,rosera-by-skignas.web.app`. N'ajoutez
+pas `localhost` ni `127.0.0.1` à la liste de production.
 Le fichier
 `.dockerignore` exclut les données locales et les fichiers d’environnement du
 contexte de build.

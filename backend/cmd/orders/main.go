@@ -312,7 +312,7 @@ func orderTracking(db *database.DB, limiter *orderLookupLimiter) http.HandlerFun
 			httpx.Error(w, http.StatusBadRequest, "invalid order lookup")
 			return
 		}
-		if !turnstile.Enforce(w, r, input.TurnstileToken, turnstile.ClientIP(r)) {
+		if !turnstile.Enforce(w, r, input.TurnstileToken, turnstile.ClientIP(r), "order_tracking") {
 			return
 		}
 		input.Number = strings.ToUpper(strings.TrimSpace(input.Number))
@@ -452,7 +452,7 @@ func createReturnRequest(db *database.DB, w http.ResponseWriter, r *http.Request
 		httpx.Error(w, http.StatusBadRequest, "invalid return request")
 		return
 	}
-	if !turnstile.Enforce(w, r, input.TurnstileToken, turnstile.ClientIP(r)) {
+	if !turnstile.Enforce(w, r, input.TurnstileToken, turnstile.ClientIP(r), "order_return") {
 		return
 	}
 	input.Reason = strings.TrimSpace(input.Reason)
@@ -579,7 +579,7 @@ func createOrder(db *database.DB, w http.ResponseWriter, r *http.Request) {
 		httpx.Error(w, http.StatusBadRequest, "invalid order JSON")
 		return
 	}
-	if !turnstile.Enforce(w, r, input.TurnstileToken, turnstile.ClientIP(r)) {
+	if !turnstile.Enforce(w, r, input.TurnstileToken, turnstile.ClientIP(r), "checkout") {
 		return
 	}
 	if err := validateOrder(&input); err != nil {

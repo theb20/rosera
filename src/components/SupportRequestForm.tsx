@@ -71,7 +71,7 @@ export default function SupportRequestForm() {
           Votre message
           <textarea required maxLength={5000} rows={5} value={message} onChange={(event) => setMessage(event.target.value)} className="rounded border border-[#f5f5f6] px-3 py-2 outline-none focus:border-[#6b6b73]" />
         </label>
-        <TurnstileWidget onToken={turnstile.setToken} resetKey={turnstile.resetKey} />
+        <TurnstileWidget action="contact" onToken={turnstile.setToken} resetKey={turnstile.resetKey} />
         {error && <p role="alert" className="text-[13px] text-[#b11c47]">{error}</p>}
         {reference && (
           <p role="status" className="rounded bg-[#f7f5f3] px-4 py-3 text-[13px] text-[#2a2a2e]">

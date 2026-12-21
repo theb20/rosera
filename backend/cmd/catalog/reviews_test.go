@@ -68,7 +68,7 @@ func postReview(t *testing.T, mux http.Handler, productID, token, body string) *
 		req.Header.Set("X-Order-Access-Token", token)
 	}
 	rec := httptest.NewRecorder()
-	handler := turnstile.WithVerifier(mux, turnstile.VerifierFunc(func(context.Context, string, string) error {
+	handler := turnstile.WithVerifier(mux, turnstile.VerifierFunc(func(context.Context, string, string, string) error {
 		return nil
 	}))
 	handler.ServeHTTP(rec, req)

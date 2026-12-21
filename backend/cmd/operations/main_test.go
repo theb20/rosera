@@ -32,7 +32,7 @@ func setupOperationsAPI(t *testing.T) (*database.DB, http.Handler) {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { db.Close() })
-	return db, turnstile.WithVerifier(operationsHandler(db), turnstile.VerifierFunc(func(context.Context, string, string) error {
+	return db, turnstile.WithVerifier(operationsHandler(db), turnstile.VerifierFunc(func(context.Context, string, string, string) error {
 		return nil
 	}))
 }
@@ -309,7 +309,7 @@ func TestLegacyOperationRecordsImportIdempotently(t *testing.T) {
 	}))
 	t.Cleanup(auth.Close)
 	t.Setenv("AUTH_URL", auth.URL)
-	update := operationRequest(turnstile.WithVerifier(operationsHandler(db), turnstile.VerifierFunc(func(context.Context, string, string) error {
+	update := operationRequest(turnstile.WithVerifier(operationsHandler(db), turnstile.VerifierFunc(func(context.Context, string, string, string) error {
 		return nil
 	})), http.MethodPatch,
 		"/v1/operations/tickets/ticket-legacy-legacy-1",

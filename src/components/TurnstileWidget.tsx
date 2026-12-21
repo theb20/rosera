@@ -6,9 +6,11 @@ const SITE_KEY = import.meta.env.VITE_TURNSTILE_SITE_KEY?.trim() ?? ''
 export default function TurnstileWidget({
   onToken,
   resetKey,
+  action,
 }: {
   onToken: (token: string) => void
   resetKey: number
+  action: string
 }) {
   const [generation, setGeneration] = useState(0)
   const [error, setError] = useState('')
@@ -61,6 +63,7 @@ export default function TurnstileWidget({
             language: 'fr',
             theme: 'auto',
             retry: 'never',
+            action,
           }}
         />
       </div>

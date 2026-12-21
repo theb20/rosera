@@ -84,7 +84,7 @@ func demanderReset(db *database.DB, w http.ResponseWriter, r *http.Request) {
 	if !decodeAccountBody(w, r, &saisie) {
 		return
 	}
-	if !turnstile.Enforce(w, r, saisie.TurnstileToken, turnstile.ClientIP(r)) {
+	if !turnstile.Enforce(w, r, saisie.TurnstileToken, turnstile.ClientIP(r), "password_reset") {
 		return
 	}
 	email := strings.ToLower(strings.TrimSpace(saisie.Email))
@@ -171,7 +171,7 @@ func appliquerReset(db *database.DB, w http.ResponseWriter, r *http.Request) {
 	if !decodeAccountBody(w, r, &saisie) {
 		return
 	}
-	if !turnstile.Enforce(w, r, saisie.TurnstileToken, turnstile.ClientIP(r)) {
+	if !turnstile.Enforce(w, r, saisie.TurnstileToken, turnstile.ClientIP(r), "password_reset") {
 		return
 	}
 	jeton := strings.TrimSpace(saisie.Token)

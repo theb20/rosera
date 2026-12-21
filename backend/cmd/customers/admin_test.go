@@ -45,7 +45,7 @@ func bancAdmin(t *testing.T) (*database.DB, http.Handler) {
 	mux.HandleFunc(resetPath, motDePasse(db))
 	mux.HandleFunc(resetPath+"/", motDePasse(db))
 	mux.HandleFunc(customersPath+"/", customerByID(db))
-	return db, turnstile.WithVerifier(mux, turnstile.VerifierFunc(func(context.Context, string, string) error {
+	return db, turnstile.WithVerifier(mux, turnstile.VerifierFunc(func(context.Context, string, string, string) error {
 		return nil
 	}))
 }

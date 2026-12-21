@@ -266,7 +266,7 @@ export default function Login() {
             </p>
 
             <div className="mt-[var(--auth-gap)]">
-              <TurnstileWidget onToken={turnstile.setToken} resetKey={turnstile.resetKey} />
+              <TurnstileWidget action="account" onToken={turnstile.setToken} resetKey={turnstile.resetKey} />
             </div>
             <div className="mt-[var(--auth-gap)] flex flex-col gap-2.5">
               <ProviderButton

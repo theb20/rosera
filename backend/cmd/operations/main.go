@@ -220,7 +220,7 @@ func submitSupportTicket(db *database.DB, limiter *supportSubmissionLimiter, w h
 		httpx.Error(w, http.StatusBadRequest, "invalid support request")
 		return
 	}
-	if !turnstile.Enforce(w, r, input.TurnstileToken, turnstile.ClientIP(r)) {
+	if !turnstile.Enforce(w, r, input.TurnstileToken, turnstile.ClientIP(r), "contact") {
 		return
 	}
 	input.Name = strings.TrimSpace(input.Name)

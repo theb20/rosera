@@ -129,7 +129,7 @@ func accounts(db *database.DB) http.HandlerFunc {
 		if !decodeAccountBody(w, r, &input) {
 			return
 		}
-		if !turnstile.Enforce(w, r, input.TurnstileToken, turnstile.ClientIP(r)) {
+		if !turnstile.Enforce(w, r, input.TurnstileToken, turnstile.ClientIP(r), "account") {
 			return
 		}
 
@@ -273,7 +273,7 @@ func login(db *database.DB, limiter *accountLimiter, w http.ResponseWriter, r *h
 	if !decodeAccountBody(w, r, &input) {
 		return
 	}
-	if !turnstile.Enforce(w, r, input.TurnstileToken, turnstile.ClientIP(r)) {
+	if !turnstile.Enforce(w, r, input.TurnstileToken, turnstile.ClientIP(r), "account") {
 		return
 	}
 	email, _ := normalizeEmail(input.Email)
@@ -554,7 +554,7 @@ func loginWithFirebaseProvider(db *database.DB, w http.ResponseWriter, r *http.R
 	if !decodeAccountBody(w, r, &input) {
 		return
 	}
-	if !turnstile.Enforce(w, r, input.TurnstileToken, turnstile.ClientIP(r)) {
+	if !turnstile.Enforce(w, r, input.TurnstileToken, turnstile.ClientIP(r), "account") {
 		return
 	}
 	if strings.TrimSpace(input.IDToken) == "" {
