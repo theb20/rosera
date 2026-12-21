@@ -24,6 +24,7 @@ func baseAvis(t *testing.T) *database.DB {
 // n'a rien reçu dont elle puisse parler.
 func TestLaDemandeDAvisNePartQuALaLivraison(t *testing.T) {
 	db := baseAvis(t)
+	produitsCatalogue(t, db)
 	configurationAvis = kundello.Configuration{Autorisation: "Basic x", URL: "https://exemple.invalide"}
 	t.Cleanup(func() { configurationAvis = kundello.ConfigurationDepuisEnv() })
 
@@ -121,14 +122,84 @@ func TestSansConfigurationRienNestMisEnFile(t *testing.T) {
 	}
 }
 
-// Un même produit acheté deux fois ne donne qu'une demande d'avis.
-func TestUnProduitAcheteDeuxFoisNeDonneQuUneDemande(t *testing.T) {
+// produitsCatalogue insère deux fiches, dont une sans image: Kundello exige
+// une photo, et le comportement attendu diffère selon qu'elle existe ou non.
+func produitsCatalogue(t *testing.T, db *database.DB) {
+	t.Helper()
+	for _, fiche := range []struct{ id, payload string }{
+		{"p1", `{"images":["https://exemple.test/oud.jpg"]}`},
+		{"p2", `{"images":["https://exemple.test/creme.jpg"]}`},
+		// Une fiche sans image: Kundello exige une photo, ce produit ne peut
+		// donc pas accompagner la demande.
+		{"p3", `{"images":[]}`},
+	} {
+		if _, err := db.ExecContext(context.Background(),
+			`INSERT INTO products(id,name,price,payload_json) VALUES(?,?,1000,?)`,
+			fiche.id, "Produit "+fiche.id, fiche.payload); err != nil {
+			t.Fatal(err)
+		}
+	}
+}
+
+/*
+ * La photo accompagne chaque produit.
+ *
+ * Kundello la documente comme facultative, mais refuse la requête sans elle
+ * (500, corps vide) et l'accepte avec (200). Ce test fige ce constat: sans
+ * photo, la demande ne partirait jamais.
+ */
+func TestChaqueProduitPorteSaPhotoEtLesAutresSontEcartes(t *testing.T) {
+	db := baseAvis(t)
+	produitsCatalogue(t, db)
+	tx, err := db.BeginTx(context.Background(), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer tx.Rollback()
+
 	order := commandeDessai()
+	// Doublon, ligne sans identifiant, et un produit dont la fiche n'a pas
+	// d'image: les trois doivent disparaître de la liste.
 	order.Items = append(order.Items, OrderItem{ProductID: "p1", Name: "Eau de parfum Oud", Qty: 1})
 	order.Items = append(order.Items, OrderItem{ProductID: "", Name: "Échantillon"})
-	produits := produitsPourAvis(order)
+	order.Items = append(order.Items, OrderItem{ProductID: "p3", Name: "Coffret sans photo", Qty: 1})
+
+	produits := produitsPourAvis(context.Background(), tx, order)
 	if len(produits) != 2 {
-		t.Fatalf("%d produit(s), attendu 2 (doublon et ligne sans identifiant écartés)", len(produits))
+		t.Fatalf("%d produit(s), attendu 2 (p1 et p2) — %+v", len(produits), produits)
+	}
+	for _, produit := range produits {
+		if produit.Photo == "" {
+			t.Errorf("produit %s transmis sans photo: Kundello refuserait la demande", produit.SKU)
+		}
+		if produit.SKU == "p3" {
+			t.Error("un produit sans image ne doit pas accompagner la demande")
+		}
+	}
+	if produits[0].SKU != "p1" || produits[0].Photo != "https://exemple.test/oud.jpg" {
+		t.Errorf("premier produit = %+v", produits[0])
+	}
+}
+
+// Une image en clair ou relative est inexploitable chez un tiers: le produit
+// est écarté plutôt qu’envoyé avec une URL que personne ne saura résoudre.
+func TestUneImageNonHTTPSEcarteLeProduit(t *testing.T) {
+	db := baseAvis(t)
+	if _, err := db.ExecContext(context.Background(),
+		`INSERT INTO products(id,name,price,payload_json) VALUES('p1','Oud',1000,?)`,
+		`{"images":["/imgs/oud.jpg"]}`); err != nil {
+		t.Fatal(err)
+	}
+	tx, err := db.BeginTx(context.Background(), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer tx.Rollback()
+
+	order := commandeDessai()
+	order.Items = []OrderItem{{ProductID: "p1", Name: "Eau de parfum Oud", Qty: 1}}
+	if produits := produitsPourAvis(context.Background(), tx, order); len(produits) != 0 {
+		t.Errorf("produits = %+v, attendu aucun", produits)
 	}
 }
 

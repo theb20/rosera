@@ -355,10 +355,20 @@ ne doit pas suffire de confier l’adresse à un tiers pour continuer à écrire
 Le `sku` transmis est l’identifiant catalogue du produit : les lignes de
 commande n’en portent pas d’autre, et c’est lui qui reste stable quand un nom
 change. Les variantes ne sont pas distinguées, l’avis portant sur le produit.
-La photo, facultative chez Kundello, n’est pas envoyée : une ligne de commande
-ne conserve pas l’URL de l’image, et aller la relire à la livraison risquerait
-de montrer celle d’une fiche modifiée depuis l’achat. Le champ `nps` n’est pas
-envoyé non plus : aucun score NPS n’a été demandé.
+La photo est **obligatoire en pratique**, bien que la documentation de Kundello
+la dise facultative : le diagnostic montre que la même requête passe avec elle
+(HTTP 200) et échoue sans elle (HTTP 500, corps vide). Elle est relue dans la
+fiche produit au moment de la livraison, puisqu’une ligne de commande ne
+conserve pas l’URL de l’image. Le risque est connu — une fiche modifiée entre
+l’achat et la livraison montrera sa nouvelle image — mais il vaut mieux que
+l’alternative, qui était de ne rien envoyer du tout.
+
+Un produit sans image, ou dont l’image n’est pas une URL HTTPS absolue, est
+écarté de la liste plutôt qu’envoyé avec une image de remplacement : montrer la
+photo d’autre chose ferait noter le mauvais produit. Si aucun n’a d’image, seule
+la demande d’avis boutique part, ce que Kundello accepte.
+
+Le champ `nps` n’est pas envoyé : aucun score NPS n’a été demandé.
 
 Le script d’affichage (`widget.kundello.com/customerreviews.js`) est posé une
 seule fois, dans le `<head>` de `index.html` de la boutique. Ne pas l’installer
