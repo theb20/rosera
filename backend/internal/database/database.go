@@ -250,7 +250,10 @@ func (db *DB) migrate(ctx context.Context) error {
 	if err := db.migrateVersion26(ctx); err != nil {
 		return err
 	}
-	return db.migrateVersion27(ctx)
+	if err := db.migrateVersion27(ctx); err != nil {
+		return err
+	}
+	return db.migrateVersion28(ctx)
 }
 
 func (db *DB) migrateVersion2(ctx context.Context) error {
@@ -1635,6 +1638,100 @@ func (db *DB) migrateVersion27(ctx context.Context) error {
 	}
 	if err := tx.Commit(); err != nil {
 		return fmt.Errorf("commit schema migration 27: %w", err)
+	}
+	return nil
+}
+
+// migrateVersion28 pose l'idempotence des paiements par prestataire.
+//
+// GeniusPay ne documente aucun mécanisme d'idempotence: ni en-tête
+// « Idempotency-Key », ni référence fournie par le marchand, ni
+// déduplication. Sa `reference` est engendrée par son serveur et ne revient
+// que dans la réponse. Un POST de création qui expire en réseau laisse donc
+// le marchand sans réponse ET sans moyen de savoir si la transaction
+// existe: le rejouer, c'est risquer de débiter deux fois le client.
+//
+// D'où ces deux tables. `payment_intents` tient notre propre clé, décidée
+// avant d'appeler qui que ce soit, et c'est elle qui rend l'opération
+// rejouable sans danger: une seconde demande identique retombe sur la même
+// ligne et rend la même URL de paiement. `payment_webhook_events` retient
+// l'identifiant d'événement du prestataire, car un webhook est réémis et
+// traiter deux fois un encaissement fausserait le registre.
+//
+// La table `payments` existante n'est pas touchée: elle reste le registre
+// de ce qui a été réellement encaissé. Ces deux tables-ci sont l'avant du
+// registre — la tentative, pas l'argent.
+func (db *DB) migrateVersion28(ctx context.Context) error {
+	var version int
+	if err := db.QueryRowContext(ctx, `SELECT COALESCE(MAX(version), 0) FROM schema_migrations`).Scan(&version); err != nil {
+		return fmt.Errorf("read schema version: %w", err)
+	}
+	if version >= 28 {
+		return nil
+	}
+
+	tx, err := db.BeginTx(ctx, nil)
+	if err != nil {
+		return fmt.Errorf("begin schema migration 28: %w", err)
+	}
+	defer tx.Rollback()
+
+	for _, statement := range []string{
+		`CREATE TABLE IF NOT EXISTS payment_intents (
+			id TEXT PRIMARY KEY,
+			idempotency_key TEXT NOT NULL UNIQUE,
+			order_id TEXT NOT NULL REFERENCES orders(id) ON DELETE RESTRICT,
+			provider TEXT NOT NULL DEFAULT 'geniuspay',
+			provider_reference TEXT NOT NULL DEFAULT '',
+			amount INTEGER NOT NULL CHECK(amount > 0),
+			currency TEXT NOT NULL DEFAULT 'XOF',
+			method TEXT NOT NULL DEFAULT '',
+			checkout_url TEXT NOT NULL DEFAULT '',
+			status TEXT NOT NULL DEFAULT 'creation'
+				CHECK(status IN ('creation','incertain','en-cours','abouti','echoue','expire','annule')),
+			attempts INTEGER NOT NULL DEFAULT 0 CHECK(attempts >= 0),
+			error_code TEXT NOT NULL DEFAULT '',
+			error_detail TEXT NOT NULL DEFAULT '',
+			payload_json TEXT NOT NULL DEFAULT '{}' CHECK(json_valid(payload_json)),
+			created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+			updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+		)`,
+		// Une référence de prestataire ne doit désigner qu'une intention.
+		// L'index est partiel car la référence reste vide tant que l'appel
+		// n'a pas abouti, et plusieurs intentions peuvent être dans cet
+		// état en même temps.
+		`CREATE UNIQUE INDEX IF NOT EXISTS idx_payment_intents_reference
+			ON payment_intents(provider, provider_reference)
+			WHERE provider_reference <> ''`,
+		`CREATE INDEX IF NOT EXISTS idx_payment_intents_order
+			ON payment_intents(order_id, created_at DESC)`,
+		// Sert la réconciliation: retrouver les intentions restées en l'air
+		// après une coupure, sans parcourir toute la table.
+		`CREATE INDEX IF NOT EXISTS idx_payment_intents_ouvertes
+			ON payment_intents(status, created_at)
+			WHERE status IN ('creation','incertain','en-cours')`,
+
+		`CREATE TABLE IF NOT EXISTS payment_webhook_events (
+			id TEXT PRIMARY KEY,
+			provider TEXT NOT NULL DEFAULT 'geniuspay',
+			event TEXT NOT NULL,
+			provider_reference TEXT NOT NULL DEFAULT '',
+			payload_json TEXT NOT NULL DEFAULT '{}' CHECK(json_valid(payload_json)),
+			received_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+			processed_at TEXT NOT NULL DEFAULT '',
+			outcome TEXT NOT NULL DEFAULT ''
+		)`,
+		`CREATE INDEX IF NOT EXISTS idx_payment_webhook_events_reference
+			ON payment_webhook_events(provider_reference, received_at DESC)`,
+
+		`INSERT OR IGNORE INTO schema_migrations(version) VALUES (28)`,
+	} {
+		if _, err := tx.ExecContext(ctx, statement); err != nil {
+			return fmt.Errorf("apply database schema migration 28: %w", err)
+		}
+	}
+	if err := tx.Commit(); err != nil {
+		return fmt.Errorf("commit schema migration 28: %w", err)
 	}
 	return nil
 }

@@ -44,6 +44,25 @@ services:
       AUTH_URL: http://auth:8081
       TURNSTILE_SECRET_KEY: ${TURNSTILE_SECRET_KEY:-}
       TURNSTILE_HOSTNAMES: ${TURNSTILE_HOSTNAMES:-}
+      # C'est le service `orders` qui porte le paiement en ligne, et lui seul
+      # parle à GeniusPay. Les clés viennent de l'environnement du shell
+      # — `set -a; . ./.env.paiement; set +a` — et non d'une valeur écrite
+      # ici. Sans elles, le paiement en ligne reste éteint et le dit.
+      #
+      # Attention: GeniusPay n'a pas d'hôte d'essai distinct. Seul le préfixe
+      # des clés (pk_sandbox_ / pk_live_) sépare l'essai du réel.
+      GENIUSPAY_API_URL: ${GENIUSPAY_API_URL:-}
+      GENIUSPAY_API_KEY: ${GENIUSPAY_API_KEY:-}
+      GENIUSPAY_API_SECRET: ${GENIUSPAY_API_SECRET:-}
+      GENIUSPAY_WEBHOOK_SECRET: ${GENIUSPAY_WEBHOOK_SECRET:-}
+      GENIUSPAY_SUCCESS_URL: ${GENIUSPAY_SUCCESS_URL:-}
+      GENIUSPAY_ERROR_URL: ${GENIUSPAY_ERROR_URL:-}
+      GENIUSPAY_CURRENCY: ${GENIUSPAY_CURRENCY:-XOF}
+      GENIUSPAY_TIMEOUT_SECONDS: ${GENIUSPAY_TIMEOUT_SECONDS:-20}
+      PAYMENTS_TEST_MODE: ${PAYMENTS_TEST_MODE:-}
+      # La réconciliation tourne dans ce service, à côté de l'API: une seule
+      # boucle à surveiller, la même base. `0` l'éteint au profit d'un cron.
+      PAYMENTS_RECONCILE_MINUTES: ${PAYMENTS_RECONCILE_MINUTES:-10}
     volumes: ["rosera-data:/data"]
 
   customers:

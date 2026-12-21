@@ -1,5 +1,6 @@
 import {
   BadgePercent,
+  Banknote,
   BarChart3,
   Bell,
   Boxes,
@@ -99,6 +100,12 @@ export const GROUPES: Array<{ titre: string | null; items: AdminRoute[] }> = [
       { path: 'fournisseurs', label: 'Fournisseurs', icon: Building2, hint: 'Fournisseurs, commandes, réceptions et coûts.' },
       { path: 'livraison', label: 'Livraison', icon: Truck, hint: 'Modes, délais et tarifs par pays.' },
       { path: 'paiements', label: 'Paiements', icon: CreditCard, hint: 'Moyens de paiement proposés à l’encaissement.' },
+      {
+        path: 'paiements-en-ligne',
+        label: 'Paiement en ligne',
+        icon: Banknote,
+        hint: 'Tentatives GeniusPay, rappels reçus et vérification des encaissements.',
+      },
       { path: 'paniers-abandonnes', label: 'Paniers abandonnés', icon: ShoppingCart, hint: 'Suivi et récupération des paniers.' },
       { path: 'notifications', label: 'Notifications', icon: Bell, hint: 'Notifications internes du back-office.' },
       { path: 'sms', label: 'SMS', icon: MessageSquareText, hint: 'Messages envoyés, état de la passerelle et envoi manuel.' },

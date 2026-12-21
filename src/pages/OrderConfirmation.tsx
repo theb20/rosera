@@ -8,6 +8,7 @@ import { SHOP, formatPrice } from '../config'
 import { formatDeliveryWindow } from '../lib/cartService'
 import { fetchOrder, findOrder, getOrderAccessToken, STATUS_LABEL, type Order } from '../lib/orders'
 import { clearCheckout } from '../lib/checkout'
+import PaiementEnLigne from '../components/order/PaiementEnLigne'
 import { ROUTES } from '../routes'
 
 /**
@@ -25,6 +26,9 @@ export default function OrderConfirmation() {
   const [order, setOrder] = useState<Order | null>(null)
   const [loaded, setLoaded] = useState(false)
   const [refreshError, setRefreshError] = useState('')
+  // Le jeton sert aussi à payer, donc il est tenu dans l'état et pas
+  // seulement lu dans l'effet.
+  const [accessToken, setAccessToken] = useState<string | null>(null)
   const state = location.state as { order?: Order; accessToken?: string; storageWarning?: boolean } | null
 
   useEffect(() => {
@@ -34,6 +38,7 @@ export default function OrderConfirmation() {
     setLoaded(true)
     clearCheckout()
     const accessToken = state?.accessToken ?? (number ? getOrderAccessToken(number) : null)
+    setAccessToken(accessToken)
     if (number && accessToken) {
       fetchOrder(number, accessToken)
         .then((fresh) => {
@@ -129,6 +134,7 @@ export default function OrderConfirmation() {
           modalités de règlement restent à confirmer. Aucun paiement n’a été encaissé.
         </p>
       )}
+      <PaiementEnLigne order={order} accessToken={accessToken} />
       {(state?.storageWarning || refreshError) && (
         <p role="status" className="mt-5 rounded-lg border border-[#ebebee] bg-[#f7f5f3] px-5 py-4 text-[13px] leading-relaxed text-texte-gris">
           {refreshError
@@ -142,9 +148,8 @@ export default function OrderConfirmation() {
           Et maintenant ?
         </h2>
         <ol className="mt-6 flex flex-col gap-6">
-          <Step icon={<Phone size={16} strokeWidth={1.8} />} title="Règlement à confirmer">
-            Le moyen demandé{order.paymentMethod ? ` (${order.paymentMethod.label})` : ''} n’est pas connecté à un
-            prestataire. Aucun paiement n’est prélevé et aucun appel automatique n’est déclenché.
+          <Step icon={<Phone size={16} strokeWidth={1.8} />} title={titreReglement(order)}>
+            {texteReglement(order)}
           </Step>
           <Step icon={<Package size={16} strokeWidth={1.8} />} title="Livraison à confirmer">
             La demande ne réserve pas encore le stock. {order.shippingMethod?.label ?? 'Livraison'} · détails et frais à confirmer
@@ -210,6 +215,39 @@ export default function OrderConfirmation() {
       </div>
     </Frame>
   )
+}
+
+/**
+ * Ce que l’on dit du règlement dépend de l’état réel de la commande.
+ *
+ * Avant l’arrivée de GeniusPay, cette page affirmait qu’aucun prestataire
+ * n’était branché. La phrase est devenue fausse pour une commande dont le
+ * prix est arrêté, et une page qui ment sur l’argent est pire qu’une page
+ * muette.
+ */
+function titreReglement(order: Order): string {
+  if (order.paymentStatus === 'paid') return 'Paiement reçu'
+  if (order.paymentStatus === 'refunded') return 'Commande remboursée'
+  if (order.paymentMethod?.id === 'especes') return 'Règlement à la livraison'
+  if (order.pricingStatus === 'confirmed') return 'Règlement attendu'
+  return 'Règlement à confirmer'
+}
+
+function texteReglement(order: Order): string {
+  const moyen = order.paymentMethod ? ` (${order.paymentMethod.label})` : ''
+  if (order.paymentStatus === 'paid') {
+    return 'Votre règlement a été vérifié auprès du prestataire et inscrit au registre de la boutique.'
+  }
+  if (order.paymentStatus === 'refunded') {
+    return 'Le montant réglé vous a été rendu. Le délai de réception dépend de votre moyen de paiement.'
+  }
+  if (order.paymentMethod?.id === 'especes') {
+    return 'Vous réglerez en espèces au livreur. Prévoyez l’appoint ; rien n’est prélevé en ligne.'
+  }
+  if (order.pricingStatus === 'confirmed') {
+    return `Le prix est arrêté${moyen} : vous pouvez régler en ligne depuis cette page. Rien n’a encore été prélevé.`
+  }
+  return `Le moyen demandé${moyen} sera utilisé une fois le prix arrêté par la boutique. Rien n’est prélevé pour l’instant.`
 }
 
 function Frame({ children }: { children: React.ReactNode }) {

@@ -11,10 +11,14 @@ import (
 	"time"
 
 	"github.com/theb20/rosera/backend/internal/database"
+	"github.com/theb20/rosera/backend/internal/httpx"
 	"github.com/theb20/rosera/backend/internal/turnstile"
 )
 
-func setupOrderAPI(t *testing.T) (*database.DB, http.Handler) {
+// setupOrderAPI monte l'API des commandes. La passerelle de paiement est
+// facultative: les tests qui ne parlent pas d'argent en ligne n'en passent
+// pas, et les routes correspondantes répondent alors « indisponible ».
+func setupOrderAPI(t *testing.T, passerelles ...passerelle) (*database.DB, http.Handler) {
 	t.Helper()
 	auth := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.Header.Get("Authorization") != "Bearer admin-test-token" {
@@ -47,7 +51,26 @@ func setupOrderAPI(t *testing.T) (*database.DB, http.Handler) {
 	mux := http.NewServeMux()
 	mux.HandleFunc("/v1/orders", orderCollection(db))
 	mux.Handle("/v1/orders/track", orderTracking(db, &orderLookupLimiter{requests: make(map[string]lookupWindow)}))
-	mux.HandleFunc("/v1/orders/", orderResource(db))
+	var pass passerelle
+	if len(passerelles) > 0 {
+		pass = passerelles[0]
+	}
+	if pass != nil {
+		mux.HandleFunc("/v1/orders/paiements/geniuspay", recevoirRappelGeniusPay(db, pass))
+		mux.HandleFunc("/v1/orders/paiements/status", etatPaiementEnLigne(pass))
+		mux.HandleFunc("/v1/orders/paiements/intentions", tentativesPaiement(db))
+		mux.HandleFunc("/v1/orders/paiements/rappels", rappelsPaiement(db))
+		mux.HandleFunc("/v1/orders/paiements/reconciliation", func(w http.ResponseWriter, r *http.Request) {
+			if !httpx.Method(w, r, http.MethodPost) {
+				return
+			}
+			if !requireAdmin(w, r) {
+				return
+			}
+			reconcilierPaiements(db, pass, w, r)
+		})
+	}
+	mux.HandleFunc("/v1/orders/", orderResource(db, pass))
 	return db, turnstile.WithVerifier(mux, turnstile.VerifierFunc(func(context.Context, string, string, string) error {
 		return nil
 	}))

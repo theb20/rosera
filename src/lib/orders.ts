@@ -7,10 +7,27 @@ import { cartTrackingId } from './cartTracking'
 const KEY = 'rosera-commandes'
 const MAX = 20
 const ACCESS_KEY = 'rosera-order-access'
+const PAYMENT_KEY = 'rosera-paiements-en-cours'
 
 export type OrderStatus = 'en-attente' | 'confirmee' | 'expediee' | 'livree' | 'annulee'
 export type PricingStatus = 'awaiting_confirmation' | 'confirmed'
-export type PaymentStatus = 'not_configured' | 'pending' | 'paid' | 'failed' | 'refunded'
+/**
+ * États d’encaissement, tels que le serveur les calcule à partir du registre
+ * (voir etatPaiement côté backend). « partial » existe parce qu’un acompte
+ * est courant ici : une commande à moitié payée n’est ni payée ni impayée,
+ * et le dire évite de la relancer pour la totalité.
+ *
+ * « pending » et « failed » ne sont plus émis ; ils restent acceptés pour que
+ * les commandes déjà en cache dans un navigateur continuent d’être lues.
+ */
+export type PaymentStatus =
+  | 'not_configured'
+  | 'unpaid'
+  | 'partial'
+  | 'paid'
+  | 'refunded'
+  | 'pending'
+  | 'failed'
 
 export interface OrderTotals {
   subtotal: number
@@ -80,7 +97,15 @@ function cachedServerOrder(value: unknown): Order | null {
   if (!value || typeof value !== 'object' || Array.isArray(value)) return null
   const raw = value as Record<string, unknown>
   const statuses: OrderStatus[] = ['en-attente', 'confirmee', 'expediee', 'livree', 'annulee']
-  const payments: PaymentStatus[] = ['not_configured', 'pending', 'paid', 'failed', 'refunded']
+  const payments: PaymentStatus[] = [
+    'not_configured',
+    'unpaid',
+    'partial',
+    'paid',
+    'refunded',
+    'pending',
+    'failed',
+  ]
   if (
     typeof raw.id !== 'string' ||
     typeof raw.number !== 'string' ||
@@ -197,6 +222,71 @@ export async function requestOrderReturn(
     headers: { 'X-Order-Access-Token': accessToken },
     body: JSON.stringify({ reason, message, turnstileToken }),
   })
+}
+
+/**
+ * Paiement en ligne d’une commande dont le prix est arrêté.
+ *
+ * Rosera ne vend rien sans prix : les prix des articles viennent du
+ * catalogue. Ce qui manque au moment où la cliente valide son panier, c’est
+ * le coût de la livraison, que la boutique arrête en fonction de l’adresse.
+ * Le montant payable n’existe donc qu’une fois la commande confirmée, et
+ * c’est pour cela que ce bouton vit sur la page de la commande et non dans
+ * le tunnel.
+ *
+ * La clé d’idempotence est le garde-fou du double clic. GeniusPay n’en
+ * connaît aucune : si l’on postait deux fois, on obtiendrait deux paiements
+ * pour une seule dette. Le serveur retombe sur la même tentative tant que la
+ * clé est la même, et rend alors le même lien.
+ */
+export interface OnlinePayment {
+  intentId: string
+  reference?: string
+  checkoutUrl: string
+  amount: number
+  currency: string
+  status: string
+  expiresAt?: string
+  replayed?: boolean
+}
+
+export async function startOnlinePayment(
+  number: string,
+  accessToken: string,
+  idempotencyKey: string,
+  method?: string,
+): Promise<OnlinePayment> {
+  return apiRequest<OnlinePayment>(`/v1/orders/${encodeURIComponent(number)}/paiement-en-ligne`, {
+    method: 'POST',
+    headers: { 'X-Order-Access-Token': accessToken, 'Idempotency-Key': idempotencyKey },
+    body: JSON.stringify({ method: method ?? '' }),
+  })
+}
+
+/**
+ * Clé d’idempotence d’une tentative, stable pour une commande et un montant.
+ *
+ * Elle est rangée avec le reste : si la cliente ferme l’onglet pendant la
+ * redirection et revient, on veut retomber sur la même tentative plutôt
+ * qu’en ouvrir une seconde.
+ */
+export function paymentIdempotencyKey(number: string, amount: number): string {
+  const cle = `paiement:${number}:${amount}`
+  try {
+    const stocke = localStorage.getItem(PAYMENT_KEY)
+    const cles: unknown = JSON.parse(stocke ?? '{}')
+    const table = cles && typeof cles === 'object' ? (cles as Record<string, unknown>) : {}
+    const existante = table[cle]
+    if (typeof existante === 'string' && existante) return existante
+    const nouvelle = `${cle}:${Date.now().toString(36)}`
+    localStorage.setItem(PAYMENT_KEY, JSON.stringify({ ...table, [cle]: nouvelle }))
+    return nouvelle
+  } catch {
+    // Sans stockage, une clé dérivée de la commande et du montant reste
+    // stable d’un appel à l’autre : c’est exactement ce que le serveur
+    // fabrique de son côté quand aucune clé ne lui parvient.
+    return cle
+  }
 }
 
 export async function refreshOrder(number: string): Promise<Order | null> {

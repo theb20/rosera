@@ -462,6 +462,21 @@ une fois par jour.
 - `PATCH /v1/orders/{number}` — transition de statut, session administrateur
   requise. La réponse comprend `statusHistory`; la confirmation réserve le
   stock suivi et l’annulation le restitue.
+- `POST /v1/orders/{number}/paiement-en-ligne` — ouvre un paiement GeniusPay
+  pour le solde restant dû. Protégé par le jeton client, ou par une session
+  administrateur. Voir « Paiement en ligne » plus bas.
+- `POST /v1/orders/paiements/geniuspay` — point d’entrée des rappels du
+  prestataire. Public par nécessité, authentifié par signature HMAC seule.
+- `POST /v1/orders/paiements/reconciliation` — relit chez le prestataire les
+  tentatives restées ouvertes, session administrateur requise.
+- `GET /v1/orders/paiements/status` — état de la configuration du paiement en
+  ligne (actif, essai ou réel, rappels signés, intervalle de réconciliation).
+  Ne livre ni clé, ni secret, ni adresse de passerelle.
+- `GET /v1/orders/paiements/intentions?status=&limit=&offset=` — tentatives de
+  paiement, avec le compte par état et, pour chacune, si un mouvement existe
+  réellement au registre.
+- `GET /v1/orders/paiements/rappels?reference=&limit=` — derniers rappels
+  reçus et ce qui en a été fait.
 
 La création est une demande et non une confirmation de vente : les promotions,
 frais de livraison, frais de paiement et encaissement ne sont pas configurés.
@@ -469,6 +484,100 @@ Le serveur calcule uniquement le sous-total des produits et le marque « à
 confirmer ». Le stock est réservé seulement lorsque l’administrateur confirme
 la commande. Une notification interne est créée pour les demandes et les
 changements de statut; aucun e-mail ou SMS n’est envoyé.
+
+## Paiement en ligne (GeniusPay)
+
+Le paiement en ligne est **éteint tant que les clés manquent**, et il ne
+simule rien : l’API répond `online payment is not available` et le bouton ne
+s’affiche pas côté boutique. Copiez `.env.paiement.example` en
+`backend/.env.paiement` et complétez-le.
+
+### Le piège des clés
+
+GeniusPay n’a pas d’adresse d’essai distincte : le bac à sable et la
+production répondent sur la même URL. **Seul le préfixe des clés décide** —
+`pk_sandbox_`/`sk_sandbox_` pour l’essai, `pk_live_`/`sk_live_` pour l’argent
+réel. Le service refuse de démarrer si une clé d’essai est mélangée à une clé
+réelle, mais rien ne peut deviner qu’un poste de développement n’était pas
+censé porter deux clés « live ». Une boutique de développement n’a jamais de
+clé « live ».
+
+### Quand la cliente paie, et pourquoi pas plus tôt
+
+Les prix des produits viennent du catalogue et rien ne se vend sans prix. Ce
+qui manque au moment du panier, c’est le coût de livraison, qui dépend de
+l’adresse et que la boutique arrête. Le montant payable n’existe donc qu’après
+`POST /v1/orders/{number}/tarification`, et le bouton « Payer » vit sur la
+page de la commande, pas dans le tunnel. Tenter de payer avant renvoie
+`409 the order price is not confirmed yet`.
+
+### Ce qui décide d’un encaissement
+
+Une seule chose : une lecture de l’API GeniusPay disant `completed`. Ni le
+retour de la cliente sur la page de succès, ni le contenu d’un rappel ne
+valent décision. Un rappel signé déclenche une **relecture** du paiement, et
+c’est cette relecture qui écrit — ou n’écrit pas — au registre `payments`.
+
+Tout ce qui sort de l’ordinaire n’inscrit rien et crée une notification
+interne : paiement sans tentative connue, montant différent de celui demandé,
+encaissement qui dépasserait le total, prix non confirmé. Aucune règle
+automatique ne tranche ces cas.
+
+### L’idempotence, qui n’existe pas chez eux
+
+GeniusPay ne documente aucun en-tête `Idempotency-Key`, aucune référence
+fournie par le marchand, aucune déduplication : sa référence est engendrée par
+son serveur et ne revient que dans la réponse. Un POST de création qui expire
+laisse donc sans réponse **et** sans savoir si la transaction existe.
+
+Conséquence tenue partout dans le code : **une création n’est jamais réémise.**
+La table `payment_intents` porte notre propre clé, inscrite *avant* l’appel, et
+le doute se lève en relisant chez eux (`Retrouver`, par notre identifiant rangé
+dans les métadonnées), jamais en réessayant. Les rappels sont dédupliqués sur
+l’identifiant d’événement dans `payment_webhook_events`, et les encaissements
+une seconde fois sur la référence du prestataire.
+
+### À déclarer chez GeniusPay
+
+Le rappel : `https://<domaine-api>/v1/orders/paiements/geniuspay`. Le secret
+`whsec_…` n’est rendu qu’une fois, à la création du webhook ; sans lui le
+point d’entrée refuse tout (503), ce qui est voulu — accepter un rappel non
+signé ouvrirait le registre d’encaissement à n’importe qui.
+
+### La réconciliation, et pourquoi elle tourne toute seule
+
+Ni la cliente ni le rappel ne reviennent toujours. La réconciliation relit les
+tentatives ouvertes depuis plus de dix minutes, encaisse celles qui ont abouti
+et clôt celles dont le prestataire ne connaît rien.
+
+Elle tourne **dans le service des commandes**, sur une horloge, comme
+l’envoyeur d’e-mails tourne dans le service des notifications : une seule
+boucle à surveiller, la même base. `PAYMENTS_RECONCILE_MINUTES` règle son
+intervalle (10 par défaut) ; `0` l’éteint au profit d’un cron externe qui
+appellera `POST /v1/orders/paiements/reconciliation`. Dans ce cas l’écran du
+back-office l’annonce comme éteinte, pour qu’une boucle coupée par mégarde se
+voie.
+
+Le bouton « Vérifier maintenant » du back-office et l’horloge appellent la
+même fonction : la seule différence entre « la gérante clique » et « il est
+deux heures du matin » ne doit pas être une différence de code.
+
+### L’écran du back-office
+
+Rubrique « Paiement en ligne ». Elle répond à la question que personne d’autre
+ne peut trancher : une cliente affirme avoir payé, le registre est vide — que
+s’est-il passé ?
+
+Deux colonnes y sont volontairement distinctes : l’état de la tentative, et le
+fait qu’un mouvement existe au registre. Le prestataire peut dire « payé »
+sans que la boutique ait rien encaissé — montant divergent, prix non confirmé,
+dépassement du total — et c’est précisément le cas qu’on vient y chercher. Une
+tentative « aboutie » sans registre est signalée en rouge, avec le code du
+contrôle qui a refusé l’écriture.
+
+« Incertaine » n’y est jamais présenté comme un échec : cela veut dire qu’on
+ne sait pas. Dire « échec » pousserait à refaire payer quelqu’un qui a
+peut-être déjà payé.
 
 ## Notifications internes
 
