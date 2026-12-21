@@ -33,6 +33,7 @@ import (
 	"mime/multipart"
 	"net/http"
 	"os"
+	"sort"
 	"strings"
 	"time"
 )
@@ -266,52 +267,79 @@ func (e *Envoyeur) traiter(ctx context.Context, invitation enFile) bool {
 }
 
 func (e *Envoyeur) transmettre(ctx context.Context, invitation enFile) error {
-	var corps bytes.Buffer
-	formulaire := multipart.NewWriter(&corps)
 	champs := map[string]string{
 		"email":      invitation.email,
 		"first_name": invitation.prenom,
 		"last_name":  invitation.nom,
 		"order_id":   invitation.commande,
 	}
-	for nom, valeur := range champs {
-		if err := formulaire.WriteField(nom, valeur); err != nil {
-			return err
-		}
-	}
 	// `products` absent signifie « pas de demande d'avis produit ». On ne
 	// l'envoie donc que s'il y a des produits, plutôt qu'un tableau vide dont
 	// le sens dépendrait de l'interprétation du service.
 	if strings.TrimSpace(invitation.produits) != "" && invitation.produits != "[]" {
-		if err := formulaire.WriteField("products", invitation.produits); err != nil {
-			return err
+		champs["products"] = invitation.produits
+	}
+	code, corps, err := Appeler(ctx, e.config, e.client, champs)
+	if err != nil {
+		return err
+	}
+	if code < 200 || code >= 300 {
+		return fmt.Errorf("kundello a répondu %d: %s", code, corps)
+	}
+	return nil
+}
+
+/*
+ * Appeler poste un formulaire au service et rend sa réponse brute.
+ *
+ * Elle est séparée de `transmettre` pour que le diagnostic puisse jouer des
+ * variantes de charge utile sans toucher ni à la file ni au statut d'une
+ * demande réelle. Les deux chemins partagent donc exactement le même code
+ * d'appel : un diagnostic qui n'emprunterait pas la même route que l'envoi
+ * ne prouverait rien sur l'envoi.
+ *
+ * Le corps est lu borné et rendu tel quel : sans lui, un refus se résumerait
+ * à un code et resterait indiagnosticable.
+ */
+func Appeler(ctx context.Context, config Configuration, client *http.Client,
+	champs map[string]string) (int, string, error) {
+	if client == nil {
+		client = &http.Client{Timeout: 15 * time.Second}
+	}
+	var corps bytes.Buffer
+	formulaire := multipart.NewWriter(&corps)
+	// Les champs sont écrits dans un ordre stable: deux appels identiques
+	// doivent produire deux requêtes identiques, sinon comparer leurs
+	// réponses ne veut rien dire.
+	noms := make([]string, 0, len(champs))
+	for nom := range champs {
+		noms = append(noms, nom)
+	}
+	sort.Strings(noms)
+	for _, nom := range noms {
+		if err := formulaire.WriteField(nom, champs[nom]); err != nil {
+			return 0, "", err
 		}
 	}
 	if err := formulaire.Close(); err != nil {
-		return err
+		return 0, "", err
 	}
 
-	requete, err := http.NewRequestWithContext(ctx, http.MethodPost, e.config.URL, &corps)
+	requete, err := http.NewRequestWithContext(ctx, http.MethodPost, config.URL, &corps)
 	if err != nil {
-		return err
+		return 0, "", err
 	}
-	requete.Header.Set("Authorization", e.config.Autorisation)
+	requete.Header.Set("Authorization", config.Autorisation)
 	requete.Header.Set("Content-Type", formulaire.FormDataContentType())
 	requete.Header.Set("Cache-Control", "no-cache")
 
-	reponse, err := e.client.Do(requete)
+	reponse, err := client.Do(requete)
 	if err != nil {
-		return err
+		return 0, "", err
 	}
 	defer reponse.Body.Close()
-	// La réponse est lue bornée puis citée dans l'erreur : sans elle, un refus
-	// de Kundello se résumerait à un code et resterait indiagnosticable.
 	extrait, _ := io.ReadAll(io.LimitReader(reponse.Body, 2<<10))
-	if reponse.StatusCode < 200 || reponse.StatusCode >= 300 {
-		return fmt.Errorf("kundello a répondu %d: %s", reponse.StatusCode,
-			strings.TrimSpace(string(extrait)))
-	}
-	return nil
+	return reponse.StatusCode, strings.TrimSpace(string(extrait)), nil
 }
 
 func (e *Envoyeur) estSupprime(ctx context.Context, adresse string) (bool, string, error) {

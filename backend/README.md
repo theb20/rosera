@@ -372,6 +372,30 @@ première explication d’une file qui ne bouge pas. Il ne dit pas si la cliente
 reçu l’e-mail ni si elle a laissé un avis : cela se passe chez Kundello, et
 l’afficher ici serait une fausse assurance.
 
+Un **diagnostic** est disponible depuis cette même section
+(`POST /v1/admin/avis-demandes/diagnostic`). Un 500 au corps vide ne dit pas
+quel champ dérange : le diagnostic vérifie d’abord ce qui ne coûte rien
+(identifiant présent, bien formé, accepté — le service doit répondre 401 sans
+lui), puis joue des charges utiles successives en ne changeant qu’une chose à
+la fois : minimale, avec produits sans photo (ce que la boutique envoie), avec
+photo, avec `nps`. La première acceptée désigne le champ fautif ; si aucune ne
+passe, le rapport oriente vers Kundello plutôt que vers la boutique.
+
+Trois précautions, puisqu’il parle à un tiers : l’adresse d’essai vaut
+`essai@example.com`, domaine réservé où personne ne peut recevoir de courrier ;
+chaque étape emploie un numéro de commande unique, sinon la suivante serait
+refusée comme doublon et le verdict serait faux ; et l’identifiant n’est jamais
+rendu, même partiellement — le rapport dit s’il est bien formé, pas ce qu’il
+contient, car il a vocation à être collé dans un message de support. Le
+diagnostic emprunte la même fonction d’appel que l’envoi réel : un diagnostic
+qui passerait ailleurs ne prouverait rien sur l’envoi.
+
+Après six échecs une demande est abandonnée et ne repart plus seule.
+`POST /v1/admin/avis-demandes/{id}/reessayer` la remet en file avec un
+compteur neuf — sans quoi corriger la cause d’une panne ne servirait à rien
+pour les commandes déjà passées. Une demande déjà transmise n’est pas
+relançable : ce serait demander deux fois le même avis.
+
 À savoir avant d’activer :
 
 - Cette intégration **transmet à un tiers** le nom, l’adresse e-mail et les

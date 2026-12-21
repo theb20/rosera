@@ -6,6 +6,7 @@ import (
 	"log"
 	"net/http"
 	"strings"
+	"time"
 
 	"github.com/theb20/rosera/backend/internal/database"
 	"github.com/theb20/rosera/backend/internal/httpx"
@@ -141,4 +142,44 @@ func lireFileAvis(ctx context.Context, db *database.DB, statut string) (fileAvis
 		reponse.Demandes = append(reponse.Demandes, ligne)
 	}
 	return reponse, rows.Err()
+}
+
+/*
+ * Relancer une demande abandonnée.
+ *
+ * Après six échecs, une demande est abandonnée et ne repart plus seule. Sans
+ * ce geste, corriger la cause d'une panne ne servirait à rien pour les
+ * commandes déjà passées: elles resteraient définitivement sans demande
+ * d'avis, et la seule issue serait d'écrire dans la base à la main.
+ *
+ * Le compteur d'essais est remis à zéro, sinon la demande relancée serait
+ * abandonnée au premier échec suivant. La clé d'idempotence n'est pas touchée:
+ * c'est la même demande qu'on rejoue, pas une nouvelle.
+ */
+func avisRelancerHandler(db *database.DB) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		if !httpx.Method(w, r, http.MethodPost) {
+			return
+		}
+		if !requireAdmin(w, r) {
+			return
+		}
+		resultat, err := db.ExecContext(r.Context(), `UPDATE review_invitations
+			SET status='en-attente', attempts=0, next_attempt_at=?, last_error='',
+			    updated_at=CURRENT_TIMESTAMP
+			WHERE id=? AND status<>'envoye'`,
+			time.Now().UTC().Format(time.RFC3339), r.PathValue("id"))
+		if err != nil {
+			log.Printf("retry review invitation: %v", err)
+			httpx.Error(w, http.StatusInternalServerError, "la demande n’a pas pu être relancée")
+			return
+		}
+		if lignes, _ := resultat.RowsAffected(); lignes == 0 {
+			// Soit la demande n'existe pas, soit elle est déjà partie. Dans
+			// les deux cas, la relancer n'a pas de sens.
+			httpx.Error(w, http.StatusNotFound, "aucune demande à relancer sous cet identifiant")
+			return
+		}
+		httpx.JSON(w, http.StatusOK, map[string]string{"statut": "en-attente"})
+	}
 }

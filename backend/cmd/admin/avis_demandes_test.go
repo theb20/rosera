@@ -129,3 +129,44 @@ func TestLaFileExigeUnAdministrateur(t *testing.T) {
 		t.Errorf("statut sans jeton = %d, attendu 401", w.Code)
 	}
 }
+
+// Relancer une demande abandonnée la remet en file avec un compteur neuf:
+// sans remise à zéro, elle serait réabandonnée au premier échec suivant.
+func TestRelancerRemetLaDemandeEnFileAvecUnCompteurNeuf(t *testing.T) {
+	testAdminAuth(t)
+	db := baseFileAvis(t)
+
+	r := httptest.NewRequest(http.MethodPost, "/v1/admin/avis-demandes/i3/reessayer", nil)
+	r.SetPathValue("id", "i3")
+	r.Header.Set("Authorization", "Bearer valid-test-token")
+	w := httptest.NewRecorder()
+	avisRelancerHandler(db).ServeHTTP(w, r)
+	if w.Code != http.StatusOK {
+		t.Fatalf("statut = %d (%s)", w.Code, w.Body.String())
+	}
+	var statut, erreur string
+	var tentatives int
+	if err := db.QueryRow(`SELECT status,attempts,last_error FROM review_invitations WHERE id='i3'`).
+		Scan(&statut, &tentatives, &erreur); err != nil {
+		t.Fatal(err)
+	}
+	if statut != "en-attente" || tentatives != 0 || erreur != "" {
+		t.Errorf("après relance: statut=%q tentatives=%d erreur=%q", statut, tentatives, erreur)
+	}
+}
+
+// Une demande déjà transmise ne se relance pas: ce serait demander deux fois
+// le même avis à la même cliente.
+func TestOnNeRelancePasUneDemandeDejaTransmise(t *testing.T) {
+	testAdminAuth(t)
+	db := baseFileAvis(t)
+
+	r := httptest.NewRequest(http.MethodPost, "/v1/admin/avis-demandes/i1/reessayer", nil)
+	r.SetPathValue("id", "i1")
+	r.Header.Set("Authorization", "Bearer valid-test-token")
+	w := httptest.NewRecorder()
+	avisRelancerHandler(db).ServeHTTP(w, r)
+	if w.Code != http.StatusNotFound {
+		t.Errorf("statut = %d, attendu 404", w.Code)
+	}
+}

@@ -1,10 +1,10 @@
 import { useCallback, useEffect, useState } from 'react'
-import { AlertTriangle, Mail, RefreshCw, Send } from 'lucide-react'
+import { AlertTriangle, Mail, RefreshCw, RotateCcw, Send, Stethoscope } from 'lucide-react'
 import { adminApi } from '../lib/api'
 import Card from '../ui/Card'
 import Table, { EmptyRow, Row } from '../ui/Table'
 import { Chip } from '../ui/Badge'
-import { BTN_GHOST, FOCUS, MUTED, TD } from '../ui/tokens'
+import { BTN, BTN_GHOST, FOCUS, MUTED, TD } from '../ui/tokens'
 
 /*
  * File des demandes d'avis.
@@ -61,6 +61,35 @@ const FILTRES: Array<{ cle: string; label: string }> = [
   { cle: 'abandonne', label: 'Abandonnées' },
 ]
 
+interface EtapeDiagnostic {
+  etape: number
+  libelle: string
+  etat: 'ok' | 'alerte' | 'echec'
+  detail: string
+  code?: number
+  dureeMs: number
+}
+
+interface RapportDiagnostic {
+  adresse: string
+  etapes: EtapeDiagnostic[]
+  conclusion: string
+  aSuivre: string
+  reussi: boolean
+}
+
+const TONS: Record<EtapeDiagnostic['etat'], string> = {
+  ok: 'border-filet bg-surface-muted',
+  alerte: 'border-filet bg-surface-muted',
+  echec: 'border-[#f3b4b1] bg-[#fce8e6]',
+}
+
+const PUCES: Record<EtapeDiagnostic['etat'], string> = {
+  ok: '✓',
+  alerte: '!',
+  echec: '✕',
+}
+
 const quand = (iso?: string) =>
   iso
     ? new Date(iso).toLocaleString('fr-FR', {
@@ -76,6 +105,9 @@ export default function ReviewInvitations() {
   const [filtre, setFiltre] = useState('')
   const [chargement, setChargement] = useState(true)
   const [erreur, setErreur] = useState('')
+  const [rapport, setRapport] = useState<RapportDiagnostic | null>(null)
+  const [diagnosticEnCours, setDiagnosticEnCours] = useState(false)
+  const [relanceEnCours, setRelanceEnCours] = useState('')
 
   const charger = useCallback(async () => {
     setChargement(true)
@@ -95,6 +127,43 @@ export default function ReviewInvitations() {
     void charger()
   }, [charger])
 
+  /*
+   * Le diagnostic parle à Kundello pour de vrai: il crée des contacts de test
+   * dans leur compte. L'adresse par défaut est sur example.com, domaine
+   * réservé où personne ne peut recevoir de courrier — aucune cliente réelle
+   * n'est sollicitée.
+   */
+  async function diagnostiquer() {
+    setDiagnosticEnCours(true)
+    setErreur('')
+    setRapport(null)
+    try {
+      setRapport(
+        await adminApi<RapportDiagnostic>('/v1/admin/avis-demandes/diagnostic', {
+          method: 'POST',
+          body: JSON.stringify({}),
+        }),
+      )
+    } catch (cause) {
+      setErreur(cause instanceof Error ? cause.message : 'Le diagnostic n’a pas abouti.')
+    } finally {
+      setDiagnosticEnCours(false)
+    }
+  }
+
+  async function relancer(id: string) {
+    setRelanceEnCours(id)
+    setErreur('')
+    try {
+      await adminApi(`/v1/admin/avis-demandes/${id}/reessayer`, { method: 'POST' })
+      await charger()
+    } catch (cause) {
+      setErreur(cause instanceof Error ? cause.message : 'La demande n’a pas pu être relancée.')
+    } finally {
+      setRelanceEnCours('')
+    }
+  }
+
   const { compteurs } = file
   const total = (compteurs['en-attente'] ?? 0) + (compteurs.envoye ?? 0) + (compteurs.abandonne ?? 0)
 
@@ -104,9 +173,20 @@ export default function ReviewInvitations() {
         title="Demandes d’avis envoyées aux clientes"
         subtitle="Une commande passée en « livrée » déclenche la demande. Kundello l’envoie ensuite, après le délai réglé chez lui."
         action={
-          <button type="button" onClick={() => void charger()} className={`${BTN_GHOST} ${FOCUS}`}>
-            <RefreshCw size={16} aria-hidden="true" /> Actualiser
-          </button>
+          <div className="flex flex-wrap gap-2">
+            <button
+              type="button"
+              onClick={() => void diagnostiquer()}
+              disabled={diagnosticEnCours}
+              className={`${BTN} ${FOCUS}`}
+            >
+              <Stethoscope size={16} aria-hidden="true" />
+              {diagnosticEnCours ? 'Diagnostic en cours…' : 'Diagnostiquer l’envoi'}
+            </button>
+            <button type="button" onClick={() => void charger()} className={`${BTN_GHOST} ${FOCUS}`}>
+              <RefreshCw size={16} aria-hidden="true" /> Actualiser
+            </button>
+          </div>
         }
         flush
       >
@@ -121,6 +201,42 @@ export default function ReviewInvitations() {
               Tant qu’il manque, aucune demande n’est mise en file et rien n’est transmis.
             </span>
           </p>
+        )}
+
+        {rapport && (
+          <section className="mx-6 mt-5 rounded-lg border border-filet">
+            <header className="border-b border-filet-clair px-4 py-3">
+              <h3 className="text-[14px] font-semibold text-encre">
+                {rapport.reussi ? 'Cause identifiée' : 'Diagnostic'}
+              </h3>
+              <p className={`mt-1 ${MUTED}`}>{rapport.conclusion}</p>
+            </header>
+            <ol className="grid gap-2 px-4 py-3">
+              {rapport.etapes.map((etape) => (
+                <li
+                  key={etape.etape}
+                  className={`flex items-start gap-3 rounded border px-3 py-2 text-[13px] ${TONS[etape.etat]}`}
+                >
+                  <span aria-hidden="true" className="mt-0.5 font-semibold">
+                    {PUCES[etape.etat]}
+                  </span>
+                  <span>
+                    <span className="font-medium text-encre">{etape.libelle}</span>
+                    {etape.code ? <span className={MUTED}> · HTTP {etape.code}</span> : null}
+                    <span className={MUTED}> · {etape.dureeMs} ms</span>
+                    <span className="block text-encre">{etape.detail}</span>
+                  </span>
+                </li>
+              ))}
+            </ol>
+            <p className="border-t border-filet-clair px-4 py-3 text-[13px] text-encre">
+              <strong className="font-medium">À faire :</strong> {rapport.aSuivre}
+            </p>
+            <p className={`border-t border-filet-clair px-4 py-3 ${MUTED}`}>
+              Les essais ont été envoyés à {rapport.adresse}. Ce domaine est réservé : personne ne
+              reçoit ces messages. Quelques contacts de test apparaîtront dans votre compte Kundello.
+            </p>
+          </section>
         )}
 
         <div className="flex flex-wrap items-center gap-2 px-6 py-4">
@@ -159,10 +275,10 @@ export default function ReviewInvitations() {
         ) : (
           <Table
             caption="Demandes d’avis transmises au service tiers"
-            columns={['Cliente', 'Commande', 'État', 'Essais', 'Dernier mouvement']}
+            columns={['Cliente', 'Commande', 'État', 'Essais', 'Dernier mouvement', '']}
           >
             {file.demandes.length === 0 ? (
-              <EmptyRow colSpan={5}>
+              <EmptyRow colSpan={6}>
                 Aucune demande. Elle apparaît ici dès qu’une commande passe en « livrée ».
               </EmptyRow>
             ) : (
@@ -200,6 +316,20 @@ export default function ReviewInvitations() {
                         est montré tel quel, réponse du service comprise. */}
                     {demande.derniereErreur && (
                       <div className="mt-1 text-[12px] text-status-danger-text">{demande.derniereErreur}</div>
+                    )}
+                  </td>
+                  <td className={TD}>
+                    {/* Une demande transmise ne se relance pas: ce serait
+                        demander deux fois le même avis à la même cliente. */}
+                    {demande.statut !== 'envoye' && (
+                      <button
+                        type="button"
+                        onClick={() => void relancer(demande.id)}
+                        disabled={relanceEnCours === demande.id}
+                        className={`${BTN_GHOST} ${FOCUS}`}
+                      >
+                        <RotateCcw size={14} aria-hidden="true" /> Réessayer
+                      </button>
                     )}
                   </td>
                 </Row>
