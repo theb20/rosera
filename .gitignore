@@ -4,6 +4,9 @@ dist
 .env.*
 !.env.example
 !backend/.env.mail.example
+!backend/.env.paiement.example
 .DS_Store
-!backend/.env.mail
+# NE PAS remettre « !backend/.env.mail » ici: ce fichier-la porte la cle
+# Resend et le secret des rappels, et l'exception le rendait eligible a un
+# « git add -A ». Seuls les MODELES (.example) sont versionnes.
 !backend/.env.exemple

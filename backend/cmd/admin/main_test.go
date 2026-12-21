@@ -39,14 +39,18 @@ func TestEmailTemplateCatalogueRequiresAdminAndListsEmbeddedTemplates(t *testing
 
 	var result struct {
 		Items []struct {
-			ID         string `json:"id"`
-			HTMLFile   string `json:"htmlFile"`
-			TextFile   string `json:"textFile"`
-			LayoutFile string `json:"layoutFile"`
-			Category   string `json:"category"`
-			Trigger    string `json:"trigger"`
-			Recipient  string `json:"recipient"`
-			Subject    string `json:"subject"`
+			ID                 string `json:"id"`
+			HTMLFile           string `json:"htmlFile"`
+			TextFile           string `json:"textFile"`
+			LayoutFile         string `json:"layoutFile"`
+			Category           string `json:"category"`
+			Trigger            string `json:"trigger"`
+			Recipient          string `json:"recipient"`
+			Subject            string `json:"subject"`
+			AvailableVariables []struct {
+				Tag         string `json:"tag"`
+				Description string `json:"description"`
+			} `json:"availableVariables"`
 		} `json:"items"`
 		Total int `json:"total"`
 	}
@@ -57,9 +61,14 @@ func TestEmailTemplateCatalogueRequiresAdminAndListsEmbeddedTemplates(t *testing
 		t.Fatalf("catalogue contains %d templates (total %d), want 18", len(result.Items), result.Total)
 	}
 	for _, item := range result.Items {
+		tags := make(map[string]bool, len(item.AvailableVariables))
+		for _, variable := range item.AvailableVariables {
+			tags[variable.Tag] = variable.Description != ""
+		}
 		if item.ID == "" || item.HTMLFile != item.ID+".html" ||
 			item.TextFile != item.ID+".txt" || item.LayoutFile != item.ID+"-layout.html" ||
-			item.Category == "" || item.Trigger == "" || item.Recipient == "" || item.Subject == "" {
+			item.Category == "" || item.Trigger == "" || item.Recipient == "" || item.Subject == "" ||
+			len(item.AvailableVariables) == 0 || !tags["{{.FirstName}}"] || !tags["{{.ShopName}}"] {
 			t.Errorf("incomplete or inconsistent template entry: %+v", item)
 		}
 	}

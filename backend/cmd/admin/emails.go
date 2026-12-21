@@ -45,7 +45,8 @@ func emailTemplatesHandler(db *database.DB) http.HandlerFunc {
 			records = append(records, EmailTemplateRecord{
 				ID: item.ID, Name: item.ID, Category: item.Categorie, Trigger: item.Declencheur,
 				Recipient: item.Destinataire, Subject: item.Objet, HTMLFile: item.FichierHTML,
-				TextFile: item.FichierTexte, LayoutFile: item.MiseEnPage, Source: "embedded", Status: "intégré",
+				TextFile: item.FichierTexte, LayoutFile: item.MiseEnPage,
+				AvailableVariables: item.VariablesDisponibles, Source: "embedded", Status: "intégré",
 			})
 		}
 		if err := attachCanvaOverrides(r.Context(), db, records); err != nil {

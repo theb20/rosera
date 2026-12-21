@@ -46,6 +46,7 @@ import {
   type AdminEmailTest,
   type AdminEmailTemplate,
   type AdminEmailTemplateInput,
+  type AdminEmailTemplateVariable,
   type AdminEmailTemplateVersion,
   type AdminCanvaStatus,
   type AdminCanvaDiagnostic,
@@ -129,6 +130,13 @@ const LIBELLES_ONGLETS: Record<Onglet, string> = {
   test: 'Test',
   canva: 'Canva',
 }
+
+const VARIABLES_MODELE_PERSONNALISE: AdminEmailTemplateVariable[] = [
+  { tag: '{{.FirstName}}', description: 'Prénom de la cliente.' },
+  { tag: '{{.ShopName}}', description: 'Nom de la boutique.' },
+  { tag: '{{.SiteURL}}', description: 'Adresse du site.' },
+  { tag: '{{.ContactEmail}}', description: 'Adresse e-mail de contact.' },
+]
 
 function canvaTemplateTarget(item: AdminEmailTemplate): AdminEmailTemplate {
   if (item.source !== 'embedded' || !item.canvaTemplateId) return item
@@ -257,6 +265,26 @@ function Ligne({ label, children }: { label: string; children: ReactNode }) {
       <dt className="text-[12px] uppercase tracking-[.04em] text-ardoise">{label}</dt>
       <dd className="min-w-0 break-words text-[13px] text-encre">{children}</dd>
     </div>
+  )
+}
+
+function ListeVariables({ variables }: { variables: AdminEmailTemplateVariable[] }) {
+  return (
+    <details className="text-[12px]">
+      <summary className="cursor-pointer font-medium text-encre">
+        Afficher les {variables.length} variables
+      </summary>
+      <ul className="mt-2 grid gap-2">
+        {variables.map((variable) => (
+          <li key={variable.tag} className="flex flex-col gap-0.5 sm:flex-row sm:gap-3">
+            <code className="shrink-0 rounded bg-surface-muted px-1.5 py-0.5 font-mono text-[11px] text-encre">
+              {variable.tag}
+            </code>
+            <span className="text-ardoise">{variable.description}</span>
+          </li>
+        ))}
+      </ul>
+    </details>
   )
 }
 
@@ -1111,11 +1139,14 @@ export default function Emails() {
                       Titre
                       <input required maxLength={120} value={editor.design.title} onChange={(event) => majDesign('title', event.target.value)} className={INPUT} />
                     </label>
-                    <label className="flex flex-col gap-1.5 text-[13px] font-medium text-encre">
-                      Message
-                      <textarea required maxLength={8000} rows={9} value={editor.design.body} onChange={(event) => majDesign('body', event.target.value)} className={`${INPUT} resize-y py-2.5`} />
-                      <span className={MUTED}>Variables disponibles : {'{{.FirstName}}'}, {'{{.ShopName}}'}, {'{{.SiteURL}}'}, {'{{.ContactEmail}}'}.</span>
-                    </label>
+                    <div className="flex flex-col gap-1.5">
+                      <label className="flex flex-col gap-1.5 text-[13px] font-medium text-encre">
+                        Message
+                        <textarea required maxLength={8000} rows={9} value={editor.design.body} onChange={(event) => majDesign('body', event.target.value)} className={`${INPUT} resize-y py-2.5`} />
+                      </label>
+                      <span className={`${MUTED} block`}>Variables disponibles pour les modèles personnalisés :</span>
+                      <ListeVariables variables={VARIABLES_MODELE_PERSONNALISE} />
+                    </div>
 
                     <div className="grid gap-4 md:grid-cols-3">
                       <label className="flex flex-col gap-1.5 text-[13px] font-medium text-encre">
@@ -1187,6 +1218,9 @@ export default function Emails() {
                       {selected.description && <Ligne label="Description">{selected.description}</Ligne>}
                       <Ligne label="Déclencheur">{selected.trigger || '—'}</Ligne>
                       <Ligne label="Destinataire">{selected.recipient || '—'}</Ligne>
+                      <Ligne label="Variables disponibles">
+                        <ListeVariables variables={selected.availableVariables ?? VARIABLES_MODELE_PERSONNALISE} />
+                      </Ligne>
                       <Ligne label="Source">
                         {selected.source === 'custom'
                           ? `Personnalisé · version ${selected.version} · ${selected.status}`
@@ -1550,11 +1584,15 @@ export default function Emails() {
                             )}
                           </div>
 
-                          <p className="rounded-lg border border-status-warning-text/20 bg-status-warning px-4 py-3 text-[13px] leading-relaxed text-status-warning-text">
-                            Une copie Canva importée reste un brouillon isolé jusqu’à sa publication. Les variables dynamiques
-                            comme {'{{.FirstName}}'}, {'{{.ShopName}}'} et {'{{.Data.Numero}}'} doivent être ajoutées dans Canva
-                            pour conserver les informations propres à chaque cliente ou commande.
-                          </p>
+                          <div className="rounded-lg border border-status-warning-text/20 bg-status-warning px-4 py-3 text-[13px] leading-relaxed text-status-warning-text">
+                            <p>
+                              Une copie Canva importée reste un brouillon isolé jusqu’à sa publication. Ajoutez dans Canva
+                              les variables dont ce gabarit a besoin pour conserver les informations propres au message.
+                            </p>
+                            <div className="mt-2">
+                              <ListeVariables variables={selected.availableVariables ?? VARIABLES_MODELE_PERSONNALISE} />
+                            </div>
+                          </div>
                         </>
                       )}
                     </div>

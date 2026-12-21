@@ -162,11 +162,20 @@ func TestEveryTemplateSurvivesTheWholeChain(t *testing.T) {
 		}
 		// Le nom de la boutique et un lien de retour: un message qui n'en
 		// porte pas ne se rattache à rien pour qui le reçoit.
-		if !strings.Contains(envoi.HTML, "ROSERA") {
-			t.Errorf("%s: le HTML ne nomme pas la boutique", nom)
+		if !strings.Contains(envoi.HTML, "ROSERA") || !strings.Contains(envoi.Texte, "ROSERA") {
+			t.Errorf("%s: le nom de la boutique n’est pas rendu dans les deux versions", nom)
+		}
+		if !strings.Contains(envoi.HTML, "Awa") || !strings.Contains(envoi.Texte, "Awa") {
+			t.Errorf("%s: le prénom n’est pas rendu dans les deux versions", nom)
 		}
 		if !strings.Contains(envoi.Texte, "https://rosera.test") {
 			t.Errorf("%s: la version texte ne porte aucun lien vers la boutique", nom)
+		}
+		if strings.HasPrefix(nom, "commande-") || strings.HasPrefix(nom, "paiement-") ||
+			strings.HasPrefix(nom, "remboursement-") {
+			if !strings.Contains(envoi.HTML, "ROS-1042") || !strings.Contains(envoi.Texte, "ROS-1042") {
+				t.Errorf("%s: le numéro de commande n’est pas rendu dans les deux versions", nom)
+			}
 		}
 
 		// Chaque gabarit porte sa propre enveloppe : le rendu doit donc être
@@ -179,10 +188,38 @@ func TestEveryTemplateSurvivesTheWholeChain(t *testing.T) {
 				t.Errorf("%s: le HTML n'est pas un document complet, %q manque", nom, marque)
 			}
 		}
+
 		// Et son enveloppe est bien la sienne : un gabarit qui emprunterait
 		// celle d'un autre passerait les contrôles ci-dessus sans broncher.
 		if !strings.Contains(envoi.HTML, "<title>Essai "+nom+"</title>") {
 			t.Errorf("%s: le document ne porte pas l'objet du message en titre", nom)
+		}
+	}
+}
+
+func TestCatalogueListsVariablesForEachTemplateType(t *testing.T) {
+	items, err := CatalogueGabarits()
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, item := range items {
+		tags := make(map[string]bool, len(item.VariablesDisponibles))
+		for _, variable := range item.VariablesDisponibles {
+			if variable.Tag == "" || variable.Description == "" {
+				t.Errorf("%s: variable incomplète: %+v", item.ID, variable)
+			}
+			tags[variable.Tag] = true
+		}
+		for _, common := range []string{"{{.FirstName}}", "{{.ShopName}}", "{{.SiteURL}}"} {
+			if !tags[common] {
+				t.Errorf("%s: variable commune absente: %s", item.ID, common)
+			}
+		}
+		commande := strings.HasPrefix(item.ID, "commande-") ||
+			strings.HasPrefix(item.ID, "paiement-") ||
+			strings.HasPrefix(item.ID, "remboursement-")
+		if tags["{{.Data.Numero}}"] != commande {
+			t.Errorf("%s: disponibilité incorrecte de {{.Data.Numero}}", item.ID)
 		}
 	}
 }

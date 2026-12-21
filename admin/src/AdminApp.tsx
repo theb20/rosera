@@ -51,6 +51,7 @@ const Portfolio = lazyPage(() => import('./pages/Portfolio'))
 const Reviews = lazyPage(() => import('./pages/Reviews'))
 const Shipping = lazyPage(() => import('./pages/Shipping'))
 const Payments = lazyPage(() => import('./pages/Payments'))
+const OnlinePayments = lazyPage(() => import('./pages/OnlinePayments'))
 const Content = lazyPage(() => import('./pages/Content'))
 const Settings = lazyPage(() => import('./pages/Settings'))
 const NotFound = lazyPage(() => import('./pages/NotFound'))
@@ -172,6 +173,7 @@ export default function AdminApp() {
           <Route path="fournisseurs" element={<Fournisseurs />} />
           <Route path="livraison" element={<Shipping />} />
           <Route path="paiements" element={<Payments />} />
+          <Route path="paiements-en-ligne" element={<OnlinePayments />} />
           <Route path="contenu" element={<Content />} />
           <Route path="comptabilite" element={<Comptabilite />} />
           <Route path="registre-financier" element={<RegistreFinancier />} />

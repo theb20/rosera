@@ -26,6 +26,7 @@ import (
 
 	"github.com/theb20/rosera/backend/internal/authz"
 	"github.com/theb20/rosera/backend/internal/database"
+	"github.com/theb20/rosera/backend/internal/geniuspay"
 	"github.com/theb20/rosera/backend/internal/httpx"
 	"github.com/theb20/rosera/backend/internal/turnstile"
 )
@@ -192,14 +193,70 @@ func main() {
 	}
 	defer db.Close()
 
+	// Le garde-fou de Verifier attrape ici le cas qui, autrement, ne se
+	// voit qu'après coup: GeniusPay n'ayant pas d'hôte d'essai distinct,
+	// seul le préfixe des clés sépare l'argent réel de l'essai. Mieux vaut
+	// refuser de démarrer que servir une boutique qui débite pour de vrai
+	// en croyant simuler.
+	configPaiement := geniuspay.ConfigurationDepuisEnv()
+	if err := configPaiement.Verifier(); err != nil {
+		log.Fatalf("configuration GeniusPay: %v", err)
+	}
+	if configPaiement.Active() {
+		log.Printf("online payments enabled (geniuspay, sandbox=%t)", configPaiement.Sandbox())
+	} else {
+		log.Print("online payments disabled: no GeniusPay keys configured")
+	}
+	passerellePaiement := geniuspay.Nouveau(configPaiement)
+
+	// Le filet. Sans cette boucle, un paiement dont le rappel s'est perdu
+	// reste perdu jusqu'à ce qu'un humain pense à cliquer, et la cliente est
+	// relancée pour une commande qu'elle a payée.
+	ctxPaiements, arreterPaiements := context.WithCancel(context.Background())
+	defer arreterPaiements()
+	go TournerReconciliation(ctxPaiements, db, passerellePaiement, intervalleReconciliation())
+
 	mux := http.NewServeMux()
 	mux.HandleFunc("/healthz", httpx.Health("orders"))
 	mux.HandleFunc(ordersPath, orderCollection(db))
 	mux.Handle(ordersPath+"/track", orderTracking(db, &orderLookupLimiter{requests: make(map[string]lookupWindow)}))
-	mux.HandleFunc(ordersPath+"/", orderResource(db))
+	// Ces deux routes précèdent le routeur de ressources parce qu'elles ne
+	// portent pas sur une commande: « paiements » n'est pas un numéro.
+	mux.HandleFunc(ordersPath+"/paiements/geniuspay", recevoirRappelGeniusPay(db, passerellePaiement))
+	mux.HandleFunc(ordersPath+"/paiements/status", etatPaiementEnLigne(passerellePaiement))
+	mux.HandleFunc(ordersPath+"/paiements/intentions", tentativesPaiement(db))
+	mux.HandleFunc(ordersPath+"/paiements/rappels", rappelsPaiement(db))
+	mux.HandleFunc(ordersPath+"/paiements/reconciliation", func(w http.ResponseWriter, r *http.Request) {
+		if !httpx.Method(w, r, http.MethodPost) {
+			return
+		}
+		if !requireAdmin(w, r) {
+			return
+		}
+		reconcilierPaiements(db, passerellePaiement, w, r)
+	})
+	mux.HandleFunc(ordersPath+"/", orderResource(db, passerellePaiement))
 
 	log.Printf("orders service listening on :%s", port)
 	log.Fatal(http.ListenAndServe(":"+port, httpx.CORS(mux)))
+}
+
+// intervalleReconciliation lit l'intervalle de la boucle de réconciliation.
+//
+// Dix minutes par défaut: assez espacé pour ne pas marteler le prestataire,
+// assez fréquent pour qu'un encaissement perdu ne dorme pas une nuit.
+// `0` éteint la boucle, pour les déploiements qui préfèrent un cron externe.
+func intervalleReconciliation() time.Duration {
+	brut := strings.TrimSpace(os.Getenv("PAYMENTS_RECONCILE_MINUTES"))
+	if brut == "" {
+		return 10 * time.Minute
+	}
+	minutes, err := strconv.Atoi(brut)
+	if err != nil || minutes < 0 {
+		log.Printf("PAYMENTS_RECONCILE_MINUTES invalide (%q), 10 minutes retenues", brut)
+		return 10 * time.Minute
+	}
+	return time.Duration(minutes) * time.Minute
 }
 
 func orderCollection(db *database.DB) http.HandlerFunc {
@@ -218,7 +275,7 @@ func orderCollection(db *database.DB) http.HandlerFunc {
 	}
 }
 
-func orderResource(db *database.DB) http.HandlerFunc {
+func orderResource(db *database.DB, pass passerelle) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		resourcePath := strings.TrimPrefix(strings.TrimSuffix(r.URL.Path, "/"), ordersPath+"/")
 		parts := strings.Split(resourcePath, "/")
@@ -244,6 +301,18 @@ func orderResource(db *database.DB) http.HandlerFunc {
 				return
 			}
 			enregistrerMouvement(db, w, r, parts[0], mouvementRemboursement)
+			return
+		}
+		// Le paiement en ligne est demandé par le client lui-même, muni du
+		// jeton remis à la création de sa commande: c'est le seul titre
+		// dont il dispose, puisqu'il commande sans compte. Le contrôle est
+		// fait dans le corps de la fonction, qui a besoin de la ligne de
+		// commande pour comparer le jeton.
+		if len(parts) == 2 && parts[1] == "paiement-en-ligne" && parts[0] != "" {
+			if !httpx.Method(w, r, http.MethodPost) {
+				return
+			}
+			demarrerPaiementEnLigne(db, pass, w, r, parts[0])
 			return
 		}
 		if len(parts) == 2 && parts[1] == "tarification" && parts[0] != "" {
@@ -1226,6 +1295,15 @@ func updateOrderStatus(db *database.DB, w http.ResponseWriter, r *http.Request, 
 }
 
 func createInternalNotification(r *http.Request, tx *sql.Tx, event, subject, body, orderNumber string, createdAt time.Time) error {
+	return createInternalNotificationCtx(r.Context(), tx, event, subject, body, orderNumber, createdAt)
+}
+
+// createInternalNotificationCtx est la même chose sans requête HTTP.
+//
+// La réconciliation des paiements tourne sur une horloge, pas sur un appel :
+// elle doit pouvoir prévenir l'administration sans qu'on lui fabrique une
+// fausse requête pour la seule valeur qu'on en tirait, son contexte.
+func createInternalNotificationCtx(ctx context.Context, tx *sql.Tx, event, subject, body, orderNumber string, createdAt time.Time) error {
 	id, err := randomHex(16)
 	if err != nil {
 		return err
@@ -1236,7 +1314,7 @@ func createInternalNotification(r *http.Request, tx *sql.Tx, event, subject, bod
 	if err != nil {
 		return err
 	}
-	_, err = tx.ExecContext(r.Context(), `INSERT INTO notifications
+	_, err = tx.ExecContext(ctx, `INSERT INTO notifications
 		(id,channel,recipient,subject,body,data_json,created_at)
 		VALUES(?,'interne','administration',?,?,?,?)`,
 		id, subject, body, string(data), createdAt.UTC().Format(time.RFC3339))
