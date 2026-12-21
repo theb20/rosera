@@ -1,6 +1,7 @@
 import { Link } from 'react-router-dom'
 import { SHOP } from '../config'
-import { LOGO_WORDMARK_SRC } from '../data/logoAssets'
+import { LOGO_WORDMARK_SRC, LOGO_WORDMARK_STATIC_SRC } from '../data/logoAssets'
+import ResponsiveImage from './ResponsiveImage'
 
 /** Le symbole de marque livré avec le package favicon. */
 export const LOGO_SRC = {
@@ -54,11 +55,11 @@ function LogoAsset({
         style={{
           width: wordmark ? `calc(var(--logo-size) * ${ratio})` : undefined,
           backgroundColor: '#66002C',
-          maskImage: `url("${src}")`,
+          maskImage: `url("${LOGO_WORDMARK_STATIC_SRC}")`,
           maskRepeat: 'no-repeat',
           maskPosition: 'center',
           maskSize: 'contain',
-          WebkitMaskImage: `url("${src}")`,
+          WebkitMaskImage: `url("${LOGO_WORDMARK_STATIC_SRC}")`,
           WebkitMaskRepeat: 'no-repeat',
           WebkitMaskPosition: 'center',
           WebkitMaskSize: 'contain',
@@ -68,12 +69,13 @@ function LogoAsset({
   }
 
   return (
-    <img
+    <ResponsiveImage
       src={src}
       alt=""
       aria-hidden="true"
       width={width}
       height={height}
+      sizes="(min-width: 768px) 180px, 150px"
       className={`${className} ${wordmark ? (tone === 'light' ? 'brightness-0 invert' : tone === 'dark' ? 'brightness-0' : '') : ''}`}
       loading={priority ? 'eager' : 'lazy'}
       decoding={priority ? 'sync' : 'async'}

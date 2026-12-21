@@ -16,6 +16,7 @@ import { ROUTES } from '../routes'
 import { useCart } from '../context/CartContext'
 import { useIsMobile } from '../lib/useMediaQuery'
 import ProductVisual from './ProductVisual'
+import ResponsiveImage from './ResponsiveImage'
 import HomeScrollStory from './HomeScrollStory'
 
 const FALLBACK_SLIDES: BackgroundMedia[] = [
@@ -108,7 +109,14 @@ function LandingHero({ slides, onBrowse }: { slides: BackgroundMedia[]; onBrowse
           {slide.type === 'video' ? (
             <video className="h-full w-full object-cover" src={slide.src} autoPlay muted loop playsInline aria-label={slide.alt} />
           ) : (
-            <img className="h-full w-full object-cover" src={slide.src} alt={slide.alt ?? ''} />
+            <ResponsiveImage
+              className="h-full w-full object-cover"
+              src={slide.src}
+              alt={slide.alt ?? ''}
+              loading={index === active ? 'eager' : 'lazy'}
+              fetchPriority={index === active ? 'high' : 'auto'}
+              sizes="100vw"
+            />
           )}
         </div>
       ))}
@@ -282,7 +290,12 @@ function ComplexionEdit({ products }: { products: Product[] }) {
   return (
     <section className="mx-auto grid max-w-[1288px] gap-8 px-5 py-16 md:grid-cols-[.95fr_1fr_1.15fr] md:items-center md:gap-10 md:px-12 md:py-24">
       <div className="relative min-h-[320px] overflow-hidden bg-[#F4C6D0] md:min-h-[520px]">
-        <img src="/imgs/hero/visage.png" alt="Des carnations et des beautés différentes" loading="lazy" className="absolute inset-0 h-full w-full object-cover" />
+        <ResponsiveImage
+          src="/imgs/hero/visage.png"
+          alt="Des carnations et des beautés différentes"
+          sizes="(min-width: 768px) 36vw, 100vw"
+          className="absolute inset-0 h-full w-full object-cover"
+        />
         <span className="absolute bottom-4 left-4 bg-[#66002C] px-3 py-2 font-home-copy text-[9px] font-bold uppercase tracking-[.16em] text-[#F4C6D0]">
           Toutes les beautés, sans exception
         </span>
@@ -360,7 +373,12 @@ function ShopTheLook({ products }: { products: Product[] }) {
                 to={`/?cat=${look.category}`}
                 className={`group relative aspect-[4/5] w-full overflow-hidden bg-[#F4C6D0] ${index === 2 ? 'md:-translate-y-3' : ''}`}
               >
-                <img src={look.image} alt="" loading="lazy" className="absolute inset-0 h-full w-full object-cover transition-transform duration-700 group-hover:scale-[1.04]" />
+                <ResponsiveImage
+                  src={look.image}
+                  alt=""
+                  sizes="(min-width: 1280px) 240px, (min-width: 768px) 30vw, 50vw"
+                  className="absolute inset-0 h-full w-full object-cover transition-transform duration-700 group-hover:scale-[1.04]"
+                />
                 <div className="absolute inset-0 bg-gradient-to-t from-[#130A0A]/70 via-transparent to-transparent" />
                 
                     <span className="absolute bottom-3 left-3 right-3 block font-home-copy text-[15px] font-extrabold  text-white">{look.title}</span>
@@ -384,7 +402,12 @@ function CollectionShowcase({ onCategory }: { onCategory: (category: string) => 
 
   return (
     <section className="relative min-h-[520px] overflow-hidden bg-[#66002C] md:min-h-[680px]">
-      <img src={image} alt="" loading="lazy" className="absolute inset-0 h-full w-full object-cover transition-opacity duration-500" />
+      <ResponsiveImage
+        src={image}
+        alt=""
+        sizes="100vw"
+        className="absolute inset-0 h-full w-full object-cover transition-opacity duration-500"
+      />
       <div className="absolute inset-0 bg-gradient-to-r from-[#130A0A]/80 via-[#130A0A]/35 to-transparent" />
       <div className="relative mx-auto flex min-h-[520px] max-w-[1288px] flex-col justify-end px-5 py-10 md:min-h-[680px] md:flex-row md:items-end md:justify-between md:px-12 md:py-14">
         <div>
@@ -512,7 +535,12 @@ export default function HomeExperience({
       <ComplexionEdit products={products} />
 
       <section className="relative isolate flex min-h-[480px] items-end overflow-hidden bg-[#130A0A] md:min-h-[640px]">
-        <img src="/imgs/hero/maquillage.png" alt="" loading="lazy" className="absolute inset-0 -z-10 h-full w-full object-cover" />
+        <ResponsiveImage
+          src="/imgs/hero/maquillage.png"
+          alt=""
+          sizes="100vw"
+          className="absolute inset-0 -z-10 h-full w-full object-cover"
+        />
         <div className="absolute inset-0 -z-10 bg-gradient-to-t from-[#130A0A]/85 via-[#130A0A]/10 to-transparent" />
         <div className="mx-auto w-full max-w-[1288px] px-5 pb-12 md:px-12 md:pb-16">
           <p className="font-home-copy text-[10px] font-bold uppercase tracking-[.2em] text-[#F4C6D0]">ROSERA · La beauté, selon vous</p>
@@ -551,7 +579,12 @@ export default function HomeExperience({
 
       <section className="mx-auto grid max-w-[1288px] gap-8 px-5 py-16 md:grid-cols-2 md:items-center md:gap-14 md:px-12 md:py-24">
         <div className="relative min-h-[300px] overflow-hidden bg-[#F4C6D0] md:min-h-[440px]">
-          <img src="/imgs/hero/visage.png" alt="Des visages et des beautés singulières" loading="lazy" className="absolute inset-0 h-full w-full object-cover" />
+          <ResponsiveImage
+            src="/imgs/hero/visage.png"
+            alt="Des visages et des beautés singulières"
+            sizes="(min-width: 768px) 50vw, 100vw"
+            className="absolute inset-0 h-full w-full object-cover"
+          />
         </div>
         <div className="mx-auto max-w-lg text-center">
           <p className="font-home-copy text-[10px] font-bold uppercase tracking-[.2em] text-[#66002C]">À propos de ROSERA</p>

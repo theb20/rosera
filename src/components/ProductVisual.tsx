@@ -1,6 +1,28 @@
 import { useEffect, useState } from 'react'
 import type { Product } from '../data/products'
 
+function shopifySourceSet(source: string): string | undefined {
+  try {
+    const url = new URL(source)
+    if (!url.pathname.includes('/cdn/shop/')) return undefined
+
+    const maxWidth = Number(url.searchParams.get('width'))
+    if (!Number.isInteger(maxWidth) || maxWidth < 1) return undefined
+
+    const widths = [320, 480, 640, 800].filter((width) => width < maxWidth)
+    widths.push(maxWidth)
+    return [...new Set(widths)]
+      .map((width) => {
+        const candidate = new URL(url)
+        candidate.searchParams.set('width', String(width))
+        return `${candidate.toString()} ${width}w`
+      })
+      .join(', ')
+  } catch {
+    return undefined
+  }
+}
+
 /**
  * Visuel d’un produit, pour les cartes et les carrousels.
  *
@@ -31,7 +53,11 @@ export default function ProductVisual({ product, className = '' }: { product: Pr
     return (
       <img
         src={photo}
+        srcSet={shopifySourceSet(photo)}
+        sizes="(min-width: 1280px) 260px, (min-width: 768px) 24vw, 68vw"
         alt=""
+        width={990}
+        height={990}
         loading="lazy"
         decoding="async"
         onError={() => setCassee(true)}

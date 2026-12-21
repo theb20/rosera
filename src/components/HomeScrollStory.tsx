@@ -1,6 +1,7 @@
 import { useLayoutEffect, useRef } from 'react'
 import { gsap } from '../motion'
 import type { BackgroundMedia } from '../data/home'
+import ResponsiveImage from './ResponsiveImage'
 
 export default function HomeScrollStory({
   media,
@@ -102,12 +103,13 @@ export default function HomeScrollStory({
                 aria-label={item.alt}
               />
             ) : (
-              <img
+              <ResponsiveImage
                 className="h-full w-full object-cover"
                 src={item.src}
                 alt=""
                 loading={index === 0 ? 'eager' : 'lazy'}
-                decoding="async"
+                fetchPriority={index === 0 ? 'high' : 'auto'}
+                sizes="100vw"
               />
             )}
           </div>

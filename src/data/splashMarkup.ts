@@ -23,7 +23,7 @@
  * pas les extensions implicites. Sans elles, Vite avertit à chaque démarrage.
  */
 import { SPLASH_CLE, SPLASH_ID } from '../lib/splashKeys.ts'
-import { LOGO_WORDMARK_SRC } from './logoAssets.ts'
+import { LOGO_WORDMARK_STATIC_SRC } from './logoAssets.ts'
 
 const LOGO_WIDTH = 1917
 const LOGO_HEIGHT = 366
@@ -42,7 +42,7 @@ function logoSvg(): string {
   const lettres = LOGO_FRAGMENTS.map(({ x, width }, index) =>
     `<svg class="logo-chargement__lettre" x="${x}" y="0" width="${width}" height="${LOGO_HEIGHT}"` +
     ` viewBox="0 0 ${width} ${LOGO_HEIGHT}" style="animation-delay:${index * 140}ms">` +
-    `<image href="${LOGO_WORDMARK_SRC}" x="${-x}" y="0" width="${LOGO_WIDTH}" height="${LOGO_HEIGHT}" />` +
+    `<image href="${LOGO_WORDMARK_STATIC_SRC}" x="${-x}" y="0" width="${LOGO_WIDTH}" height="${LOGO_HEIGHT}" />` +
     '</svg>',
   ).join('')
 
