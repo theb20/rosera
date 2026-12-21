@@ -42,7 +42,16 @@
         ]
       },
       {
-        "source": "**/*.html",
+        "source": "/sitemap.xml",
+        "headers": [
+          {
+            "key": "Cache-Control",
+            "value": "public, max-age=3600"
+          }
+        ]
+      },
+      {
+        "source": "/",
         "headers": [
           {
             "key": "Cache-Control",
@@ -51,11 +60,11 @@
         ]
       },
       {
-        "source": "/sitemap.xml",
+        "source": "**/!(*.js|*.mjs|*.css|*.map|*.json|*.png|*.jpg|*.jpeg|*.webp|*.avif|*.gif|*.svg|*.ico|*.woff|*.woff2|*.ttf|*.txt|*.xml|*.webmanifest|*.pdf)",
         "headers": [
           {
             "key": "Cache-Control",
-            "value": "public, max-age=3600"
+            "value": "public, max-age=0, must-revalidate"
           }
         ]
       }
