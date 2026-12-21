@@ -9,11 +9,13 @@ import {
   useSyncExternalStore,
   type ReactNode,
 } from 'react'
+import { useQuery } from '@tanstack/react-query'
 import { PRODUCTS, catalogVersion, subscribeCatalog, type Product, type ProductVariant } from '../data/products'
 import { CART, SHIPPING_METHODS, type CountryCode } from '../data/cartConfig'
 import type { Sample } from '../data/samples'
 import { track } from '../lib/analytics'
 import { apiRequest } from '../lib/api'
+import { queryKeys } from '../lib/queryKeys'
 import { syncCartSnapshot } from '../lib/cartTracking'
 
 /**
@@ -243,13 +245,25 @@ export function CartProvider({ children }: { children: ReactNode }) {
    * catalogue vide : le panier s’afficherait vide alors qu’il ne l’est pas.
    */
   const version = useSyncExternalStore(subscribeCatalog, catalogVersion, catalogVersion)
+  const samplesQuery = useQuery({
+    queryKey: queryKeys.adminConfig('samples'),
+    queryFn: () => apiRequest<{ value: unknown }>('/v1/catalog/admin-config/samples'),
+    staleTime: 5 * 60_000,
+  })
+  const storeSettingsQuery = useQuery({
+    queryKey: queryKeys.adminConfig('store-settings'),
+    queryFn: () => apiRequest<{ value: unknown }>('/v1/catalog/admin-config/store-settings'),
+    staleTime: 5 * 60_000,
+  })
 
   useEffect(() => {
-    let active = true
     const reportError = (key: string, cause: unknown) => {
-      if (!active) return
       const detail = cause instanceof Error ? cause.message : 'configuration indisponible'
-      setConfigurationError((current) => [current, `${key} : ${detail}`].filter(Boolean).join(' · '))
+      const message = `${key} : ${detail}`
+      setConfigurationError((current) => {
+        const errors = current ? current.split(' · ') : []
+        return errors.includes(message) ? current : [...errors, message].join(' · ')
+      })
       console.error(`Impossible de charger la configuration ${key}.`, cause)
     }
 
@@ -258,72 +272,81 @@ export function CartProvider({ children }: { children: ReactNode }) {
       setOptions((current) => ({ ...current, samples: [] }))
     }
 
-    void apiRequest<{ value: unknown }>('/v1/catalog/admin-config/samples')
-      .then(({ value }) => {
-        if (!active) return
-        if (value === null) {
-          clearSamples()
-          return
-        }
-        if (!Array.isArray(value) || !value.every(isSample)) {
-          throw new Error('La liste des échantillons est invalide.')
-        }
-        setSamples(value)
-        const ids = new Set(value.map((sample) => sample.id))
-        setOptions((current) => ({ ...current, samples: current.samples.filter((id) => ids.has(id)) }))
-      })
-      .catch((cause: unknown) => {
-        if (!active) return
+    if (!samplesQuery.isPending) {
+      if (samplesQuery.isError) {
         clearSamples()
-        reportError('échantillons', cause)
-      })
+        reportError('échantillons', samplesQuery.error)
+      } else {
+        const value = samplesQuery.data?.value
+        if (value === null || value === undefined) {
+          clearSamples()
+        } else if (!Array.isArray(value) || !value.every(isSample)) {
+          clearSamples()
+          reportError('échantillons', new Error('La liste des échantillons est invalide.'))
+        } else {
+          setSamples(value)
+          const ids = new Set(value.map((sample) => sample.id))
+          setOptions((current) => ({ ...current, samples: current.samples.filter((id) => ids.has(id)) }))
+        }
+      }
+    }
 
-    void apiRequest<{ value: unknown }>('/v1/catalog/admin-config/store-settings')
-      .then(({ value }) => {
-        if (!active) return
-        if (value === null || typeof value !== 'object' || !('cart' in value)) {
-          setOptions((current) => ({
-            ...current,
-            samples: [],
-            gift: { wrap: false, message: '', hidePrices: false },
-          }))
-          return
-        }
-        const stored = value.cart
-        if (!stored || typeof stored !== 'object') throw new Error('Les règles du panier sont invalides.')
-        const cart = stored as Record<string, unknown>
-        const next: CartRules = {
-          giftWrapEnabled: cart.giftWrapEnabled === true,
-          giftWrapPrice: validRule(cart.giftWrapPrice, DEFAULT_CART_RULES.giftWrapPrice),
-          giftMessageEnabled: cart.giftMessageEnabled === true,
-          giftMessageMaxLength: validRule(cart.giftMessageMaxLength, DEFAULT_CART_RULES.giftMessageMaxLength),
-          samplesMax: validRule(cart.samplesMax, DEFAULT_CART_RULES.samplesMax),
-        }
-        setCartRules(next)
-        setOptions((current) => ({
-          ...current,
-          samples: current.samples.slice(0, next.samplesMax),
-          gift: {
-            ...current.gift,
-            wrap: next.giftWrapEnabled && current.gift.wrap,
-            message: next.giftMessageEnabled ? current.gift.message.slice(0, next.giftMessageMaxLength) : '',
-          },
-        }))
-      })
-      .catch((cause: unknown) => {
-        if (!active) return
+    if (!storeSettingsQuery.isPending) {
+      const resetGiftOptions = () => {
         setOptions((current) => ({
           ...current,
           samples: [],
           gift: { wrap: false, message: '', hidePrices: false },
         }))
-        reportError('réglages du panier', cause)
-      })
-
-    return () => {
-      active = false
+      }
+      if (storeSettingsQuery.isError) {
+        resetGiftOptions()
+        reportError('réglages du panier', storeSettingsQuery.error)
+      } else {
+        const value = storeSettingsQuery.data?.value
+        if (value === null || typeof value !== 'object' || !('cart' in value)) {
+          resetGiftOptions()
+        } else {
+          try {
+            const stored = value.cart
+            if (!stored || typeof stored !== 'object') {
+              throw new Error('Les règles du panier sont invalides.')
+            }
+            const cart = stored as Record<string, unknown>
+            const next: CartRules = {
+              giftWrapEnabled: cart.giftWrapEnabled === true,
+              giftWrapPrice: validRule(cart.giftWrapPrice, DEFAULT_CART_RULES.giftWrapPrice),
+              giftMessageEnabled: cart.giftMessageEnabled === true,
+              giftMessageMaxLength: validRule(cart.giftMessageMaxLength, DEFAULT_CART_RULES.giftMessageMaxLength),
+              samplesMax: validRule(cart.samplesMax, DEFAULT_CART_RULES.samplesMax),
+            }
+            setCartRules(next)
+            setOptions((current) => ({
+              ...current,
+              samples: current.samples.slice(0, next.samplesMax),
+              gift: {
+                ...current.gift,
+                wrap: next.giftWrapEnabled && current.gift.wrap,
+                message: next.giftMessageEnabled ? current.gift.message.slice(0, next.giftMessageMaxLength) : '',
+              },
+            }))
+          } catch (cause: unknown) {
+            resetGiftOptions()
+            reportError('réglages du panier', cause)
+          }
+        }
+      }
     }
-  }, [])
+  }, [
+    samplesQuery.data,
+    samplesQuery.error,
+    samplesQuery.isError,
+    samplesQuery.isPending,
+    storeSettingsQuery.data,
+    storeSettingsQuery.error,
+    storeSettingsQuery.isError,
+    storeSettingsQuery.isPending,
+  ])
 
   useEffect(() => {
     try {

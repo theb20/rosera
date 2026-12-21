@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import { Suspense } from 'react'
+import { useQuery } from '@tanstack/react-query'
 import { Navigate, Route, Routes, useLocation } from 'react-router-dom'
 import AuthLayout from './components/AuthLayout'
 import ErrorBoundary from './components/ErrorBoundary'
@@ -16,6 +17,7 @@ import { ROUTES } from './routes'
 import { markContentLoaded } from './lib/appReady'
 import { lazyPage } from './lib/lazyPage'
 import { fetchProducts } from './lib/api'
+import { queryKeys } from './lib/queryKeys'
 import { replaceProducts } from './data/products'
 
 /**
@@ -66,40 +68,24 @@ function RouteFallback() {
 }
 
 export default function App() {
-  const [catalogError, setCatalogError] = useState('')
   const [catalogEmpty, setCatalogEmpty] = useState(false)
-  const [, refreshCatalog] = useState(0)
+  const catalogQuery = useQuery({
+    queryKey: queryKeys.catalogProducts,
+    queryFn: fetchProducts,
+    staleTime: 60_000,
+    retry: true,
+    retryDelay: (attemptIndex) => Math.min(1000 * 2 ** attemptIndex, 30_000),
+  })
+  const queryError = catalogQuery.failureReason ?? catalogQuery.error
+  const catalogError = queryError instanceof Error ? queryError.message : ''
 
   useEffect(() => {
-    let active = true
-    let retryTimer: number | undefined
-    let retryDelay = 1000
-
-    const loadCatalog = async () => {
-      try {
-        const products = await fetchProducts()
-        if (!active) return
-        replaceProducts(products)
-        setCatalogEmpty(products.length === 0)
-        setCatalogError('')
-        refreshCatalog((version) => version + 1)
-        markContentLoaded()
-      } catch (error: unknown) {
-        if (!active) return
-        setCatalogError(error instanceof Error ? error.message : 'Catalogue indisponible')
-        retryTimer = window.setTimeout(() => {
-          void loadCatalog()
-        }, retryDelay)
-        retryDelay = Math.min(retryDelay * 2, 30_000)
-      }
-    }
-
-    void loadCatalog()
-    return () => {
-      active = false
-      if (retryTimer !== undefined) window.clearTimeout(retryTimer)
-    }
-  }, [])
+    const products = catalogQuery.data
+    if (!products) return
+    replaceProducts(products)
+    setCatalogEmpty(products.length === 0)
+    markContentLoaded()
+  }, [catalogQuery.data])
 
   return (
     <SmoothScroll>

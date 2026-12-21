@@ -1,23 +1,19 @@
-import { useEffect, useState } from 'react'
+import { useQuery } from '@tanstack/react-query'
 import { apiRequest } from './api'
+import { queryKeys } from './queryKeys'
 
 export function usePublicAdminConfig<T>(key: string, fallback: T): { value: T; error: string } {
-  const [value, setValue] = useState(fallback)
-  const [error, setError] = useState('')
+  const query = useQuery({
+    queryKey: queryKeys.adminConfig(key),
+    queryFn: () => apiRequest<{ value: T | null }>(
+      `/v1/catalog/admin-config/${encodeURIComponent(key)}`,
+    ),
+    staleTime: 5 * 60_000,
+  })
+  const cause = query.failureReason ?? query.error
 
-  useEffect(() => {
-    let active = true
-    apiRequest<{ value: T | null }>(`/v1/catalog/admin-config/${encodeURIComponent(key)}`)
-      .then((result) => {
-        if (active && result.value !== null) setValue(result.value)
-      })
-      .catch((cause: unknown) => {
-        if (active) setError(cause instanceof Error ? cause.message : 'Configuration indisponible.')
-      })
-    return () => {
-      active = false
-    }
-  }, [key])
-
-  return { value, error }
+  return {
+    value: query.data?.value ?? fallback,
+    error: cause instanceof Error ? cause.message : '',
+  }
 }

@@ -1,6 +1,7 @@
-import { useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { Link, useLocation } from 'react-router-dom'
+import { useQuery } from '@tanstack/react-query'
 import {
   Heart,
   Menu,
@@ -12,6 +13,7 @@ import { gsap } from '../motion'
 import { useCart } from '../context/CartContext'
 import { useFavorites } from '../lib/favorites'
 import { apiRequest } from '../lib/api'
+import { queryKeys } from '../lib/queryKeys'
 import Logo from './Logo'
 import { useAccount } from '../context/AccountContext'
 import { ROUTES, signupPath } from '../routes'
@@ -447,7 +449,19 @@ export default function Header() {
   const { count } = useCart()
   const { pathname, search } = useLocation()
   const [open, setOpen] = useState(false)
-  const [navigation, setNavigation] = useState(DEFAULT_CATEGORIES)
+  const navigationQuery = useQuery({
+    queryKey: queryKeys.homeNavigation,
+    queryFn: () => apiRequest<{ items?: CategoryLink[] }>('/v1/catalog/home-navigation'),
+    staleTime: 5 * 60_000,
+  })
+  const navigation = useMemo(() => {
+    const items = navigationQuery.data?.items
+    if (!Array.isArray(items) || items.length === 0) return DEFAULT_CATEGORIES
+    const hasMaquillage = items.some((item) =>
+      item.id === 'maquillage' || item.label.trim().toLowerCase() === 'maquillage',
+    )
+    return hasMaquillage ? items : [DEFAULT_CATEGORIES[0], ...items]
+  }, [navigationQuery.data?.items])
   /** L’en-tête reste visible sur l’accueil; ailleurs, il se replie en lecture. */
   const colleToujours = pathname === ROUTES.catalog
   const pageAccueil = colleToujours && search === ''
@@ -471,21 +485,10 @@ export default function Header() {
   }
 
   useEffect(() => {
-    let active = true
-    apiRequest<{ items?: CategoryLink[] }>('/v1/catalog/home-navigation')
-      .then(({ items }) => {
-        if (active && Array.isArray(items) && items.length > 0) {
-          const hasMaquillage = items.some((item) =>
-            item.id === 'maquillage' || item.label.trim().toLowerCase() === 'maquillage',
-          )
-          setNavigation(hasMaquillage ? items : [DEFAULT_CATEGORIES[0], ...items])
-        }
-      })
-      .catch((error: unknown) => {
-        console.error('Impossible de charger le menu de la boutique.', error)
-      })
-    return () => { active = false }
-  }, [])
+    if (navigationQuery.error) {
+      console.error('Impossible de charger le menu de la boutique.', navigationQuery.error)
+    }
+  }, [navigationQuery.error])
 
   /**
    * Publie la hauteur réelle de l’en-tête dans `--header-h`.

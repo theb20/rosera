@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
+import { useQuery } from '@tanstack/react-query'
 import { CreditCard, PackageCheck, RotateCcw, Sparkles } from 'lucide-react'
 import { Link } from 'react-router-dom'
 import { formatPrice, SHOP } from '../config'
@@ -12,6 +13,7 @@ import {
 import { CATALOG_HERO } from '../data/catalogHero'
 import type { BackgroundMedia } from '../data/home'
 import { fetchHomepageSlides } from '../lib/api'
+import { queryKeys } from '../lib/queryKeys'
 import { ROUTES } from '../routes'
 import { useCart } from '../context/CartContext'
 import { useIsMobile } from '../lib/useMediaQuery'
@@ -474,7 +476,12 @@ export default function HomeExperience({
   onBrowse: () => void
   onCategory: (category: string) => void
 }) {
-  const [slides, setSlides] = useState(FALLBACK_SLIDES)
+  const slidesQuery = useQuery({
+    queryKey: queryKeys.homepageSlides,
+    queryFn: fetchHomepageSlides,
+    staleTime: 5 * 60_000,
+  })
+  const slides = slidesQuery.data?.length ? slidesQuery.data : FALLBACK_SLIDES
   const mobile = useIsMobile()
   const makeupProducts = useMemo(() => products.filter((product) => product.category === 'maquillage'), [products])
   const blushProducts = useMemo(
@@ -494,16 +501,10 @@ export default function HomeExperience({
   }, [products, makeupProducts, blushProducts])
 
   useEffect(() => {
-    let active = true
-    fetchHomepageSlides()
-      .then((items) => {
-        if (active && items.length > 0) setSlides(items)
-      })
-      .catch((error: unknown) => {
-        console.error('Impossible de charger les bannières de la page d’accueil.', error)
-      })
-    return () => { active = false }
-  }, [])
+    if (slidesQuery.error) {
+      console.error('Impossible de charger les bannières de la page d’accueil.', slidesQuery.error)
+    }
+  }, [slidesQuery.error])
 
   return (
     <div className="overflow-hidden bg-white text-[#130A0A]">

@@ -1,19 +1,23 @@
 import { StrictMode } from 'react'
 import { createRoot } from 'react-dom/client'
 import { BrowserRouter } from 'react-router-dom'
+import { QueryClientProvider } from '@tanstack/react-query'
 import { AccountProvider } from './context/AccountContext'
 import { CartProvider } from './context/CartContext'
+import { queryClient } from './lib/queryClient'
 import App from './App'
 import './index.css'
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
-    <BrowserRouter>
-      <AccountProvider>
-        <CartProvider>
-          <App />
-        </CartProvider>
-      </AccountProvider>
-    </BrowserRouter>
+    <QueryClientProvider client={queryClient}>
+      <BrowserRouter>
+        <AccountProvider>
+          <CartProvider>
+            <App />
+          </CartProvider>
+        </AccountProvider>
+      </BrowserRouter>
+    </QueryClientProvider>
   </StrictMode>,
 )
