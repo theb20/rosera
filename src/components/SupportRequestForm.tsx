@@ -1,5 +1,7 @@
 import { useState, type FormEvent } from 'react'
 import { apiRequest } from '../lib/api'
+import TurnstileWidget from './TurnstileWidget'
+import { useTurnstile } from '../lib/useTurnstile'
 
 export default function SupportRequestForm() {
   const [name, setName] = useState('')
@@ -10,16 +12,21 @@ export default function SupportRequestForm() {
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState('')
   const [reference, setReference] = useState('')
+  const turnstile = useTurnstile()
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
-    setSaving(true)
     setError('')
     setReference('')
+    if (!turnstile.token) {
+      setError('Veuillez effectuer la vérification anti-bot.')
+      return
+    }
+    setSaving(true)
     try {
       const ticket = await apiRequest<{ id: string }>('/v1/support/tickets', {
         method: 'POST',
-        body: JSON.stringify({ name, email, orderNumber, subject, message }),
+        body: JSON.stringify({ name, email, orderNumber, subject, message, turnstileToken: turnstile.token }),
       })
       setReference(ticket.id)
       setName('')
@@ -31,6 +38,7 @@ export default function SupportRequestForm() {
       setError(cause instanceof Error ? cause.message : 'Votre demande n’a pas pu être enregistrée.')
     } finally {
       setSaving(false)
+      turnstile.reset()
     }
   }
 
@@ -63,13 +71,14 @@ export default function SupportRequestForm() {
           Votre message
           <textarea required maxLength={5000} rows={5} value={message} onChange={(event) => setMessage(event.target.value)} className="rounded border border-[#f5f5f6] px-3 py-2 outline-none focus:border-[#6b6b73]" />
         </label>
+        <TurnstileWidget onToken={turnstile.setToken} resetKey={turnstile.resetKey} />
         {error && <p role="alert" className="text-[13px] text-[#b11c47]">{error}</p>}
         {reference && (
           <p role="status" className="rounded bg-[#f7f5f3] px-4 py-3 text-[13px] text-[#2a2a2e]">
             Demande enregistrée. Référence : <strong>{reference}</strong>. Le service client peut la consulter dans le back-office.
           </p>
         )}
-        <button type="submit" disabled={saving} className="h-10 w-fit rounded bg-[#111113] px-5 text-[13px] font-medium text-white hover:bg-[#2a2a2e] disabled:opacity-50">
+        <button type="submit" disabled={saving || !turnstile.token} className="h-10 w-fit rounded bg-[#111113] px-5 text-[13px] font-medium text-white hover:bg-[#2a2a2e] disabled:opacity-50">
           {saving ? 'Envoi…' : 'Envoyer la demande'}
         </button>
       </form>

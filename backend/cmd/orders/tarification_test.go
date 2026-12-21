@@ -45,6 +45,13 @@ func TestPricingAnOrderRequiresAnAdmin(t *testing.T) {
 	}
 }
 
+func TestTVAIncludedAmountUsesStableCFArounding(t *testing.T) {
+	total, vat := montantAvecTVA(20030)
+	if total != 20030 || vat != 3055 {
+		t.Fatalf("TVA incluse = %d / %d, attendu 20030 / 3055", total, vat)
+	}
+}
+
 // Arrêter le prix confirme la commande: c'est un seul geste, et le total
 // doit être exactement sous-total − remise + livraison + frais.
 func TestPricingSettlesTheTotalAndConfirmsTheOrder(t *testing.T) {
@@ -67,6 +74,10 @@ func TestPricingSettlesTheTotalAndConfirmsTheOrder(t *testing.T) {
 	attendu := sousTotal - 500 + 2000 + 100
 	if order.Totals.Total != attendu {
 		t.Fatalf("total = %d, attendu %d", order.Totals.Total, attendu)
+	}
+	_, expectedVAT := montantAvecTVA(attendu)
+	if order.Totals.Vat != expectedVAT {
+		t.Fatalf("vat = %d, attendu %d", order.Totals.Vat, expectedVAT)
 	}
 	if order.PricingStatus != "confirmed" || order.Status != "confirmee" {
 		t.Fatalf("la commande n'est pas confirmée: %s / %s", order.PricingStatus, order.Status)

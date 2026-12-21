@@ -19,6 +19,7 @@ export interface OrderTotals {
   shipping: number
   fee: number
   total: number
+  vat: number
   points: number
 }
 
@@ -170,10 +171,10 @@ export async function fetchOrder(number: string, accessToken: string): Promise<O
   })
 }
 
-export async function lookupOrder(number: string, contact: string): Promise<Order> {
+export async function lookupOrder(number: string, contact: string, turnstileToken: string): Promise<Order> {
   return apiRequest<Order>('/v1/orders/track', {
     method: 'POST',
-    body: JSON.stringify({ number, contact }),
+    body: JSON.stringify({ number, contact, turnstileToken }),
   })
 }
 
@@ -189,11 +190,12 @@ export async function requestOrderReturn(
   accessToken: string,
   reason: OrderReturnReason,
   message: string,
+  turnstileToken: string,
 ): Promise<{ id: string; status: string }> {
   return apiRequest<{ id: string; status: string }>(`/v1/orders/${encodeURIComponent(number)}/returns`, {
     method: 'POST',
     headers: { 'X-Order-Access-Token': accessToken },
-    body: JSON.stringify({ reason, message }),
+    body: JSON.stringify({ reason, message, turnstileToken }),
   })
 }
 
@@ -207,6 +209,7 @@ export async function refreshOrder(number: string): Promise<Order | null> {
 }
 
 export async function placeOrder(
+  turnstileToken: string,
   draft: Omit<
     Order,
     'id' | 'number' | 'placedAt' | 'status' | 'statusHistory' | 'pricingStatus' | 'paymentStatus' | 'currency'
@@ -215,6 +218,7 @@ export async function placeOrder(
   const response = await apiRequest<{ order: Order; accessToken: string }>('/v1/orders', {
     method: 'POST',
     body: JSON.stringify({
+      turnstileToken,
       cartId: cartTrackingId(),
       contact: draft.contact,
       shippingAddress: draft.shippingAddress,

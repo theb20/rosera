@@ -1,6 +1,6 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react'
 import { fetchAccount, signin as apiSignin, signout as apiSignout, signup as apiSignup, readToken, type Account, type SignupInput } from '../lib/account'
-import { signinWithGoogle as apiGoogle } from '../lib/googleSignIn'
+import { signinWithFacebook as apiFacebook, signinWithGoogle as apiGoogle } from '../lib/googleSignIn'
 
 /**
  * `inconnu` tant que le serveur n'a pas répondu : c'est un état à part entière,
@@ -14,8 +14,9 @@ interface AccountContextValue {
   etat: EtatSession
   /** Vrai quand le service n'a pas répondu : on ne sait pas, on ne jette personne dehors. */
   indisponible: boolean
-  signin: (email: string, password: string) => Promise<Account>
-  signinWithGoogle: () => Promise<Account>
+  signin: (email: string, password: string, turnstileToken: string) => Promise<Account>
+  signinWithGoogle: (turnstileToken: string) => Promise<Account>
+  signinWithFacebook: (turnstileToken: string) => Promise<Account>
   signup: (input: SignupInput) => Promise<Account>
   signout: () => Promise<void>
   refresh: () => Promise<void>
@@ -66,15 +67,22 @@ export function AccountProvider({ children }: { children: ReactNode }) {
       etat,
       indisponible,
       refresh,
-      signin: async (email, password) => {
-        const found = await apiSignin(email, password)
+      signin: async (email, password, turnstileToken) => {
+        const found = await apiSignin(email, password, turnstileToken)
         setAccount(found)
         setEtat('connectee')
         setIndisponible(false)
         return found
       },
-      signinWithGoogle: async () => {
-        const found = await apiGoogle()
+      signinWithGoogle: async (turnstileToken) => {
+        const found = await apiGoogle(turnstileToken)
+        setAccount(found)
+        setEtat('connectee')
+        setIndisponible(false)
+        return found
+      },
+      signinWithFacebook: async (turnstileToken) => {
+        const found = await apiFacebook(turnstileToken)
         setAccount(found)
         setEtat('connectee')
         setIndisponible(false)

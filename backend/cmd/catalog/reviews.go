@@ -18,6 +18,7 @@ import (
 
 	"github.com/theb20/rosera/backend/internal/database"
 	"github.com/theb20/rosera/backend/internal/httpx"
+	"github.com/theb20/rosera/backend/internal/turnstile"
 )
 
 // Avis produit : dépôt par une acheteuse, modération par la maison.
@@ -70,11 +71,12 @@ type reviewRecord struct {
 }
 
 type reviewInput struct {
-	OrderNumber string `json:"orderNumber"`
-	Author      string `json:"author"`
-	Rating      int    `json:"rating"`
-	Title       string `json:"title"`
-	Body        string `json:"body"`
+	OrderNumber    string `json:"orderNumber"`
+	Author         string `json:"author"`
+	Rating         int    `json:"rating"`
+	Title          string `json:"title"`
+	Body           string `json:"body"`
+	TurnstileToken string `json:"turnstileToken"`
 }
 
 type reviewDecision struct {
@@ -156,6 +158,9 @@ func createReview(db *database.DB, w http.ResponseWriter, r *http.Request, produ
 	var trailing any
 	if err := decoder.Decode(&trailing); err != io.EOF {
 		httpx.Error(w, http.StatusBadRequest, "invalid review")
+		return
+	}
+	if !turnstile.Enforce(w, r, input.TurnstileToken, turnstile.ClientIP(r)) {
 		return
 	}
 

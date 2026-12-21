@@ -27,6 +27,7 @@ export interface SignupInput {
   firstName: string
   lastName?: string
   phone?: string
+  turnstileToken: string
 }
 
 /** Longueur minimale du mot de passe, la même que celle appliquée par le serveur. */
@@ -89,16 +90,17 @@ export async function signup(input: SignupInput): Promise<Account> {
       firstName: input.firstName.trim(),
       lastName: (input.lastName ?? '').trim(),
       phone: (input.phone ?? '').trim(),
+      turnstileToken: input.turnstileToken,
     }),
   })
   writeToken(body.token)
   return body.customer
 }
 
-export async function signin(email: string, password: string): Promise<Account> {
+export async function signin(email: string, password: string, turnstileToken: string): Promise<Account> {
   const body = await apiRequest<{ token: string; customer: Account }>('/v1/customers/sessions', {
     method: 'POST',
-    body: JSON.stringify({ email: email.trim(), password }),
+    body: JSON.stringify({ email: email.trim(), password, turnstileToken }),
   })
   writeToken(body.token)
   return body.customer
@@ -153,10 +155,10 @@ export function messageLisible(cause: unknown): string {
  * n'importe qui la liste des clientes inscrites. L'appelant n'a donc rien à
  * distinguer, et affiche la confirmation dans tous les cas.
  */
-export async function requestPasswordReset(email: string): Promise<string> {
+export async function requestPasswordReset(email: string, turnstileToken: string): Promise<string> {
   const body = await apiRequest<{ message?: string }>('/v1/customers/mot-de-passe', {
     method: 'POST',
-    body: JSON.stringify({ email: email.trim() }),
+    body: JSON.stringify({ email: email.trim(), turnstileToken }),
   })
   return (
     body.message ??
@@ -174,12 +176,13 @@ export async function requestPasswordReset(email: string): Promise<string> {
 export async function applyPasswordReset(
   token: string,
   password: string,
+  turnstileToken: string,
 ): Promise<{ message: string; sessionsClosed: number }> {
   const body = await apiRequest<{ message?: string; sessionsClosed?: number }>(
     '/v1/customers/mot-de-passe/nouveau',
     {
       method: 'POST',
-      body: JSON.stringify({ token: token.trim(), password }),
+      body: JSON.stringify({ token: token.trim(), password, turnstileToken }),
     },
   )
   return {

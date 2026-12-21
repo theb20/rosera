@@ -1,6 +1,7 @@
 package main
 
 import (
+	"context"
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
@@ -10,6 +11,7 @@ import (
 	"testing"
 
 	"github.com/theb20/rosera/backend/internal/database"
+	"github.com/theb20/rosera/backend/internal/turnstile"
 )
 
 func setupOperationsAPI(t *testing.T) (*database.DB, http.Handler) {
@@ -30,7 +32,9 @@ func setupOperationsAPI(t *testing.T) (*database.DB, http.Handler) {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { db.Close() })
-	return db, operationsHandler(db)
+	return db, turnstile.WithVerifier(operationsHandler(db), turnstile.VerifierFunc(func(context.Context, string, string) error {
+		return nil
+	}))
 }
 
 func operationRequest(handler http.Handler, method, path, body string, authenticated bool) *httptest.ResponseRecorder {
@@ -305,7 +309,9 @@ func TestLegacyOperationRecordsImportIdempotently(t *testing.T) {
 	}))
 	t.Cleanup(auth.Close)
 	t.Setenv("AUTH_URL", auth.URL)
-	update := operationRequest(operationsHandler(db), http.MethodPatch,
+	update := operationRequest(turnstile.WithVerifier(operationsHandler(db), turnstile.VerifierFunc(func(context.Context, string, string) error {
+		return nil
+	})), http.MethodPatch,
 		"/v1/operations/tickets/ticket-legacy-legacy-1",
 		`{"subject":"Doublon historique","status":"ancien","data":{"description":"Conservé"}}`, true)
 	if update.Code != http.StatusOK {

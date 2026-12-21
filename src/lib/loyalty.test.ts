@@ -21,7 +21,7 @@ function commande(points: number, total = points * 100, status: OrderStatus = 'c
     samples: [],
     gift: { wrap: false, message: '', hidePrices: false },
     promo: null,
-    totals: { subtotal: total, discount: 0, giftWrap: 0, shipping: 0, fee: 0, total, points },
+    totals: { subtotal: total, discount: 0, giftWrap: 0, shipping: 0, fee: 0, total, vat: 0, points },
     deliveryWindow: null,
     currency: 'XOF',
   }

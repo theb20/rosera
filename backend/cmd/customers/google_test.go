@@ -100,6 +100,7 @@ func claimsValides() revendications {
 		"email":          "Awa@Example.test",
 		"email_verified": true,
 		"name":           "Awa Koné",
+		"firebase":       map[string]string{"sign_in_provider": "google.com"},
 	}
 }
 
@@ -112,7 +113,7 @@ func TestValidTokenIsAccepted(t *testing.T) {
 	if personne.Email != "awa@example.test" {
 		t.Errorf("email = %q, want it lowercased", personne.Email)
 	}
-	if !personne.EmailVerified || personne.Subject != "uid-awa" || personne.Name != "Awa Koné" {
+	if !personne.EmailVerified || personne.Subject != "uid-awa" || personne.Name != "Awa Koné" || personne.Provider != "google.com" {
 		t.Errorf("identity read wrong: %+v", personne)
 	}
 }
@@ -240,5 +241,105 @@ func TestGoogleSignInRefusesUnverifiedEmail(t *testing.T) {
 	}
 	if strings.Contains(response.Body.String(), "jeton-invente") {
 		t.Error("the token came back in the answer")
+	}
+}
+
+func utiliserJetonFirebaseDeTest(t *testing.T) (*rsa.PrivateKey, string) {
+	t.Helper()
+	key, cache, kid := trousseau(t)
+	precedent := googleCerts
+	googleCerts = cache
+	t.Cleanup(func() { googleCerts = precedent })
+	t.Setenv("FIREBASE_PROJECT_ID", projetDeTest)
+	return key, kid
+}
+
+func jetonFacebookNonVerifie(t *testing.T, key *rsa.PrivateKey, kid, subject, email string) string {
+	t.Helper()
+	claims := claimsValides()
+	claims["sub"] = subject
+	claims["email"] = email
+	claims["email_verified"] = false
+	claims["firebase"] = map[string]string{"sign_in_provider": "facebook.com"}
+	return jeton(t, key, kid, "RS256", claims)
+}
+
+func TestFacebookSignInAcceptsUnverifiedEmailAndPersistsProviderIdentity(t *testing.T) {
+	key, kid := utiliserJetonFirebaseDeTest(t)
+	mux, db := accountsMux(t)
+	token := jetonFacebookNonVerifie(t, key, kid, "facebook-uid-1", "awa@example.test")
+	body := `{"idToken":"` + token + `"}`
+
+	first := post(t, mux, sessionsPath+"/facebook", body)
+	if first.Code != http.StatusOK {
+		t.Fatalf("first Facebook sign-in status = %d, %s", first.Code, first.Body.String())
+	}
+	tokenOf(t, first)
+
+	second := post(t, mux, sessionsPath+"/facebook", body)
+	if second.Code != http.StatusOK {
+		t.Fatalf("repeated Facebook sign-in status = %d, %s", second.Code, second.Body.String())
+	}
+
+	var customers, identities int
+	if err := db.QueryRow(`SELECT count(*) FROM customers`).Scan(&customers); err != nil {
+		t.Fatal(err)
+	}
+	if err := db.QueryRow(`SELECT count(*) FROM customer_auth_identities WHERE provider='facebook' AND subject='facebook-uid-1'`).Scan(&identities); err != nil {
+		t.Fatal(err)
+	}
+	if customers != 1 || identities != 1 {
+		t.Fatalf("customers=%d, Facebook identities=%d; want 1 each", customers, identities)
+	}
+}
+
+func TestFacebookUnverifiedEmailCannotClaimExistingAccount(t *testing.T) {
+	key, kid := utiliserJetonFirebaseDeTest(t)
+	mux, db := accountsMux(t)
+
+	signup := post(t, mux, accountsPath,
+		`{"email":"awa@example.test","password":"motdepasse-long","firstName":"Awa"}`)
+	if signup.Code != http.StatusCreated {
+		t.Fatalf("password signup status = %d, %s", signup.Code, signup.Body.String())
+	}
+	token := jetonFacebookNonVerifie(t, key, kid, "facebook-uid-collision", "awa@example.test")
+	response := post(t, mux, sessionsPath+"/facebook", `{"idToken":"`+token+`"}`)
+	if response.Code != http.StatusConflict {
+		t.Fatalf("Facebook collision status = %d, want 409 (%s)", response.Code, response.Body.String())
+	}
+
+	var identities int
+	if err := db.QueryRow(`SELECT count(*) FROM customer_auth_identities`).Scan(&identities); err != nil {
+		t.Fatal(err)
+	}
+	if identities != 0 {
+		t.Fatalf("collision unexpectedly linked %d provider identities", identities)
+	}
+}
+
+func TestFacebookUnverifiedEmailCannotClaimGuestOrderRecord(t *testing.T) {
+	key, kid := utiliserJetonFirebaseDeTest(t)
+	mux, db := accountsMux(t)
+	if _, err := db.Exec(`INSERT INTO customers
+		(id,email,first_name,last_name,phone,payload_json,created_at)
+		VALUES('guest-customer','awa@example.test','Awa','Koné','0700000000','{}','2026-01-01T00:00:00Z')`); err != nil {
+		t.Fatal(err)
+	}
+
+	token := jetonFacebookNonVerifie(t, key, kid, "facebook-uid-guest", "awa@example.test")
+	response := post(t, mux, sessionsPath+"/facebook", `{"idToken":"`+token+`"}`)
+	if response.Code != http.StatusConflict {
+		t.Fatalf("guest record collision status = %d, want 409 (%s)", response.Code, response.Body.String())
+	}
+	if !strings.Contains(response.Body.String(), "Facebook has not verified it") {
+		t.Fatalf("response does not explain the unverified address: %s", response.Body.String())
+	}
+
+	var identities int
+	if err := db.QueryRow(`SELECT count(*) FROM customer_auth_identities`).Scan(&identities); err != nil {
+		t.Fatal(err)
+	}
+	if identities != 0 {
+		t.Fatalf("guest record was unexpectedly linked to %d provider identities", identities)
 	}
 }

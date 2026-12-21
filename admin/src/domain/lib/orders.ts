@@ -14,6 +14,7 @@ export interface OrderTotals {
   shipping: number
   fee: number
   total: number
+  vat: number
   points: number
 }
 

@@ -23,6 +23,7 @@ import (
 	"github.com/theb20/rosera/backend/internal/authz"
 	"github.com/theb20/rosera/backend/internal/database"
 	"github.com/theb20/rosera/backend/internal/httpx"
+	"github.com/theb20/rosera/backend/internal/turnstile"
 )
 
 const operationsPrefix = "/v1/operations/"
@@ -203,11 +204,12 @@ func submitSupportTicket(db *database.DB, limiter *supportSubmissionLimiter, w h
 	decoder := json.NewDecoder(r.Body)
 	decoder.DisallowUnknownFields()
 	var input struct {
-		Name        string `json:"name"`
-		Email       string `json:"email"`
-		OrderNumber string `json:"orderNumber"`
-		Subject     string `json:"subject"`
-		Message     string `json:"message"`
+		Name           string `json:"name"`
+		Email          string `json:"email"`
+		OrderNumber    string `json:"orderNumber"`
+		Subject        string `json:"subject"`
+		Message        string `json:"message"`
+		TurnstileToken string `json:"turnstileToken"`
 	}
 	if err := decoder.Decode(&input); err != nil {
 		httpx.Error(w, http.StatusBadRequest, "invalid support request")
@@ -216,6 +218,9 @@ func submitSupportTicket(db *database.DB, limiter *supportSubmissionLimiter, w h
 	var trailing any
 	if err := decoder.Decode(&trailing); err != io.EOF {
 		httpx.Error(w, http.StatusBadRequest, "invalid support request")
+		return
+	}
+	if !turnstile.Enforce(w, r, input.TurnstileToken, turnstile.ClientIP(r)) {
 		return
 	}
 	input.Name = strings.TrimSpace(input.Name)

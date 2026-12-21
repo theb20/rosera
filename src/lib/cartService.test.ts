@@ -198,6 +198,10 @@ describe('TVA', () => {
     expect(totals.vat).toBe(1800)
   })
 
+  it('arrondit la TVA en CFA sans différence avec le serveur', () => {
+    expect(computeTotals({ subtotal: 20030 }).vat).toBe(3055)
+  })
+
   it('ne compte aucune taxe sur un total nul', () => {
     expect(computeTotals({ subtotal: 0 }).vat).toBe(0)
   })

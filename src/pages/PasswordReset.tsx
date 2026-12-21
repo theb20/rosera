@@ -2,9 +2,11 @@ import { useEffect, useState, type FormEvent } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import Logo from '../components/Logo'
 import Seo from '../components/Seo'
+import TurnstileWidget from '../components/TurnstileWidget'
 import { useAccount } from '../context/AccountContext'
 import { ROUTES } from '../routes'
 import { applyPasswordReset, messageReset, PASSWORD_MAX, PASSWORD_MIN } from '../lib/account'
+import { useTurnstile } from '../lib/useTurnstile'
 
 const CHAMP =
   'h-[var(--auth-field)] w-full border-b border-b-[#f5f5f6] px-4 text-sm text-[#2a2a2e] outline-none transition-colors placeholder:text-[#d9d9de] focus:border-[#6b6b73]'
@@ -21,6 +23,7 @@ export default function PasswordReset() {
   const [confirmation, setConfirmation] = useState('')
   const [erreur, setErreur] = useState('')
   const [envoi, setEnvoi] = useState(false)
+  const turnstile = useTurnstile()
 
   useEffect(() => {
     if (!jeton) return
@@ -48,10 +51,14 @@ export default function PasswordReset() {
       setErreur('Les deux mots de passe ne correspondent pas.')
       return
     }
+    if (!turnstile.token) {
+      setErreur('Veuillez effectuer la vérification anti-bot.')
+      return
+    }
 
     setEnvoi(true)
     try {
-      const resultat = await applyPasswordReset(jeton, password)
+      const resultat = await applyPasswordReset(jeton, password, turnstile.token)
       await compte.refresh()
       const sessions = resultat.sessionsClosed
       const detailSessions =
@@ -69,6 +76,7 @@ export default function PasswordReset() {
       setErreur(messageReset(cause))
     } finally {
       setEnvoi(false)
+      turnstile.reset()
     }
   }
 
@@ -133,6 +141,9 @@ export default function PasswordReset() {
               className={CHAMP}
             />
 
+            <div className="mt-5">
+              <TurnstileWidget onToken={turnstile.setToken} resetKey={turnstile.resetKey} />
+            </div>
             {erreur && (
               <p role="alert" className="mt-4 rounded-lg bg-[#fbeef2] px-4 py-3 text-center text-xs text-[#b11c47]">
                 {erreur}
@@ -141,7 +152,7 @@ export default function PasswordReset() {
 
             <button
               type="submit"
-              disabled={envoi}
+              disabled={envoi || !turnstile.token}
               className="mt-5 h-[var(--auth-field)] w-full bg-[#111113] text-sm font-medium text-white transition-colors hover:bg-[#2a2a2e] disabled:opacity-60"
             >
               {envoi ? 'Modification…' : 'Modifier mon mot de passe'}

@@ -195,7 +195,9 @@ export function computeTotals({
   const wrap = giftWrap ? giftWrapPrice : 0
   const payable = subtotal - discount
   const shipping = shippingCost(method, payable)
-  const total = Math.max(0, payable + wrap + shipping + fee)
+  const base = Math.max(0, payable + wrap + shipping + fee)
+  const tax = vatPart(base)
+  const total = SHOP.vat.included ? base : base + tax
   return {
     subtotal,
     eligibleSubtotal: eligible,
@@ -206,7 +208,7 @@ export function computeTotals({
     total,
     points: loyaltyPoints(total),
     remainingForFreeShipping: freeShippingRemaining(payable),
-    vat: vatPart(total),
+    vat: tax,
     // Le minimum s’apprécie sur les articles payés, livraison exclue : une
     // commande ne devient pas acceptable parce qu’on a choisi le transport
     // le plus cher.
@@ -223,7 +225,8 @@ export function computeTotals({
  */
 export function vatPart(totalTtc: number): number {
   const { rate, included } = SHOP.vat
-  if (!included || rate <= 0) return 0
+  if (rate <= 0) return 0
+  if (!included) return roundMoney(totalTtc * rate / 100)
   return roundMoney(totalTtc - totalTtc / (1 + rate / 100))
 }
 

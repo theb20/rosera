@@ -63,12 +63,7 @@ export default function NotFound() {
       <div className="absolute left-1/2 top-1/2 w-[400px] -translate-x-1/2 -translate-y-1/2 text-center lg:w-[500px]">
 
         <div className="flex items-end justify-center">
-          <Logo
-            tone="light"
-            size={102}
-            priority
-            onClick={() => navigate(ROUTES.home)}
-          />
+          
 
           <Handwriting
             as="h1"
@@ -76,7 +71,13 @@ export default function NotFound() {
             delay={180}
             className="kaushan mt-5 block text-[clamp(44px,8vw,78px)] leading-[1.05] text-white"
           >
-            osera
+              <Logo
+              variant="wordmark"
+              tone="light"
+              size={102}
+              priority
+              onClick={() => navigate(ROUTES.home)}
+            /> 
           </Handwriting>
         </div>
 

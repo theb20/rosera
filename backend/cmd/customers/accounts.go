@@ -24,6 +24,7 @@ import (
 
 	"github.com/theb20/rosera/backend/internal/database"
 	"github.com/theb20/rosera/backend/internal/httpx"
+	"github.com/theb20/rosera/backend/internal/turnstile"
 )
 
 const (
@@ -118,13 +119,17 @@ func accounts(db *database.DB) http.HandlerFunc {
 			return
 		}
 		var input struct {
-			Email     string `json:"email"`
-			Password  string `json:"password"`
-			FirstName string `json:"firstName"`
-			LastName  string `json:"lastName"`
-			Phone     string `json:"phone"`
+			Email          string `json:"email"`
+			Password       string `json:"password"`
+			FirstName      string `json:"firstName"`
+			LastName       string `json:"lastName"`
+			Phone          string `json:"phone"`
+			TurnstileToken string `json:"turnstileToken"`
 		}
 		if !decodeAccountBody(w, r, &input) {
+			return
+		}
+		if !turnstile.Enforce(w, r, input.TurnstileToken, turnstile.ClientIP(r)) {
 			return
 		}
 
@@ -242,7 +247,9 @@ func sessions(db *database.DB, limiter *accountLimiter) http.HandlerFunc {
 		case rest == "current" && r.Method == http.MethodDelete:
 			logout(db, w, r)
 		case rest == "google" && r.Method == http.MethodPost:
-			loginWithGoogle(db, w, r)
+			loginWithFirebaseProvider(db, w, r, "Google")
+		case rest == "facebook" && r.Method == http.MethodPost:
+			loginWithFirebaseProvider(db, w, r, "Facebook")
 		default:
 			httpx.Error(w, http.StatusMethodNotAllowed, "method not allowed")
 		}
@@ -259,10 +266,14 @@ func login(db *database.DB, limiter *accountLimiter, w http.ResponseWriter, r *h
 	}
 
 	var input struct {
-		Email    string `json:"email"`
-		Password string `json:"password"`
+		Email          string `json:"email"`
+		Password       string `json:"password"`
+		TurnstileToken string `json:"turnstileToken"`
 	}
 	if !decodeAccountBody(w, r, &input) {
+		return
+	}
+	if !turnstile.Enforce(w, r, input.TurnstileToken, turnstile.ClientIP(r)) {
 		return
 	}
 	email, _ := normalizeEmail(input.Email)
@@ -525,38 +536,49 @@ func clientAddress(r *http.Request) string {
 	return host
 }
 
-// loginWithGoogle ouvre une session ROSERA à partir d'une connexion Google.
+// loginWithFirebaseProvider ouvre une session ROSERA via un fournisseur Firebase.
 //
 // Firebase identifie la personne; c'est tout ce qu'il fait ici. La session qui
 // suit est celle de la boutique, rangée dans `customer_sessions` comme les
 // autres: une seule notion de session, un seul endroit pour la fermer, et les
 // commandes restent rattachées à la fiche client.
 //
-// L'adresse e-mail sert de pont avec un compte créé par mot de passe. C'est
-// voulu: la même personne ne doit pas se retrouver avec deux fiches et un
-// historique coupé en deux. Mais cela n'est sûr que si Google a vérifié
-// l'adresse — sans quoi quiconque créerait un compte Google portant l'adresse
-// d'une cliente s'emparerait de sa fiche. L'adresse non vérifiée est donc
-// refusée.
-func loginWithGoogle(db *database.DB, w http.ResponseWriter, r *http.Request) {
+// Les fournisseurs sont liés par leur sujet Firebase. Une adresse vérifiée
+// peut retrouver une fiche existante; une adresse Facebook non vérifiée ne
+// sert jamais à prendre possession d'un compte existant.
+func loginWithFirebaseProvider(db *database.DB, w http.ResponseWriter, r *http.Request, provider string) {
 	var input struct {
-		IDToken string `json:"idToken"`
+		IDToken        string `json:"idToken"`
+		TurnstileToken string `json:"turnstileToken"`
 	}
 	if !decodeAccountBody(w, r, &input) {
 		return
 	}
+	if !turnstile.Enforce(w, r, input.TurnstileToken, turnstile.ClientIP(r)) {
+		return
+	}
 	if strings.TrimSpace(input.IDToken) == "" {
-		httpx.Error(w, http.StatusBadRequest, "a Google identity token is required")
+		httpx.Error(w, http.StatusBadRequest, "a "+provider+" identity token is required")
 		return
 	}
 
 	personne, err := verifierJeton(r.Context(), googleCerts, firebaseProjectID(), input.IDToken)
 	if err != nil {
-		log.Printf("verify google token: %v", err)
-		httpx.Error(w, http.StatusUnauthorized, "this Google sign-in could not be verified")
+		log.Printf("verify %s token: %v", strings.ToLower(provider), err)
+		httpx.Error(w, http.StatusUnauthorized, "this "+provider+" sign-in could not be verified")
 		return
 	}
-	if personne.Email == "" || !personne.EmailVerified {
+	expectedProvider := map[string]string{"Google": "google.com", "Facebook": "facebook.com"}[provider]
+	if expectedProvider == "" || personne.Provider != expectedProvider {
+		httpx.Error(w, http.StatusUnauthorized, "this "+provider+" sign-in could not be verified")
+		return
+	}
+	if personne.Email == "" {
+		httpx.Error(w, http.StatusForbidden, "this "+provider+" account did not share an email address")
+		return
+	}
+	emailVerified := personne.EmailVerified
+	if provider == "Google" && !emailVerified {
 		httpx.Error(w, http.StatusForbidden, "this Google account has no verified email address")
 		return
 	}
@@ -574,9 +596,103 @@ func loginWithGoogle(db *database.DB, w http.ResponseWriter, r *http.Request) {
 
 	var id, statut string
 	err = tx.QueryRowContext(r.Context(),
-		`SELECT id,status FROM customers WHERE email=? COLLATE NOCASE`, personne.Email).Scan(&id, &statut)
+		`SELECT c.id,c.status FROM customer_auth_identities i
+		 JOIN customers c ON c.id=i.customer_id WHERE i.provider=? AND i.subject=?`,
+		strings.ToLower(provider), personne.Subject).Scan(&id, &statut)
+	identityFound := err == nil
 	switch {
 	case err == nil:
+		if statut != statutActif {
+			httpx.Error(w, http.StatusForbidden, "this account is suspended")
+			return
+		}
+	case !emailVerified:
+		err = tx.QueryRowContext(r.Context(),
+			`SELECT id FROM customers WHERE email=? COLLATE NOCASE`, personne.Email).Scan(&id)
+		if err == nil {
+			httpx.Error(w, http.StatusConflict, "this email is already in Rosera records but Facebook has not verified it")
+			return
+		}
+		if !errors.Is(err, sql.ErrNoRows) {
+			log.Printf("read customer for %s sign-in: %v", strings.ToLower(provider), err)
+			httpx.Error(w, http.StatusInternalServerError, "could not sign in")
+			return
+		}
+		fallthrough
+	case errors.Is(err, sql.ErrNoRows):
+		if err != nil && !errors.Is(err, sql.ErrNoRows) {
+			log.Printf("read %s identity: %v", strings.ToLower(provider), err)
+			httpx.Error(w, http.StatusInternalServerError, "could not sign in")
+			return
+		}
+		// Une adresse non vérifiée ne sert qu'à créer une nouvelle fiche si
+		// elle est libre; les connexions suivantes reposent sur le sujet Firebase.
+		var existingID string
+		emailErr := tx.QueryRowContext(r.Context(),
+			`SELECT id FROM customers WHERE email=? COLLATE NOCASE`, personne.Email).Scan(&existingID)
+		if emailErr == nil {
+			if !emailVerified {
+				httpx.Error(w, http.StatusConflict, "this email is already in Rosera records but Facebook has not verified it")
+				return
+			}
+			id = existingID
+			if err := tx.QueryRowContext(r.Context(), `SELECT status FROM customers WHERE id=?`, id).Scan(&statut); err != nil {
+				httpx.Error(w, http.StatusInternalServerError, "could not sign in")
+				return
+			}
+			if statut != statutActif {
+				httpx.Error(w, http.StatusForbidden, "this account is suspended")
+				return
+			}
+			if _, err := tx.ExecContext(r.Context(),
+				`UPDATE customers SET
+					first_name=CASE WHEN first_name='' THEN ? ELSE first_name END,
+					last_name=CASE WHEN last_name='' THEN ? ELSE last_name END,
+					account_created_at=COALESCE(account_created_at,?)
+				WHERE id=?`, firstName, lastName, horodatage, id); err != nil {
+				log.Printf("update customer from %s: %v", strings.ToLower(provider), err)
+				httpx.Error(w, http.StatusInternalServerError, "could not sign in")
+				return
+			}
+		} else if errors.Is(emailErr, sql.ErrNoRows) {
+			id, err = randomID()
+			if err != nil {
+				httpx.Error(w, http.StatusInternalServerError, "could not sign in")
+				return
+			}
+			if _, err := tx.ExecContext(r.Context(),
+				`INSERT INTO customers(id,email,first_name,last_name,phone,payload_json,created_at,account_created_at)
+				VALUES(?,?,?,?,'','{}',?,?)`,
+				id, personne.Email, firstName, lastName, horodatage, horodatage); err != nil {
+				log.Printf("insert customer from %s: %v", strings.ToLower(provider), err)
+				httpx.Error(w, http.StatusInternalServerError, "could not sign in")
+				return
+			}
+			if emailVerified {
+				mettreEnFileBienvenue(r.Context(), tx, id, personne.Email, firstName)
+			}
+		} else {
+			log.Printf("read customer for %s sign-in: %v", strings.ToLower(provider), emailErr)
+			httpx.Error(w, http.StatusInternalServerError, "could not sign in")
+			return
+		}
+	default:
+		log.Printf("read %s identity: %v", strings.ToLower(provider), err)
+		httpx.Error(w, http.StatusInternalServerError, "could not sign in")
+		return
+	}
+
+	if !identityFound {
+		if _, err := tx.ExecContext(r.Context(),
+			`INSERT INTO customer_auth_identities(provider,subject,customer_id) VALUES(?,?,?)`,
+			strings.ToLower(provider), personne.Subject, id); err != nil {
+			log.Printf("save %s identity: %v", strings.ToLower(provider), err)
+			httpx.Error(w, http.StatusConflict, "this identity is already linked to another account")
+			return
+		}
+	}
+
+	/*case err == nil:
 		// Un compte suspendu l'est quel que soit le chemin de connexion.
 		// Google vérifie une identité, il ne lève pas une sanction.
 		if statut != statutActif {
@@ -619,7 +735,7 @@ func loginWithGoogle(db *database.DB, w http.ResponseWriter, r *http.Request) {
 		log.Printf("read customer for google sign-in: %v", err)
 		httpx.Error(w, http.StatusInternalServerError, "could not sign in")
 		return
-	}
+	}*/
 
 	token, appareil, nouvelAppareil, err := openSession(r.Context(), tx, r, id, now)
 	if err != nil {

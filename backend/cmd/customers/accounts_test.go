@@ -1,6 +1,7 @@
 package main
 
 import (
+	"context"
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
@@ -9,9 +10,10 @@ import (
 	"testing"
 
 	"github.com/theb20/rosera/backend/internal/database"
+	"github.com/theb20/rosera/backend/internal/turnstile"
 )
 
-func accountsMux(t *testing.T) (*http.ServeMux, *database.DB) {
+func accountsMux(t *testing.T) (http.Handler, *database.DB) {
 	t.Helper()
 	db, err := database.Open(filepath.Join(t.TempDir(), "rosera.sqlite"))
 	if err != nil {
@@ -23,16 +25,63 @@ func accountsMux(t *testing.T) (*http.ServeMux, *database.DB) {
 	mux.HandleFunc(accountsPath, accounts(db))
 	mux.HandleFunc(sessionsPath, sessions(db, limiter))
 	mux.HandleFunc(sessionsPath+"/", sessions(db, limiter))
-	return mux, db
+	return turnstile.WithVerifier(mux, turnstile.VerifierFunc(func(context.Context, string, string) error {
+		return nil
+	})), db
 }
 
-func post(t *testing.T, mux *http.ServeMux, path, body string) *httptest.ResponseRecorder {
+func post(t *testing.T, mux http.Handler, path, body string) *httptest.ResponseRecorder {
 	t.Helper()
 	request := httptest.NewRequest(http.MethodPost, path, strings.NewReader(body))
 	request.Header.Set("Content-Type", "application/json")
 	response := httptest.NewRecorder()
 	mux.ServeHTTP(response, request)
 	return response
+}
+
+func TestAccountRoutesRejectMissingAndInvalidTurnstileTokensBeforeCreatingAccounts(t *testing.T) {
+	db, err := database.Open(filepath.Join(t.TempDir(), "rosera.sqlite"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+
+	mux := http.NewServeMux()
+	mux.HandleFunc(accountsPath, accounts(db))
+	calls := 0
+	siteverify := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		calls++
+		_, _ = w.Write([]byte(`{"success":false}`))
+	}))
+	defer siteverify.Close()
+	verifier := turnstile.NewWithClient("test-secret", siteverify.URL, siteverify.Client())
+	handler := turnstile.WithVerifier(mux, verifier)
+
+	for _, token := range []string{"", "invalid-test-token"} {
+		body, err := json.Marshal(map[string]string{
+			"email": "awa@example.test", "password": "motdepasse-long",
+			"firstName": "Awa", "turnstileToken": token,
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+		response := post(t, handler, accountsPath, string(body))
+		if response.Code != http.StatusForbidden ||
+			!strings.Contains(response.Body.String(), `"error":"Vérification anti-bot échouée"`) {
+			t.Fatalf("token %q: status=%d body=%s", token, response.Code, response.Body.String())
+		}
+	}
+
+	var count int
+	if err := db.QueryRow(`SELECT count(*) FROM customers`).Scan(&count); err != nil {
+		t.Fatal(err)
+	}
+	if count != 0 {
+		t.Fatalf("rejected signups created %d customer records", count)
+	}
+	if calls != 1 {
+		t.Fatalf("siteverify was called %d times; missing token should be rejected before the request", calls)
+	}
 }
 
 func tokenOf(t *testing.T, response *httptest.ResponseRecorder) string {

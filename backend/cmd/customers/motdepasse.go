@@ -12,6 +12,7 @@ import (
 
 	"github.com/theb20/rosera/backend/internal/database"
 	"github.com/theb20/rosera/backend/internal/httpx"
+	"github.com/theb20/rosera/backend/internal/turnstile"
 )
 
 // Réinitialisation de mot de passe.
@@ -45,12 +46,14 @@ const (
 )
 
 type demandeResetRequest struct {
-	Email string `json:"email"`
+	Email          string `json:"email"`
+	TurnstileToken string `json:"turnstileToken"`
 }
 
 type appliquerResetRequest struct {
-	Token    string `json:"token"`
-	Password string `json:"password"`
+	Token          string `json:"token"`
+	Password       string `json:"password"`
+	TurnstileToken string `json:"turnstileToken"`
 }
 
 // motDePasse aiguille les deux temps de la réinitialisation.
@@ -79,6 +82,9 @@ func reponseNeutre(w http.ResponseWriter) {
 func demanderReset(db *database.DB, w http.ResponseWriter, r *http.Request) {
 	var saisie demandeResetRequest
 	if !decodeAccountBody(w, r, &saisie) {
+		return
+	}
+	if !turnstile.Enforce(w, r, saisie.TurnstileToken, turnstile.ClientIP(r)) {
 		return
 	}
 	email := strings.ToLower(strings.TrimSpace(saisie.Email))
@@ -163,6 +169,9 @@ func demanderReset(db *database.DB, w http.ResponseWriter, r *http.Request) {
 func appliquerReset(db *database.DB, w http.ResponseWriter, r *http.Request) {
 	var saisie appliquerResetRequest
 	if !decodeAccountBody(w, r, &saisie) {
+		return
+	}
+	if !turnstile.Enforce(w, r, saisie.TurnstileToken, turnstile.ClientIP(r)) {
 		return
 	}
 	jeton := strings.TrimSpace(saisie.Token)

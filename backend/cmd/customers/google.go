@@ -54,6 +54,7 @@ type identite struct {
 	Email         string
 	EmailVerified bool
 	Name          string
+	Provider      string
 }
 
 type certCache struct {
@@ -204,6 +205,9 @@ func verifierJeton(ctx context.Context, certs *certCache, projectID, token strin
 		Email         string `json:"email"`
 		EmailVerified bool   `json:"email_verified"`
 		Name          string `json:"name"`
+		Firebase      struct {
+			SignInProvider string `json:"sign_in_provider"`
+		} `json:"firebase"`
 	}
 	if err := json.Unmarshal(payloadRaw, &claims); err != nil {
 		return vide, errors.New("malformed token payload")
@@ -247,6 +251,7 @@ func verifierJeton(ctx context.Context, certs *certCache, projectID, token strin
 		Email:         strings.ToLower(strings.TrimSpace(claims.Email)),
 		EmailVerified: claims.EmailVerified,
 		Name:          strings.TrimSpace(claims.Name),
+		Provider:      claims.Firebase.SignInProvider,
 	}, nil
 }
 

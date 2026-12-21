@@ -27,6 +27,7 @@ import (
 	"github.com/theb20/rosera/backend/internal/authz"
 	"github.com/theb20/rosera/backend/internal/database"
 	"github.com/theb20/rosera/backend/internal/httpx"
+	"github.com/theb20/rosera/backend/internal/turnstile"
 )
 
 const ordersPath = "/v1/orders"
@@ -72,6 +73,7 @@ type ItemRequest struct {
 
 type CreateOrderRequest struct {
 	CartID          string        `json:"cartId"`
+	TurnstileToken  string        `json:"turnstileToken"`
 	Contact         Contact       `json:"contact"`
 	ShippingAddress *Address      `json:"shippingAddress"`
 	ShippingMethod  *Method       `json:"shippingMethod"`
@@ -101,6 +103,7 @@ type Totals struct {
 	Shipping int64 `json:"shipping"`
 	Fee      int64 `json:"fee"`
 	Total    int64 `json:"total"`
+	Vat      int64 `json:"vat"`
 	Points   int64 `json:"points"`
 }
 
@@ -151,13 +154,15 @@ type statusRequest struct {
 }
 
 type returnRequestInput struct {
-	Reason  string `json:"reason"`
-	Message string `json:"message"`
+	Reason         string `json:"reason"`
+	Message        string `json:"message"`
+	TurnstileToken string `json:"turnstileToken"`
 }
 
 type orderLookupRequest struct {
-	Number  string `json:"number"`
-	Contact string `json:"contact"`
+	Number         string `json:"number"`
+	Contact        string `json:"contact"`
+	TurnstileToken string `json:"turnstileToken"`
 }
 
 type lookupWindow struct {
@@ -307,6 +312,9 @@ func orderTracking(db *database.DB, limiter *orderLookupLimiter) http.HandlerFun
 			httpx.Error(w, http.StatusBadRequest, "invalid order lookup")
 			return
 		}
+		if !turnstile.Enforce(w, r, input.TurnstileToken, turnstile.ClientIP(r)) {
+			return
+		}
 		input.Number = strings.ToUpper(strings.TrimSpace(input.Number))
 		input.Contact = strings.TrimSpace(input.Contact)
 		if input.Number == "" || len(input.Number) > 64 || len(input.Contact) > 254 {
@@ -444,6 +452,9 @@ func createReturnRequest(db *database.DB, w http.ResponseWriter, r *http.Request
 		httpx.Error(w, http.StatusBadRequest, "invalid return request")
 		return
 	}
+	if !turnstile.Enforce(w, r, input.TurnstileToken, turnstile.ClientIP(r)) {
+		return
+	}
 	input.Reason = strings.TrimSpace(input.Reason)
 	input.Message = strings.TrimSpace(input.Message)
 	if !validReturnReason(input.Reason) || len(input.Message) > 2000 {
@@ -568,6 +579,9 @@ func createOrder(db *database.DB, w http.ResponseWriter, r *http.Request) {
 		httpx.Error(w, http.StatusBadRequest, "invalid order JSON")
 		return
 	}
+	if !turnstile.Enforce(w, r, input.TurnstileToken, turnstile.ClientIP(r)) {
+		return
+	}
 	if err := validateOrder(&input); err != nil {
 		httpx.Error(w, http.StatusBadRequest, err.Error())
 		return
@@ -645,12 +659,14 @@ func createOrder(db *database.DB, w http.ResponseWriter, r *http.Request) {
 		Gift:            input.Gift,
 		Totals: Totals{
 			Subtotal: subtotal,
-			Total:    subtotal,
 		},
 		PlacedAt:      now,
 		Currency:      currency,
 		StatusHistory: []StatusEvent{{To: "en-attente", Actor: "client", At: now}},
 	}
+	initialTotal, initialVat := montantAvecTVA(subtotal)
+	order.Totals.Total = initialTotal
+	order.Totals.Vat = initialVat
 	customerSnapshot, err := json.Marshal(input.Contact)
 	if err != nil {
 		httpx.Error(w, http.StatusInternalServerError, "could not encode customer details")
@@ -670,9 +686,9 @@ func createOrder(db *database.DB, w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if _, err := tx.ExecContext(r.Context(), `INSERT INTO orders
-		(id,number,customer_id,status,currency,subtotal,discount,shipping,fee,total,customer_snapshot,shipping_snapshot,payload_json,placed_at,pricing_status,stock_reserved,lookup_token_hash)
-		VALUES(?,?,?,'en-attente',?,?,0,0,0,?,?,?,?,?,'awaiting_confirmation',0,?)`,
-		id, number, customerID, currency, subtotal, subtotal, string(customerSnapshot), string(shippingSnapshot), string(payload), now.Format(time.RFC3339Nano), tokenHash(accessToken)); err != nil {
+		(id,number,customer_id,status,currency,subtotal,discount,shipping,fee,total,vat,customer_snapshot,shipping_snapshot,payload_json,placed_at,pricing_status,stock_reserved,lookup_token_hash)
+		VALUES(?,?,?,'en-attente',?,?,0,0,0,?,?,?, ?,?,?,'awaiting_confirmation',0,?)`,
+		id, number, customerID, currency, subtotal, initialTotal, initialVat, string(customerSnapshot), string(shippingSnapshot), string(payload), now.Format(time.RFC3339Nano), tokenHash(accessToken)); err != nil {
 		log.Printf("insert order: %v", err)
 		httpx.Error(w, http.StatusInternalServerError, "could not save order")
 		return
@@ -1473,4 +1489,38 @@ func env(key, fallback string) string {
 		return value
 	}
 	return fallback
+}
+
+func montantAvecTVA(base int64) (total, vat int64) {
+	rate, err := strconv.Atoi(env("VAT_RATE", "18"))
+	if err != nil || rate < 0 || rate > 100 {
+		rate = 18
+	}
+	included, err := strconv.ParseBool(env("VAT_INCLUDED", "true"))
+	if err != nil {
+		included = true
+	}
+	if rate == 0 {
+		return base, 0
+	}
+	if included {
+		denominator := 100 + int64(rate)
+		net := arrondiDivision(base*100, denominator)
+		vat = base - net
+		return base, vat
+	}
+	vat = arrondiDivision(base*int64(rate), 100)
+	return base + vat, vat
+}
+
+func arrondiDivision(numerator, denominator int64) int64 {
+	if denominator <= 0 {
+		return 0
+	}
+	quotient := numerator / denominator
+	remainder := numerator % denominator
+	if remainder*2 >= denominator {
+		quotient++
+	}
+	return quotient
 }

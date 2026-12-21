@@ -1,10 +1,12 @@
 import { useState, type FormEvent } from 'react'
 import { Link } from 'react-router-dom'
 import EditorialPage from '../components/editorial/EditorialPage'
+import TurnstileWidget from '../components/TurnstileWidget'
 import { getOrderAccessToken, lookupOrder, requestOrderReturn, STATUS_LABEL, type Order, type OrderReturnReason } from '../lib/orders'
 import { formatDeliveryWindow } from '../lib/cartService'
 import { formatPrice } from '../config'
 import { ROUTES } from '../routes'
+import { useTurnstile } from '../lib/useTurnstile'
 
 const RETURN_REASONS: OrderReturnReason[] = [
   'produit-endommage',
@@ -36,6 +38,8 @@ export default function TrackOrder() {
   const [returnLoading, setReturnLoading] = useState(false)
   const [returnError, setReturnError] = useState('')
   const [returnNotice, setReturnNotice] = useState('')
+  const trackingTurnstile = useTurnstile()
+  const returnTurnstile = useTurnstile()
 
   async function submitReturn(event: FormEvent) {
     event.preventDefault()
@@ -45,28 +49,37 @@ export default function TrackOrder() {
       setReturnError('Le jeton privé de cette commande est introuvable sur cet appareil.')
       return
     }
+    if (!returnTurnstile.token) {
+      setReturnError('Veuillez effectuer la vérification anti-bot.')
+      return
+    }
     setReturnLoading(true)
     setReturnError('')
     setReturnNotice('')
     try {
-      const request = await requestOrderReturn(order.number, token, returnReason, returnMessage)
+      const request = await requestOrderReturn(order.number, token, returnReason, returnMessage, returnTurnstile.token)
       setReturnNotice(`Votre demande ${request.id} est enregistrée pour examen. Aucun remboursement n’est déclenché automatiquement.`)
       setReturnMessage('')
     } catch (cause) {
       setReturnError(cause instanceof Error ? cause.message : 'La demande de retour n’a pas pu être enregistrée.')
     } finally {
       setReturnLoading(false)
+      returnTurnstile.reset()
     }
   }
 
   async function submit(event: FormEvent) {
     event.preventDefault()
+    if (!trackingTurnstile.token) {
+      setError('Veuillez effectuer la vérification anti-bot.')
+      return
+    }
     setLoading(true)
     setError('')
     setSearched(true)
     const normalized = number.trim().toUpperCase()
     try {
-      setOrder(await lookupOrder(normalized, contact.trim()))
+      setOrder(await lookupOrder(normalized, contact.trim(), trackingTurnstile.token))
     } catch (cause) {
       setOrder(null)
       if (cause && typeof cause === 'object' && 'status' in cause && cause.status === 404) {
@@ -76,6 +89,7 @@ export default function TrackOrder() {
       }
     } finally {
       setLoading(false)
+      trackingTurnstile.reset()
     }
   }
 
@@ -135,9 +149,12 @@ export default function TrackOrder() {
             className="h-12 w-full bg-[#f7f5f3] px-4 text-sm text-[#111113] outline-none placeholder:text-[#d9d9de] focus-visible:outline focus-visible:outline-1 focus-visible:outline-offset-1 focus-visible:outline-[#6b6b73]"
           />
         </div>
+        <div className="w-full">
+          <TurnstileWidget onToken={trackingTurnstile.setToken} resetKey={trackingTurnstile.resetKey} />
+        </div>
         <button
           type="submit"
-          disabled={loading || !number.trim() || !contact.trim()}
+          disabled={loading || !trackingTurnstile.token || !number.trim() || !contact.trim()}
           className="inline-flex min-h-[48px] items-center justify-center bg-[#111113] px-8 text-[10px] uppercase tracking-[.2em] text-white transition-colors hover:bg-[#2a2a2e]"
         >
           {loading ? 'Recherche…' : 'Rechercher'}
@@ -219,9 +236,10 @@ export default function TrackOrder() {
                       className="border border-[#d9d9de] bg-white p-4 text-sm text-[#111113]"
                     />
                   </label>
+                  <TurnstileWidget onToken={returnTurnstile.setToken} resetKey={returnTurnstile.resetKey} />
                   <button
                     type="submit"
-                    disabled={returnLoading}
+                    disabled={returnLoading || !returnTurnstile.token}
                     className="inline-flex min-h-[48px] w-fit items-center justify-center bg-[#111113] px-8 text-[10px] uppercase tracking-[.2em] text-white disabled:opacity-50"
                   >
                     {returnLoading ? 'Envoi…' : 'Enregistrer la demande'}

@@ -218,7 +218,7 @@ function Frame({ children }: { children: React.ReactNode }) {
       <header className="border-b border-[#f5f5f6] bg-white">
         <div className="mx-auto w-full max-w-[1320px] px-5 py-5 md:px-8">
           <Link to={ROUTES.home} aria-label="Retour à l’accueil" className={`inline-flex ${FOCUS}`}>
-            <Logo size={44} asLink={false} />
+            <Logo variant="wordmark" tone="rose" size={34} asLink={true} />
           </Link>
         </div>
       </header>

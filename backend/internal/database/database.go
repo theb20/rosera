@@ -100,6 +100,14 @@ func (db *DB) migrate(ctx context.Context) error {
 			payload_json TEXT NOT NULL DEFAULT '{}' CHECK(json_valid(payload_json)),
 			created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
 		)`,
+		`CREATE TABLE IF NOT EXISTS customer_auth_identities (
+			provider TEXT NOT NULL,
+			subject TEXT NOT NULL,
+			customer_id TEXT NOT NULL REFERENCES customers(id) ON DELETE CASCADE,
+			created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+			PRIMARY KEY(provider, subject),
+			UNIQUE(customer_id, provider)
+		)`,
 		`CREATE TABLE IF NOT EXISTS orders (
 			id TEXT PRIMARY KEY,
 			number TEXT NOT NULL UNIQUE,

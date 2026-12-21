@@ -1,6 +1,7 @@
 package main
 
 import (
+	"context"
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
@@ -13,6 +14,7 @@ import (
 	"time"
 
 	"github.com/theb20/rosera/backend/internal/database"
+	"github.com/theb20/rosera/backend/internal/turnstile"
 )
 
 // Jeu d'essai : un produit, une commande livrée qui le contient, et le
@@ -58,7 +60,7 @@ func reviewFixture(t *testing.T) (*database.DB, *http.ServeMux) {
 	return db, mux
 }
 
-func postReview(t *testing.T, mux *http.ServeMux, productID, token, body string) *httptest.ResponseRecorder {
+func postReview(t *testing.T, mux http.Handler, productID, token, body string) *httptest.ResponseRecorder {
 	t.Helper()
 	req := httptest.NewRequest(http.MethodPost, productPath+"/"+productID+"/reviews", strings.NewReader(body))
 	req.Header.Set("Content-Type", "application/json")
@@ -66,7 +68,10 @@ func postReview(t *testing.T, mux *http.ServeMux, productID, token, body string)
 		req.Header.Set("X-Order-Access-Token", token)
 	}
 	rec := httptest.NewRecorder()
-	mux.ServeHTTP(rec, req)
+	handler := turnstile.WithVerifier(mux, turnstile.VerifierFunc(func(context.Context, string, string) error {
+		return nil
+	}))
+	handler.ServeHTTP(rec, req)
 	return rec
 }
 

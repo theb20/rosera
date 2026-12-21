@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState, type FormEvent } from 'react'
 import { Link } from 'react-router-dom'
 import { Star } from 'lucide-react'
+import TurnstileWidget from './TurnstileWidget'
 import type { Product } from '../data/products'
 import { ROUTES } from '../routes'
 import {
@@ -11,6 +12,7 @@ import {
   submitReview,
   type ProductReview,
 } from '../lib/reviews'
+import { useTurnstile } from '../lib/useTurnstile'
 
 /**
  * Avis d’un produit : ce qui a été écrit, et de quoi écrire à son tour.
@@ -208,6 +210,7 @@ function Formulaire({
   const [texte, setTexte] = useState('')
   const [erreur, setErreur] = useState('')
   const [envoi, setEnvoi] = useState(false)
+  const turnstile = useTurnstile()
 
   const restants = REVIEW_LIMITS.bodyMin - texte.trim().length
 
@@ -225,6 +228,10 @@ function Formulaire({
       setErreur(`Encore ${restants} caractère${restants === 1 ? '' : 's'} : un avis trop court n’aide personne.`)
       return
     }
+    if (!turnstile.token) {
+      setErreur('Veuillez effectuer la vérification anti-bot.')
+      return
+    }
     setErreur('')
     setEnvoi(true)
     try {
@@ -234,12 +241,13 @@ function Formulaire({
         rating: note,
         title: titre,
         body: texte,
-      })
+      }, turnstile.token)
       onEnvoye(recu.message)
     } catch (error: unknown) {
       setErreur(error instanceof Error ? error.message : 'Votre avis n’a pas pu être envoyé.')
     } finally {
       setEnvoi(false)
+      turnstile.reset()
     }
   }
 
@@ -354,6 +362,9 @@ function Formulaire({
         </p>
       </div>
 
+      <div className="mt-5">
+        <TurnstileWidget onToken={turnstile.setToken} resetKey={turnstile.resetKey} />
+      </div>
       {erreur && (
         <p role="alert" className="mt-3 text-[13px] leading-snug text-[#b11c47]">
           {erreur}
@@ -363,7 +374,7 @@ function Formulaire({
       <div className="mt-5 flex flex-wrap items-center gap-4">
         <button
           type="submit"
-          disabled={envoi}
+          disabled={envoi || !turnstile.token}
           className="h-11 border border-[#111113] bg-[#111113] px-6 text-[11px] uppercase tracking-[.14em] text-white transition-opacity hover:opacity-85 disabled:opacity-40"
         >
           {envoi ? 'Envoi…' : 'Envoyer mon avis'}

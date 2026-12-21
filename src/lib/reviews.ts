@@ -54,7 +54,11 @@ export interface ReviewReceipt {
   message: string
 }
 
-export async function submitReview(productId: string, draft: ReviewDraft): Promise<ReviewReceipt> {
+export async function submitReview(
+  productId: string,
+  draft: ReviewDraft,
+  turnstileToken: string,
+): Promise<ReviewReceipt> {
   const accessToken = getOrderAccessToken(draft.orderNumber)
   if (!accessToken) {
     // Message rédigé pour qui vient d’ouvrir la page sur un autre appareil :
@@ -68,6 +72,7 @@ export async function submitReview(productId: string, draft: ReviewDraft): Promi
       method: 'POST',
       headers: { 'X-Order-Access-Token': accessToken },
       body: JSON.stringify({
+        turnstileToken,
         orderNumber: draft.orderNumber,
         author: draft.author.trim(),
         rating: draft.rating,

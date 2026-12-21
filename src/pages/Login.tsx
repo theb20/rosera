@@ -1,14 +1,16 @@
 import { useEffect, useState, type FormEvent } from 'react'
 import { Link, Navigate, useLocation, useNavigate, useSearchParams } from 'react-router-dom'
-import { SiGoogle } from 'react-icons/si'
+import { SiFacebook, SiGoogle } from 'react-icons/si'
 import Logo from '../components/Logo'
 import Seo from '../components/Seo'
+import TurnstileWidget from '../components/TurnstileWidget'
 import { ROUTES } from '../routes'
 import { AUTH_VISUALS, AUTH_VISUAL_INTERVAL, AUTH_VISUAL_POSITION } from '../data/auth'
 import { SHOP } from '../config'
 import { useAccount } from '../context/AccountContext'
 import { PASSWORD_MIN, messageLisible } from '../lib/account'
-import { googleSignInAvailable, messageGoogle } from '../lib/googleSignIn'
+import { googleSignInAvailable, messageFacebook, messageGoogle } from '../lib/googleSignIn'
+import { useTurnstile } from '../lib/useTurnstile'
 
 const CHAMP =
   'h-[var(--auth-field)] w-full border-b border-b-[#f5f5f6] px-4 text-sm text-[#2a2a2e] outline-none transition-colors placeholder:text-[#d9d9de] focus:border-[#6b6b73]'
@@ -111,6 +113,7 @@ export default function Login() {
   const [envoi, setEnvoi] = useState(false)
 
   const compte = useAccount()
+  const turnstile = useTurnstile()
   const navigate = useNavigate()
   const location = useLocation()
   useEffect(() => {
@@ -140,12 +143,36 @@ export default function Login() {
     setNotice('')
     setEnvoi(true)
     try {
-      await compte.signinWithGoogle()
+      if (!turnstile.token) {
+        setErreur('Veuillez effectuer la vérification anti-bot.')
+        return
+      }
+      await compte.signinWithGoogle(turnstile.token)
       navigate(destination, { replace: true })
     } catch (cause) {
       setErreur(messageGoogle(cause))
     } finally {
       setEnvoi(false)
+      turnstile.reset()
+    }
+  }
+
+  const avecFacebook = async () => {
+    setErreur('')
+    setNotice('')
+    setEnvoi(true)
+    try {
+      if (!turnstile.token) {
+        setErreur('Veuillez effectuer la vérification anti-bot.')
+        return
+      }
+      await compte.signinWithFacebook(turnstile.token)
+      navigate(destination, { replace: true })
+    } catch (cause) {
+      setErreur(messageFacebook(cause))
+    } finally {
+      setEnvoi(false)
+      turnstile.reset()
     }
   }
 
@@ -161,18 +188,23 @@ export default function Login() {
       setErreur(`Le mot de passe doit faire au moins ${PASSWORD_MIN} caractères.`)
       return
     }
+    if (!turnstile.token) {
+      setErreur('Veuillez effectuer la vérification anti-bot.')
+      return
+    }
     setEnvoi(true)
     try {
       if (signup) {
-        await compte.signup({ email, password, firstName, lastName, phone })
+        await compte.signup({ email, password, firstName, lastName, phone, turnstileToken: turnstile.token })
       } else {
-        await compte.signin(email, password)
+        await compte.signin(email, password, turnstile.token)
       }
       navigate(destination, { replace: true })
     } catch (cause) {
       setErreur(messageLisible(cause))
     } finally {
       setEnvoi(false)
+      turnstile.reset()
     }
   }
 
@@ -226,13 +258,16 @@ export default function Login() {
               <Logo variant="wordmark" tone="rose" size={70} mobileSize={52} asLink={false} />
             </div>
 
-            <h1 className="mt-[var(--auth-gap)] dancing text-center text-[26px] font-normal text-[#2a2a2e] lg:mt-0 lg:text-[36px]">
+            <h1 className=" mt-[var(--auth-gap)] dancing text-center text-[120%] text-nowrap font-normal text-[#2a2a2e] lg:mt-0 lg:text-[26px]">
               {signup ? `Bienvenue chez Rosera` : 'Content de vous revoir'}
             </h1>
             <p className="mt-2 text-center text-sm text-[#6b6b73]">
               {signup ? 'Créez votre compte pour commencer.' : 'Connectez-vous à votre compte.'}
             </p>
 
+            <div className="mt-[var(--auth-gap)]">
+              <TurnstileWidget onToken={turnstile.setToken} resetKey={turnstile.resetKey} />
+            </div>
             <div className="mt-[var(--auth-gap)] flex flex-col gap-2.5">
               <ProviderButton
                 icon={SiGoogle}
@@ -242,7 +277,17 @@ export default function Login() {
                     ? void avecGoogle()
                     : setNotice('La connexion Google n’est pas configurée sur ce site.')
                 }
-                disabled={envoi}
+                disabled={envoi || !turnstile.token}
+              />
+              <ProviderButton
+                icon={SiFacebook}
+                label={signup ? 'S’inscrire avec Facebook' : 'Continuer avec Facebook'}
+                onClick={() =>
+                  googleSignInAvailable()
+                    ? void avecFacebook()
+                    : setNotice('La connexion Facebook n’est pas configurée sur ce site.')
+                }
+                disabled={envoi || !turnstile.token}
               />
             </div>
 
@@ -344,7 +389,7 @@ export default function Login() {
 
               <button
                 type="submit"
-                disabled={envoi}
+                disabled={envoi || !turnstile.token}
                 className="mt-4 h-[var(--auth-field)] w-full bg-[#111113] text-sm font-medium text-white transition-colors hover:bg-[#2a2a2e] disabled:opacity-60"
               >
                 {envoi

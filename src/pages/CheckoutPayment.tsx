@@ -5,6 +5,7 @@ import Seo from '../components/Seo'
 import CheckoutShell from '../components/checkout/CheckoutShell'
 import OrderRecap from '../components/checkout/OrderRecap'
 import PaymentPicker from '../components/checkout/PaymentPicker'
+import TurnstileWidget from '../components/TurnstileWidget'
 import { BOX, CARD, FOCUS, H2, LABEL, SOLID } from '../components/cart/tokens'
 import { useCart } from '../context/CartContext'
 import { PROMO_CODES } from '../data/cartConfig'
@@ -23,6 +24,7 @@ import {
   type CheckoutData,
 } from '../lib/checkout'
 import { placeOrder } from '../lib/orders'
+import { useTurnstile } from '../lib/useTurnstile'
 import { track } from '../lib/analytics'
 import { ROUTES } from '../routes'
 
@@ -40,6 +42,7 @@ export default function CheckoutPayment() {
   const [submitted, setSubmitted] = useState(false)
   const [sending, setSending] = useState(false)
   const [orderError, setOrderError] = useState('')
+  const turnstile = useTurnstile()
   /**
    * Commande déjà enregistrée. Vider le panier fait repasser cette page par
    * un rendu où il est vide : sans ce drapeau, la garde ci-dessous renverrait
@@ -86,12 +89,16 @@ export default function CheckoutPayment() {
       setOrderError('Les codes promotionnels ne sont pas encore configurés côté serveur. Retirez le code dans le panier pour envoyer votre demande.')
       return
     }
+    if (!turnstile.token) {
+      setOrderError('Veuillez effectuer la vérification anti-bot.')
+      return
+    }
 
     setSending(true)
     setOrderError('')
     const window = method && !method.pickup ? deliveryWindow(method) : null
     try {
-      const result = await placeOrder({
+      const result = await placeOrder(turnstile.token, {
         contact: data.contact,
         shippingAddress: method?.pickup ? null : data.shippingAddress,
         shippingMethod: method ? { id: method.id, label: method.label } : null,
@@ -117,6 +124,7 @@ export default function CheckoutPayment() {
           shipping: totals.shipping,
           fee: totals.fee,
           total: totals.total,
+          vat: totals.vat,
           points: totals.points,
         },
         deliveryWindow: window ? [window[0].toISOString(), window[1].toISOString()] : null,
@@ -132,6 +140,7 @@ export default function CheckoutPayment() {
       setOrderError(error instanceof Error ? error.message : 'La demande de commande n’a pas pu être enregistrée.')
     } finally {
       setSending(false)
+      turnstile.reset()
     }
   }
 
@@ -243,14 +252,17 @@ export default function CheckoutPayment() {
             fee={fee}
             feeLabel={payment ? `Frais · ${payment.label}` : 'Frais de paiement'}
             action={
-              <button
-                type="button"
-                onClick={submit}
-                disabled={blocage !== null || sending}
-                className={`${SOLID} ${FOCUS}`}
-              >
-                {sending ? 'Enregistrement…' : 'Envoyer la demande'}
-              </button>
+              <div className="grid gap-3">
+                <TurnstileWidget onToken={turnstile.setToken} resetKey={turnstile.resetKey} />
+                <button
+                  type="button"
+                  onClick={submit}
+                  disabled={blocage !== null || sending || !turnstile.token}
+                  className={`${SOLID} ${FOCUS}`}
+                >
+                  {sending ? 'Enregistrement…' : 'Envoyer la demande'}
+                </button>
+              </div>
             }
           />
           {blocage && (

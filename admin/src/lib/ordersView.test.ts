@@ -18,7 +18,7 @@ const order = (overrides: Partial<Order>): Order => ({
   samples: [],
   gift: { wrap: false, message: '', hidePrices: false },
   promo: null,
-  totals: { subtotal: 1000, discount: 0, giftWrap: 0, shipping: 0, fee: 0, total: 1000, points: 0 },
+  totals: { subtotal: 1000, discount: 0, giftWrap: 0, shipping: 0, fee: 0, total: 1000, vat: 0, points: 0 },
   deliveryWindow: null,
   currency: 'XOF',
   ...overrides,

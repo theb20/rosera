@@ -74,9 +74,9 @@ export default function OrderRecap({
       {open && (
         <ul className="mt-4 flex flex-col gap-4 border-t border-[#f5f5f6] pt-4">
           {lines.map((line) => (
-            <li key={line.key} className="flex items-start gap-3">
-              <ProductThumb product={line.product} className="h-[72px] w-[48px] shrink-0" />
-              <div className="min-w-0 flex-1">
+            <li key={line.key} className="grid grid-cols-[64px_minmax(0,1fr)_auto] items-start gap-3 max-[420px]:grid-cols-[56px_minmax(0,1fr)]">
+              <ProductThumb product={line.product} className="h-[84px] w-[64px] shrink-0 max-[420px]:h-[74px] max-[420px]:w-[56px]" />
+              <div className="min-w-0">
                 <p className="text-[12px] uppercase tracking-grotesk text-black">{line.product.brand}</p>
                 <p className="mt-0.5 text-[13px] leading-snug text-texte-gris">{line.product.name}</p>
                 <p className="mt-1 text-[12px] text-texte-gris">
@@ -84,7 +84,7 @@ export default function OrderRecap({
                   {line.engraving ? ` · Gravure « ${line.engraving} »` : ''}
                 </p>
               </div>
-              <p className="shrink-0 text-[13px] font-medium text-black">{formatPrice(line.lineTotal)}</p>
+              <p className="shrink-0 text-right text-[13px] font-medium text-black max-[420px]:col-start-2">{formatPrice(line.lineTotal)}</p>
             </li>
           ))}
           {samples.map((sample) => (

@@ -2,8 +2,10 @@ import { useState, type FormEvent } from 'react'
 import { Link } from 'react-router-dom'
 import Logo from '../components/Logo'
 import Seo from '../components/Seo'
+import TurnstileWidget from '../components/TurnstileWidget'
 import { ROUTES } from '../routes'
 import { messageReset, requestPasswordReset } from '../lib/account'
+import { useTurnstile } from '../lib/useTurnstile'
 
 const CHAMP =
   'h-[var(--auth-field)] w-full border-b border-b-[#f5f5f6] px-4 text-sm text-[#2a2a2e] outline-none transition-colors placeholder:text-[#d9d9de] focus:border-[#6b6b73]'
@@ -14,18 +16,24 @@ export default function PasswordForgot() {
   const [notice, setNotice] = useState('')
   const [erreur, setErreur] = useState('')
   const [envoi, setEnvoi] = useState(false)
+  const turnstile = useTurnstile()
 
   const soumettre = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault()
     setErreur('')
     setNotice('')
+    if (!turnstile.token) {
+      setErreur('Veuillez effectuer la vérification anti-bot.')
+      return
+    }
     setEnvoi(true)
     try {
-      setNotice(await requestPasswordReset(email))
+      setNotice(await requestPasswordReset(email, turnstile.token))
     } catch (cause) {
       setErreur(messageReset(cause))
     } finally {
       setEnvoi(false)
+      turnstile.reset()
     }
   }
 
@@ -65,6 +73,9 @@ export default function PasswordForgot() {
             className={CHAMP}
           />
 
+          <div className="mt-5">
+            <TurnstileWidget onToken={turnstile.setToken} resetKey={turnstile.resetKey} />
+          </div>
           {erreur && (
             <p role="alert" className="mt-4 rounded-lg bg-[#fbeef2] px-4 py-3 text-center text-xs text-[#b11c47]">
               {erreur}
@@ -78,7 +89,7 @@ export default function PasswordForgot() {
 
           <button
             type="submit"
-            disabled={envoi}
+            disabled={envoi || !turnstile.token}
             className="mt-5 h-[var(--auth-field)] w-full bg-[#111113] text-sm font-medium text-white transition-colors hover:bg-[#2a2a2e] disabled:opacity-60"
           >
             {envoi ? 'Envoi…' : 'Recevoir un lien'}

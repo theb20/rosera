@@ -16,7 +16,7 @@ func TestOpenAppliesRelationalSchema(t *testing.T) {
 	}
 	defer db.Close()
 
-	for _, table := range []string{"products", "brands", "categories", "customers", "orders", "order_items", "payments", "stock_movements", "order_status_history", "audit_events", "operations_records", "admin_sessions", "notifications", "expenses", "site_content", "carts", "email_templates", "email_template_versions", "canva_oauth_states", "canva_connections"} {
+	for _, table := range []string{"products", "brands", "categories", "customers", "customer_auth_identities", "orders", "order_items", "payments", "stock_movements", "order_status_history", "audit_events", "operations_records", "admin_sessions", "notifications", "expenses", "site_content", "carts", "email_templates", "email_template_versions", "canva_oauth_states", "canva_connections"} {
 		var count int
 		if err := db.QueryRow(`SELECT count(*) FROM sqlite_master WHERE type='table' AND name=?`, table).Scan(&count); err != nil {
 			t.Fatal(err)

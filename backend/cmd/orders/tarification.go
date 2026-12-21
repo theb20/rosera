@@ -91,7 +91,8 @@ func confirmerTarification(db *database.DB, w http.ResponseWriter, r *http.Reque
 		httpx.Error(w, http.StatusBadRequest, "the discount exceeds the order subtotal")
 		return
 	}
-	total := sousTotal - remise + livraison + frais
+	baseTtc := sousTotal - remise + livraison + frais
+	total, vat := montantAvecTVA(baseTtc)
 
 	var order Order
 	if err := json.Unmarshal([]byte(payload), &order); err != nil {
@@ -104,6 +105,7 @@ func confirmerTarification(db *database.DB, w http.ResponseWriter, r *http.Reque
 	order.Totals.Shipping = livraison
 	order.Totals.Fee = frais
 	order.Totals.Total = total
+	order.Totals.Vat = vat
 	order.PricingStatus = "confirmed"
 	order.Status = "confirmee"
 	normalizeOrder(&order)
@@ -152,9 +154,9 @@ func confirmerTarification(db *database.DB, w http.ResponseWriter, r *http.Reque
 		return
 	}
 	if _, err := tx.ExecContext(r.Context(),
-		`UPDATE orders SET discount=?,shipping=?,fee=?,total=?,pricing_status='confirmed',
+		`UPDATE orders SET discount=?,shipping=?,fee=?,total=?,vat=?,pricing_status='confirmed',
 		 status='confirmee',stock_reserved=?,payload_json=? WHERE id=?`,
-		remise, livraison, frais, total, reserved, nouveauPayload, id); err != nil {
+		remise, livraison, frais, total, vat, reserved, nouveauPayload, id); err != nil {
 		log.Printf("update pricing for %s: %v", number, err)
 		httpx.Error(w, http.StatusInternalServerError, "could not save the price")
 		return

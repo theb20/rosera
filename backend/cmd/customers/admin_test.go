@@ -1,6 +1,7 @@
 package main
 
 import (
+	"context"
 	"encoding/json"
 	"fmt"
 	"net/http"
@@ -11,6 +12,7 @@ import (
 	"time"
 
 	"github.com/theb20/rosera/backend/internal/database"
+	"github.com/theb20/rosera/backend/internal/turnstile"
 )
 
 // bancAdmin monte le service avec un service d'authentification simulé qui
@@ -43,7 +45,9 @@ func bancAdmin(t *testing.T) (*database.DB, http.Handler) {
 	mux.HandleFunc(resetPath, motDePasse(db))
 	mux.HandleFunc(resetPath+"/", motDePasse(db))
 	mux.HandleFunc(customersPath+"/", customerByID(db))
-	return db, mux
+	return db, turnstile.WithVerifier(mux, turnstile.VerifierFunc(func(context.Context, string, string) error {
+		return nil
+	}))
 }
 
 func appel(t *testing.T, mux http.Handler, methode, chemin, corps string) *httptest.ResponseRecorder {
@@ -154,7 +158,7 @@ func TestBlockingAnAccountEndsItsSessionsAndRefusesSignIn(t *testing.T) {
 		t.Fatalf("la session d'une cliente bloquée vaut encore: %d", apres.Code)
 	}
 
-	reconnexion := post(t, mux.(*http.ServeMux), sessionsPath,
+	reconnexion := post(t, mux, sessionsPath,
 		`{"email":"awa@example.test","password":"motdepasse-long"}`)
 	if reconnexion.Code != http.StatusForbidden {
 		t.Fatalf("connexion d'un compte bloqué = %d, attendu 403: %s",
@@ -166,7 +170,7 @@ func TestBlockingAnAccountEndsItsSessionsAndRefusesSignIn(t *testing.T) {
 		`{"statut":"actif"}`); r.Code != http.StatusOK {
 		t.Fatalf("déblocage: %d %s", r.Code, r.Body.String())
 	}
-	reprise := post(t, mux.(*http.ServeMux), sessionsPath,
+	reprise := post(t, mux, sessionsPath,
 		`{"email":"awa@example.test","password":"motdepasse-long"}`)
 	if reprise.Code != http.StatusOK {
 		t.Fatalf("connexion après déblocage = %d: %s", reprise.Code, reprise.Body.String())
@@ -587,7 +591,7 @@ func TestClosingSessionsLeavesTheAccountUsable(t *testing.T) {
 		t.Fatalf("la session tient encore: %d", reponse.Code)
 	}
 	// Le compte, lui, répond toujours.
-	reprise := post(t, mux.(*http.ServeMux), sessionsPath,
+	reprise := post(t, mux, sessionsPath,
 		`{"email":"awa@example.test","password":"motdepasse-long"}`)
 	if reprise.Code != http.StatusOK {
 		t.Fatalf("le compte a été abîmé: %d %s", reprise.Code, reprise.Body.String())
