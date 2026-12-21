@@ -139,7 +139,7 @@ describe('product catalog loading', () => {
     const products = await fetchHomepageProducts()
     const requestedUrl = String(fetchMock.mock.calls[0][0])
 
-    expect(requestedUrl).toContain('/v1/catalog/products?view=home&fields=')
+    expect(requestedUrl).toContain('/v1/catalog/products?view=home&limit=32&fields=')
     expect(products[0].images).toEqual(['https://cdn.example/thumbnail.webp'])
     expect(products[0].id).toBe('homepage-product')
   })

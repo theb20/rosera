@@ -490,7 +490,8 @@ func TestHomepageProductViewSelectsDisplayedGroups(t *testing.T) {
 	for _, product := range records {
 		payload, err := json.Marshal(map[string]any{
 			"id": product.id, "name": product.name, "category": product.category,
-			"isBestSeller": product.bestSeller,
+			"isBestSeller": product.bestSeller, "images": []string{"/imgs/" + product.id + ".webp"},
+			"description": strings.Repeat("long product description ", 100),
 		})
 		if err != nil {
 			t.Fatal(err)
@@ -504,24 +505,45 @@ func TestHomepageProductViewSelectsDisplayedGroups(t *testing.T) {
 	mux := http.NewServeMux()
 	mux.HandleFunc(productPath, products(db))
 	response := httptest.NewRecorder()
-	mux.ServeHTTP(response, httptest.NewRequest(http.MethodGet, productPath+"?view=home&fields=id", nil))
+	mux.ServeHTTP(response, httptest.NewRequest(http.MethodGet,
+		productPath+"?view=home&limit=6&fields=id,name,thumbnail", nil))
 	if response.Code != http.StatusOK {
 		t.Fatalf("homepage products status=%d body=%s", response.Code, response.Body.String())
 	}
 	var result struct {
-		Items []map[string]string `json:"items"`
-		Total int                 `json:"total"`
+		Items   []map[string]json.RawMessage `json:"items"`
+		Total   int                          `json:"total"`
+		Limit   int                          `json:"limit"`
+		HasMore bool                         `json:"hasMore"`
 	}
 	if err := json.Unmarshal(response.Body.Bytes(), &result); err != nil {
 		t.Fatal(err)
 	}
-	if result.Total != 10 || len(result.Items) != 10 {
-		t.Fatalf("homepage returned %d products, want 10: %s", len(result.Items), response.Body.String())
+	if result.Total != 10 || result.Limit != 6 || !result.HasMore || len(result.Items) != 6 {
+		t.Fatalf("homepage returned %d of %d products, want 6 of 10: %s",
+			len(result.Items), result.Total, response.Body.String())
 	}
 	for _, item := range result.Items {
-		if item["id"] == "other" {
+		if len(item) != 3 || len(item["description"]) != 0 || len(item["images"]) != 0 {
+			t.Fatalf("homepage returned unrequested product fields: %s", response.Body.String())
+		}
+		var id string
+		if err := json.Unmarshal(item["id"], &id); err != nil {
+			t.Fatal(err)
+		}
+		if id == "other" {
 			t.Fatalf("unrendered product was included: %s", response.Body.String())
 		}
+	}
+	if response.Body.Len() >= 2_000 {
+		t.Fatalf("projected homepage response is unexpectedly large: %d bytes", response.Body.Len())
+	}
+
+	invalidPage := httptest.NewRecorder()
+	mux.ServeHTTP(invalidPage, httptest.NewRequest(http.MethodGet,
+		productPath+"?view=home&page=2&limit=6&fields=id", nil))
+	if invalidPage.Code != http.StatusBadRequest {
+		t.Fatalf("homepage page status=%d, want %d", invalidPage.Code, http.StatusBadRequest)
 	}
 }
 

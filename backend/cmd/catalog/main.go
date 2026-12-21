@@ -615,30 +615,35 @@ func products(db *database.DB) http.HandlerFunc {
 				httpx.Error(w, http.StatusBadRequest, "invalid product view")
 				return
 			}
-			if view == "home" && paginated {
-				httpx.Error(w, http.StatusBadRequest, "homepage product view cannot be paginated")
+			if view == "home" && r.URL.Query().Get("page") != "" {
+				httpx.Error(w, http.StatusBadRequest, "homepage product view cannot use a page")
 				return
 			}
 			if view == "home" && includeInactive {
 				httpx.Error(w, http.StatusBadRequest, "homepage product view cannot include inactive products")
 				return
 			}
+			homepageLimit := 32
+			if view == "home" && paginated {
+				homepageLimit = limit
+			}
 
 			where := " WHERE active = 1"
 			if includeInactive {
 				where = ""
 			}
+			paginateQuery := paginated && view != "home"
 			var total int
 			if err := db.QueryRowContext(r.Context(), `SELECT COUNT(*) FROM products`+where).Scan(&total); err != nil {
 				httpx.Error(w, http.StatusInternalServerError, "could not count products")
 				return
 			}
 			query := `SELECT payload_json FROM products` + where + ` ORDER BY name COLLATE NOCASE,id COLLATE NOCASE`
-			if paginated {
+			if paginateQuery {
 				query += ` LIMIT ? OFFSET ?`
 			}
 			var rows *sql.Rows
-			if paginated {
+			if paginateQuery {
 				rows, err = db.QueryContext(r.Context(), query, limit, (page-1)*limit)
 			} else {
 				rows, err = db.QueryContext(r.Context(), query)
@@ -668,6 +673,9 @@ func products(db *database.DB) http.HandlerFunc {
 					return
 				}
 				total = len(items)
+				if len(items) > homepageLimit {
+					items = items[:homepageLimit]
+				}
 			}
 			if len(fields) > 0 {
 				for index, item := range items {

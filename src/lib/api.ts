@@ -99,7 +99,7 @@ function normalizeProducts(products: Product[]): Product[] {
 
 export async function fetchHomepageProducts(): Promise<Product[]> {
   const body = await apiRequest<{ items?: HomepageProduct[] }>(
-    `/v1/catalog/products?view=home&fields=${encodeURIComponent(HOMEPAGE_PRODUCT_FIELDS)}`,
+    `/v1/catalog/products?view=home&limit=32&fields=${encodeURIComponent(HOMEPAGE_PRODUCT_FIELDS)}`,
   )
   if (!Array.isArray(body.items)) {
     throw new Error('Réponse des produits de la page d’accueil invalide')
