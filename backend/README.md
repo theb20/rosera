@@ -562,6 +562,37 @@ Le bouton « Vérifier maintenant » du back-office et l’horloge appellent la
 même fonction : la seule différence entre « la gérante clique » et « il est
 deux heures du matin » ne doit pas être une différence de code.
 
+### Éprouver la chaîne sans compte marchand
+
+```sh
+./scripts/essai-paiement/essai.sh          # ~15 s
+./scripts/essai-paiement/essai.sh --tout   # ~95 s, l’horloge comprise
+```
+
+Le script lance le **vrai** service des commandes et la **vraie** passerelle
+d’entrée contre une fausse passerelle GeniusPay, et vérifie une quarantaine de
+points. Aucune clé n’est nécessaire et aucun appel ne sort de la machine.
+
+Il couvre ce que les tests Go ne peuvent pas couvrir, c’est-à-dire les trois
+endroits où la panne est silencieuse :
+
+- **la configuration** — une clé dans la mauvaise variable, et le service
+  démarre « éteint » sans que personne ne le remarque avant la première
+  cliente ;
+- **le proxy** — la signature des rappels porte sur le corps brut. Un
+  intermédiaire qui le réencode fait rejeter *chaque* paiement, et le symptôme
+  est muet : l’argent arrive chez le prestataire et n’apparaît jamais dans la
+  boutique ;
+- **l’horloge** — une boucle qui ne tourne pas ne se voit pas davantage, et
+  c’est elle qui rattrape les rappels perdus.
+
+La fausse passerelle sait aussi mal se comporter, parce que c’est là que tout
+se joue : couper la connexion en pleine création (le cas « incertain », qu’on
+ne rejoue jamais), régler un paiement sans prévenir la boutique (le webhook
+perdu), et émettre un rappel qui annonce un succès que l’API dément.
+
+À lancer avant chaque déploiement qui touche au paiement.
+
 ### L’écran du back-office
 
 Rubrique « Paiement en ligne ». Elle répond à la question que personne d’autre
