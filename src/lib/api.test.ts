@@ -14,6 +14,15 @@ describe('resolveMediaUrl', () => {
     expect(resolveMediaUrl('https://cdn.example/photo.jpg?a=1&amp;b=2'))
       .toBe('https://cdn.example/photo.jpg?a=1&b=2')
   })
+
+  // En production, `images.map(resolveMediaUrl)` passait l'index du tableau
+  // comme base d'API : « r.replace is not a function » faisait tomber toute
+  // la requête de catalogue dès qu'un produit portait une image téléversée.
+  it('ignore un second argument qui n’est pas une adresse', () => {
+    const resolues = ['/v1/catalog/media/2026-12/photo.avif'].map(resolveMediaUrl)
+    expect(resolues[0]).toMatch(/\/v1\/catalog\/media\/2026-12\/photo\.avif$/)
+    expect(resolues[0]).not.toMatch(/^0/)
+  })
 })
 
 describe('apiRequest', () => {

@@ -27,11 +27,21 @@ const API_BASE_URL = (
   import.meta.env.VITE_API_URL ?? (import.meta.env.PROD ? API_PRODUCTION : '')
 ).replace(/\/$/, '')
 
-export function resolveMediaUrl(source: string, apiBaseUrl = API_BASE_URL): string {
+/**
+ * Le second paramètre est un piège en `map()` : `images.map(resolveMediaUrl)`
+ * passe l’index du tableau, et `(0).replace` fait tomber toute la requête de
+ * catalogue. Il est donc normalisé plutôt que pris tel quel.
+ */
+export function resolveMediaUrl(source: string, apiBaseUrl: unknown = API_BASE_URL): string {
   const normalized = source.replace(/&amp;/g, '&')
   if (!normalized.startsWith('/v1/catalog/media/')) return normalized
-  return `${apiBaseUrl.replace(/\/$/, '')}${normalized}`
+  const base = typeof apiBaseUrl === 'string' ? apiBaseUrl : API_BASE_URL
+  return `${base.replace(/\/$/, '')}${normalized}`
 }
+
+/** `map()` ne doit jamais atteindre le second paramètre de resolveMediaUrl. */
+const resolveMediaUrls = (sources: string[]): string[] =>
+  sources.map((source) => resolveMediaUrl(source))
 
 export async function apiRequest<T>(path: string, init: RequestInit = {}): Promise<T> {
   const finishLoading = beginLoadingRequest()
@@ -92,7 +102,7 @@ const HOMEPAGE_PRODUCT_FIELDS = [
 function normalizeProducts(products: Product[]): Product[] {
   return products.map((product) => ({
     ...product,
-    images: product.images?.map(resolveMediaUrl),
+    images: product.images && resolveMediaUrls(product.images),
     story: product.story?.map((block) => ({ ...block, image: resolveMediaUrl(block.image) })),
   }))
 }
@@ -109,7 +119,7 @@ export async function fetchHomepageProducts(): Promise<Product[]> {
     description: product.description ?? '',
     images: thumbnail
       ? [resolveMediaUrl(thumbnail)]
-      : product.images?.map(resolveMediaUrl),
+      : product.images && resolveMediaUrls(product.images),
   }))
 }
 
