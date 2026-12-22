@@ -134,6 +134,19 @@ type Order struct {
 	PlacedAt        time.Time     `json:"placedAt"`
 	Currency        string        `json:"currency"`
 	DeliveryWindow  *[2]string    `json:"deliveryWindow"`
+	// PaiementEnLigneDisponible dit à la boutique si la passerelle est
+	// branchée. Sans clé GeniusPay, elle n'affiche pas de bouton « Payer »
+	// plutôt que d'en proposer un qui échoue : une cliente qui clique sur
+	// un bouton mort croit que la boutique est cassée, pas qu'une variable
+	// d'environnement manque.
+	//
+	// Le champ n'est jamais écrit dans payload_json: il est posé à la
+	// lecture, comme PricingStatus, parce qu'il dépend de la configuration
+	// du jour et non de la commande.
+	// omitempty: à la création, la commande est rangée telle quelle en base.
+	// Sans cela, un « false » du jour de la commande se figerait dans
+	// payload_json et survivrait au branchement de la passerelle.
+	PaiementEnLigneDisponible bool `json:"onlinePaymentAvailable,omitempty"`
 }
 
 func normalizeOrder(order *Order) {
@@ -346,7 +359,7 @@ func orderResource(db *database.DB, pass passerelle) http.HandlerFunc {
 		number := parts[0]
 		switch r.Method {
 		case http.MethodGet:
-			getOrder(db, w, r, number)
+			getOrder(db, pass, w, r, number)
 		case http.MethodPatch:
 			if !requireAdmin(w, r) {
 				return
@@ -1143,7 +1156,7 @@ func listOrders(db *database.DB, w http.ResponseWriter, r *http.Request) {
 	httpx.JSON(w, http.StatusOK, map[string]any{"items": items, "total": len(items)})
 }
 
-func getOrder(db *database.DB, w http.ResponseWriter, r *http.Request, number string) {
+func getOrder(db *database.DB, pass passerelle, w http.ResponseWriter, r *http.Request, number string) {
 	var id, payload, storedHash, pricingStatus string
 	err := db.QueryRowContext(r.Context(), `SELECT id,payload_json,lookup_token_hash,pricing_status FROM orders WHERE number=?`, number).
 		Scan(&id, &payload, &storedHash, &pricingStatus)
@@ -1172,6 +1185,7 @@ func getOrder(db *database.DB, w http.ResponseWriter, r *http.Request, number st
 		return
 	}
 	order.PricingStatus = pricingStatus
+	order.PaiementEnLigneDisponible = paiementEnLigneDisponible(pass)
 	normalizeOrder(&order)
 	order.StatusHistory, err = readOrderStatusHistory(r, db, id)
 	if err != nil {

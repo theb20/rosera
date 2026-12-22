@@ -630,3 +630,60 @@ func TestLaReconciliationEstReserveeALAdministration(t *testing.T) {
 		t.Fatalf("code = %d, attendu 401 %s", reponse.Code, reponse.Body.String())
 	}
 }
+
+// lireCommande relit une commande avec le jeton remis à la cliente.
+func lireCommande(t *testing.T, mux http.Handler, numero, jeton string) Order {
+	t.Helper()
+	requete := httptest.NewRequest(http.MethodGet, "/v1/orders/"+numero, nil)
+	requete.Header.Set("X-Order-Access-Token", jeton)
+	reponse := httptest.NewRecorder()
+	mux.ServeHTTP(reponse, requete)
+	if reponse.Code != http.StatusOK {
+		t.Fatalf("lecture de commande: %d %s", reponse.Code, reponse.Body.String())
+	}
+	var order Order
+	if err := json.Unmarshal(reponse.Body.Bytes(), &order); err != nil {
+		t.Fatal(err)
+	}
+	return order
+}
+
+// Sans clé GeniusPay, la commande dit à la boutique de ne rien proposer.
+//
+// C'est la règle qui tient tout le reste: le back-office annonce « la
+// boutique n'affiche pas de bouton Payer », et cette annonce doit être
+// vraie. Si ce champ remontait à true sans passerelle, la cliente
+// cliquerait sur un bouton qui échoue à tous les coups.
+func TestSansPasserelleLaCommandeNAnnoncePasLePaiementEnLigne(t *testing.T) {
+	_, mux := setupOrderAPI(t)
+	numero, jeton, _ := commandeAPayer(t, mux)
+	if order := lireCommande(t, mux, numero, jeton); order.PaiementEnLigneDisponible {
+		t.Fatal("la commande annonce le paiement en ligne sans passerelle configurée")
+	}
+}
+
+// Avec une passerelle active, le champ remonte et la boutique peut proposer.
+func TestAvecPasserelleLaCommandeAnnonceLePaiementEnLigne(t *testing.T) {
+	_, mux := setupOrderAPI(t, &faussePasserelle{})
+	numero, jeton, _ := commandeAPayer(t, mux)
+	if order := lireCommande(t, mux, numero, jeton); !order.PaiementEnLigneDisponible {
+		t.Fatal("la commande n’annonce pas le paiement en ligne malgré une passerelle active")
+	}
+}
+
+// Le champ n'est jamais écrit dans la commande rangée en base: il dépend de
+// la configuration du jour, pas de la commande. Le jour où l'on retire les
+// clés, les commandes déjà passées doivent cesser d'annoncer le paiement.
+func TestLaDisponibiliteNEstPasFigeeDansLaCommande(t *testing.T) {
+	db, mux := setupOrderAPI(t, &faussePasserelle{})
+	numero, jeton, _ := commandeAPayer(t, mux)
+	lireCommande(t, mux, numero, jeton)
+
+	var payload string
+	if err := db.QueryRow(`SELECT payload_json FROM orders WHERE number=?`, numero).Scan(&payload); err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(payload, "onlinePaymentAvailable") {
+		t.Fatalf("la disponibilité a été rangée en base: %s", payload)
+	}
+}

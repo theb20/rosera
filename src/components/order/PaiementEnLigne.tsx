@@ -37,7 +37,12 @@ export default function PaiementEnLigne({
   const regle = order.paymentStatus === 'paid' || order.paymentStatus === 'refunded'
   const prixArrete = order.pricingStatus === 'confirmed'
   const especes = order.paymentMethod?.id === 'especes'
-  if (!prixArrete || regle || especes || !accessToken) return null
+  // Sans passerelle configurée côté serveur, il n'y a pas de bouton du tout.
+  // Un bouton qui échoue à tous les coups se lit comme une boutique cassée :
+  // la cliente ne peut pas deviner qu'il ne manque qu'une clé, et elle
+  // abandonne au lieu d'attendre l'appel de la gérante.
+  const passerelleBranchee = order.onlinePaymentAvailable === true
+  if (!prixArrete || regle || especes || !accessToken || !passerelleBranchee) return null
 
   const solde = order.paymentStatus === 'partial'
 

@@ -82,6 +82,17 @@ type passerelle interface {
 	Configuration() geniuspay.Configuration
 }
 
+// paiementEnLigneDisponible dit si la passerelle peut encaisser.
+//
+// Deux cas se confondent volontairement ici: aucune passerelle construite
+// (le binaire a démarré sans clé) et une passerelle inactive. Du point de
+// vue de la cliente devant la page, c'est la même chose — il n'y a pas de
+// bouton — et distinguer les deux n'apprendrait rien à personne d'autre
+// que l'exploitant, qui le lit déjà dans le back-office.
+func paiementEnLigneDisponible(pass passerelle) bool {
+	return pass != nil && pass.Configuration().Active()
+}
+
 type demarrageRequest struct {
 	// Methode vide laisse GeniusPay présenter sa propre page, qui couvre
 	// Wave, Orange Money et MTN. C'est le cas normal: la boutique ne touche

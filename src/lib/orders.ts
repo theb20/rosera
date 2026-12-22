@@ -71,6 +71,15 @@ export interface Order {
   /** Fenêtre de livraison annoncée, au format ISO. */
   deliveryWindow: [string, string] | null
   currency: string
+  /**
+   * La passerelle de paiement est-elle branchée côté serveur.
+   *
+   * Absent des commandes mises en cache avant cette version, et des réponses
+   * d’un serveur plus ancien : on lit alors `false` et aucun bouton
+   * n’apparaît. C’est le bon défaut — proposer de payer quand on ne sait pas
+   * si l’on peut encaisser est la seule erreur qui coûte à la cliente.
+   */
+  onlinePaymentAvailable?: boolean
 }
 
 /**
@@ -133,6 +142,7 @@ function cachedServerOrder(value: unknown): Order | null {
       ? (raw.paymentStatus as PaymentStatus)
       : 'not_configured',
     statusHistory: Array.isArray(raw.statusHistory) ? (raw.statusHistory as OrderStatusEvent[]) : [],
+    onlinePaymentAvailable: raw.onlinePaymentAvailable === true,
   } as Order
 }
 
