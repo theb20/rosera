@@ -286,6 +286,31 @@ func (p Paiement) URLAPayer() string {
 	return p.URLPaiement
 }
 
+// retourAvecCommande ajoute « ?commande=<numéro> » à une adresse de retour.
+//
+// La configuration ne porte que la page (« …/commande/confirmation »), parce
+// qu'elle est la même pour toutes les commandes; le numéro, lui, change à
+// chaque paiement. Les deux se rejoignent donc ici, à la création.
+//
+// Une adresse illisible est renvoyée telle quelle plutôt qu'écartée: la
+// question « où revient la cliente » se règle dans la configuration, et la
+// taire ici produirait un retour silencieusement perdu.
+func retourAvecCommande(base, numero string) string {
+	base = strings.TrimSpace(base)
+	numero = strings.TrimSpace(numero)
+	if base == "" || numero == "" {
+		return base
+	}
+	adresse, err := url.Parse(base)
+	if err != nil {
+		return base
+	}
+	requete := adresse.Query()
+	requete.Set("commande", numero)
+	adresse.RawQuery = requete.Encode()
+	return adresse.String()
+}
+
 type enveloppe struct {
 	Succes bool            `json:"success"`
 	Data   json.RawMessage `json:"data"`
@@ -355,11 +380,15 @@ func (c *Client) Creer(ctx context.Context, demande Demande) (Paiement, error) {
 	if len(client) > 0 {
 		corps["customer"] = client
 	}
-	if c.config.URLSucces != "" {
-		corps["success_url"] = c.config.URLSucces
+	// Les deux adresses de retour portent le numéro de commande: la page de
+	// confirmation le lit dans « ?commande= » et n'a aucun autre moyen de
+	// savoir quelle commande afficher. Sans lui, la cliente qui revient de
+	// GeniusPay — ayant payé — tombe sur une page vide.
+	if u := retourAvecCommande(c.config.URLSucces, demande.NumeroOrdre); u != "" {
+		corps["success_url"] = u
 	}
-	if c.config.URLEchec != "" {
-		corps["error_url"] = c.config.URLEchec
+	if u := retourAvecCommande(c.config.URLEchec, demande.NumeroOrdre); u != "" {
+		corps["error_url"] = u
 	}
 
 	var paiement Paiement

@@ -6,6 +6,7 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
 	"strings"
 	"testing"
 	"time"
@@ -322,5 +323,59 @@ func TestUnTexteSansCleTraverseIntact(t *testing.T) {
 	texte := "le prestataire a refusé le montant"
 	if got := expurger(texte); got != texte {
 		t.Errorf("expurger a modifié un texte sans secret: %q", got)
+	}
+}
+
+func TestLesAdressesDeRetourPortentLeNumeroDeCommande(t *testing.T) {
+	// La page de confirmation lit le numéro dans « ?commande= » et n'a aucun
+	// autre moyen de savoir quoi afficher. Une adresse de retour nue renvoie
+	// donc sur une page vide une cliente qui vient de payer.
+	var corps string
+	client := clientVers(t, func(w http.ResponseWriter, r *http.Request) {
+		b, _ := io.ReadAll(r.Body)
+		corps = string(b)
+		_, _ = w.Write([]byte(`{"success":true,"data":{"reference":"MTX-1","status":"pending"}}`))
+	})
+	client.config.URLSucces = "https://rosera-by-skignas.web.app/commande/confirmation"
+	client.config.URLEchec = "https://rosera-by-skignas.web.app/commande/confirmation"
+	if _, err := client.Creer(context.Background(), Demande{
+		Reference: "pi_1", NumeroOrdre: "RO-77", Montant: 15000,
+	}); err != nil {
+		t.Fatalf("erreur: %v", err)
+	}
+	attendu := `https://rosera-by-skignas.web.app/commande/confirmation?commande=RO-77`
+	if !strings.Contains(corps, `"success_url":"`+attendu+`"`) {
+		t.Errorf("success_url sans numéro de commande: %s", corps)
+	}
+	if !strings.Contains(corps, `"error_url":"`+attendu+`"`) {
+		t.Errorf("error_url sans numéro de commande: %s", corps)
+	}
+}
+
+func TestLeNumeroDeCommandeSAjouteSansEcraserLaRequeteExistante(t *testing.T) {
+	// Une adresse de retour peut déjà porter ses propres paramètres — une
+	// source de campagne, un drapeau de langue. Les perdre changerait la
+	// page sur laquelle la cliente revient.
+	got := retourAvecCommande("https://exemple.test/retour?lang=fr", "RO-9")
+	adresse, err := url.Parse(got)
+	if err != nil {
+		t.Fatalf("adresse illisible: %v", err)
+	}
+	if adresse.Query().Get("lang") != "fr" {
+		t.Errorf("paramètre existant perdu: %q", got)
+	}
+	if adresse.Query().Get("commande") != "RO-9" {
+		t.Errorf("numéro de commande absent: %q", got)
+	}
+}
+
+func TestSansNumeroOuSansAdresseLeRetourResteIntact(t *testing.T) {
+	// Deux cas qui ne doivent surtout pas fabriquer « ?commande= » vide:
+	// GeniusPay recevrait une adresse que la page lirait comme un numéro.
+	if got := retourAvecCommande("https://exemple.test/retour", ""); got != "https://exemple.test/retour" {
+		t.Errorf("sans numéro, adresse modifiée: %q", got)
+	}
+	if got := retourAvecCommande("", "RO-9"); got != "" {
+		t.Errorf("sans adresse, retour fabriqué: %q", got)
 	}
 }
