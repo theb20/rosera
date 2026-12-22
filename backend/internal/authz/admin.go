@@ -90,7 +90,7 @@ var sectionsAdmin = []string{
 	"collections", "stock", "portefeuille", "avis", "fournisseurs", "livraison",
 	"paiements", "contenu", "comptabilite", "registre-financier", "seo",
 	"personnalisation", "paniers-abandonnes", "notifications", "sms", "emails", "rapports",
-	"integrations", "reglages", "utilisateurs", "journal",
+	"integrations", "reglages", "utilisateurs", "journal", "marchands",
 }
 
 func SectionsAdmin() []string {
@@ -216,6 +216,9 @@ func sectionsPourRequete(r *http.Request) []string {
 
 func sectionsPourChemin(path string) []string {
 	switch {
+	case strings.HasPrefix(path, "/v1/admin/merchant-accounts"),
+		strings.HasPrefix(path, "/v1/admin/merchant-catalogs"):
+		return []string{"marchands"}
 	case path == "/v1/admin/dashboard":
 		return []string{"dashboard", "statistiques"}
 	case strings.HasPrefix(path, "/v1/admin/utilisateurs"):

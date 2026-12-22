@@ -3,6 +3,7 @@ dist
 .env
 .env.*
 !.env.example
+!merchant-portal/.env.production
 !backend/.env.mail.example
 !backend/.env.paiement.example
 .DS_Store

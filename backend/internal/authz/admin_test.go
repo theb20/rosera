@@ -16,6 +16,8 @@ func TestSectionsPourCheminAssocieLesAPIAdminAuxModules(t *testing.T) {
 		{"/v1/operations/returns/ret-1/notes", []string{"retours"}},
 		{"/v1/catalog/admin-config/payment-methods", []string{"paiements"}},
 		{"/v1/admin/canva/oauth/start", []string{"emails", "integrations"}},
+		{"/v1/admin/merchant-accounts", []string{"marchands"}},
+		{"/v1/admin/merchant-catalogs/rev-1/publish", []string{"marchands"}},
 		{"/v1/admin/unknown", []string{"__unmapped__"}},
 	}
 	for _, test := range tests {
@@ -119,7 +121,7 @@ func TestPeutAccederAUneSectionRespecteLeRoleEtLaListe(t *testing.T) {
 }
 
 func TestSectionsAdminValidesRefuseLesValeursInconnuesEtLesDoublons(t *testing.T) {
-	if !SectionsAdminValides([]string{"integrations", "retours"}) {
+	if !SectionsAdminValides([]string{"integrations", "retours", "marchands"}) {
 		t.Fatal("known unique sections were rejected")
 	}
 	if SectionsAdminValides([]string{"integrations", "unknown"}) {

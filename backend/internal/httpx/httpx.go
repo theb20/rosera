@@ -69,21 +69,27 @@ func isRoseraPerfPreviewOrigin(origin string) bool {
 	}
 
 	host := parsed.Hostname()
-	const prefix = "rosera-by-skignas--perf-test-"
 	const suffix = ".web.app"
-	if host != strings.ToLower(host) || !strings.HasPrefix(host, prefix) || !strings.HasSuffix(host, suffix) {
+	if host != strings.ToLower(host) || !strings.HasSuffix(host, suffix) {
 		return false
 	}
-	channelHash := strings.TrimSuffix(strings.TrimPrefix(host, prefix), suffix)
-	if channelHash == "" {
-		return false
-	}
-	for _, char := range channelHash {
-		if (char < 'a' || char > 'z') && (char < '0' || char > '9') && char != '-' {
+
+	for _, prefix := range []string{"rosera-by-skignas--perf-test-", "marchandrosera--perf-test-"} {
+		if !strings.HasPrefix(host, prefix) {
+			continue
+		}
+		channelHash := strings.TrimSuffix(strings.TrimPrefix(host, prefix), suffix)
+		if channelHash == "" {
 			return false
 		}
+		for _, char := range channelHash {
+			if (char < 'a' || char > 'z') && (char < '0' || char > '9') && char != '-' {
+				return false
+			}
+		}
+		return true
 	}
-	return true
+	return false
 }
 
 func Health(name string) http.HandlerFunc {

@@ -31,6 +31,7 @@ const Sms = lazyPage(() => import('./pages/Sms'))
 const Emails = lazyPage(() => import('./pages/Emails'))
 const Fournisseurs = lazyPage(() => import('./pages/FeatureModules').then((m) => ({ default: m.Fournisseurs })))
 const Utilisateurs = lazyPage(() => import('./pages/Users'))
+const Marchands = lazyPage(() => import('./pages/Merchants'))
 const Comptabilite = lazyPage(() => import('./pages/Accounting'))
 const RegistreFinancier = lazyPage(() => import('./pages/FinancialLedger'))
 const Seo = lazyPage(() => import('./pages/Seo'))
@@ -187,6 +188,7 @@ export default function AdminApp() {
           <Route path="integrations" element={<Integrations />} />
           <Route path="reglages" element={<Settings />} />
           <Route path="utilisateurs" element={<Utilisateurs />} />
+          <Route path="marchands" element={<Marchands />} />
           <Route path="journal" element={<Journal />} />
           <Route path="*" element={<NotFound />} />
           </Route>

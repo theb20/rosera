@@ -27,6 +27,11 @@ const API_BASE_URL = (
   import.meta.env.VITE_API_URL ?? (import.meta.env.PROD ? API_PRODUCTION : '')
 ).replace(/\/$/, '')
 
+const MERCHANT_API_BASE_URL = (
+  import.meta.env.VITE_MERCHANT_API_URL ??
+  (import.meta.env.PROD ? '' : 'http://localhost:8089')
+).replace(/\/$/, '')
+
 export async function adminApi<T>(path: string, init: RequestInit = {}): Promise<T> {
   const headers = new Headers(init.headers)
   // FormData excepté : le navigateur doit poser lui-même son Content-Type,
@@ -42,6 +47,28 @@ export async function adminApi<T>(path: string, init: RequestInit = {}): Promise
   const response = await fetch(`${API_BASE_URL}${path}`, { ...init, headers })
   if (response.status === 204) return undefined as T
 
+  const body: unknown = await response.json().catch(() => null)
+  if (!response.ok) {
+    const message =
+      body && typeof body === 'object' && 'error' in body && typeof body.error === 'string'
+        ? body.error
+        : `API error (${response.status})`
+    throw Object.assign(new Error(message), { status: response.status })
+  }
+  return body as T
+}
+
+export async function merchantAdminApi<T>(path: string, init: RequestInit = {}): Promise<T> {
+  if (!MERCHANT_API_BASE_URL) {
+    throw new Error('VITE_MERCHANT_API_URL doit pointer vers le service marchand.')
+  }
+  const headers = new Headers(init.headers)
+  if (init.body && !headers.has('Content-Type')) headers.set('Content-Type', 'application/json')
+  const token = getAdminToken()
+  if (token) headers.set('Authorization', `Bearer ${token}`)
+
+  const response = await fetch(`${MERCHANT_API_BASE_URL}${path}`, { ...init, headers })
+  if (response.status === 204) return undefined as T
   const body: unknown = await response.json().catch(() => null)
   if (!response.ok) {
     const message =
