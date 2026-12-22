@@ -4,12 +4,14 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
 	"log"
 	"net"
 	"net/http"
 	"net/url"
 	"os"
+	"sort"
 	"strings"
 	"time"
 
@@ -101,23 +103,64 @@ func (client *Client) Verify(ctx context.Context, token, ip, expectedAction stri
 	}
 
 	var result struct {
-		Success  bool   `json:"success"`
-		Action   string `json:"action"`
-		Hostname string `json:"hostname"`
+		Success    bool     `json:"success"`
+		Action     string   `json:"action"`
+		Hostname   string   `json:"hostname"`
+		ErrorCodes []string `json:"error-codes"`
 	}
 	if err := json.NewDecoder(io.LimitReader(response.Body, 32<<10)).Decode(&result); err != nil {
 		return errors.New("could not decode Turnstile verification response")
 	}
 	if !result.Success {
+		// Les error-codes de Cloudflare distinguent une mauvaise clé secrete
+		// d'un jeton perime ; sans eux, une erreur de configuration est
+		// indiscernable d'un refus legitime.
+		if codes := codesLisibles(result.ErrorCodes); codes != "" {
+			return fmt.Errorf("%w (%s)", errInvalidToken, codes)
+		}
 		return errInvalidToken
 	}
 	if result.Action != expectedAction {
-		return errors.New("Cloudflare returned an unexpected Turnstile action")
+		return fmt.Errorf("Cloudflare returned an unexpected Turnstile action (attendu %q, recu %q)",
+			expectedAction, troncature(result.Action))
 	}
 	if _, ok := client.expectedHostnames[normalizeHostname(result.Hostname)]; !ok {
-		return errors.New("Cloudflare returned an unexpected Turnstile hostname")
+		return fmt.Errorf("Cloudflare returned an unexpected Turnstile hostname (recu %q, autorises %s)",
+			troncature(result.Hostname), strings.Join(client.hostnamesTries(), ","))
 	}
 	return nil
+}
+
+// codesLisibles assainit les error-codes avant journalisation : ils viennent
+// d'un tiers, et un journal n'est pas l'endroit ou recopier une chaine libre.
+func codesLisibles(codes []string) string {
+	retenus := make([]string, 0, len(codes))
+	for _, code := range codes {
+		if code = troncature(code); code != "" && validAction(strings.ReplaceAll(code, "-", "_")) {
+			retenus = append(retenus, code)
+		}
+		if len(retenus) == 4 {
+			break
+		}
+	}
+	return strings.Join(retenus, ",")
+}
+
+func troncature(valeur string) string {
+	valeur = strings.TrimSpace(valeur)
+	if len(valeur) > 64 {
+		return valeur[:64]
+	}
+	return valeur
+}
+
+func (client *Client) hostnamesTries() []string {
+	tries := make([]string, 0, len(client.expectedHostnames))
+	for hostname := range client.expectedHostnames {
+		tries = append(tries, hostname)
+	}
+	sort.Strings(tries)
+	return tries
 }
 
 func validAction(action string) bool {

@@ -2,6 +2,7 @@ package turnstile
 
 import (
 	"context"
+	"errors"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -128,5 +129,54 @@ func TestClientIPUsesForwardedIPOnlyFromPrivateProxy(t *testing.T) {
 	request.RemoteAddr = "198.51.100.5:8080"
 	if got := ClientIP(request); got != "198.51.100.5" {
 		t.Fatalf("ClientIP() trusted a forwarded header from a public peer: %q", got)
+	}
+}
+
+// Sans les error-codes de Cloudflare, une clé secrète erronée et un jeton
+// périmé produisent le même journal : le diagnostic en production devient
+// impossible. L'erreur doit donc les porter, assainis.
+func TestVerifyExposesCloudflareErrorCodesInTheError(t *testing.T) {
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		_, _ = io.WriteString(w, `{"success":false,"error-codes":["invalid-input-secret","<script>",`+
+			`"timeout-or-duplicate"]}`)
+	}))
+	defer server.Close()
+
+	verifier := NewWithClient("test-secret", server.URL, server.Client(), "rosera-beauty.com")
+	err := verifier.Verify(context.Background(), "jeton", "", "account")
+	if err == nil {
+		t.Fatal("Verify() error = nil, want an error")
+	}
+	if !errors.Is(err, errInvalidToken) {
+		t.Errorf("errors.Is(err, errInvalidToken) = false, err = %v", err)
+	}
+	for _, code := range []string{"invalid-input-secret", "timeout-or-duplicate"} {
+		if !strings.Contains(err.Error(), code) {
+			t.Errorf("l'erreur %q ne porte pas le code %q", err, code)
+		}
+	}
+	if strings.Contains(err.Error(), "<script>") {
+		t.Errorf("un code non assaini a été recopié dans l'erreur: %v", err)
+	}
+}
+
+// Un hostname refusé est presque toujours une variable TURNSTILE_HOSTNAMES
+// incomplète : l'erreur doit nommer ce qui était autorisé.
+func TestVerifyNamesAllowedHostnamesWhenRejecting(t *testing.T) {
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		_, _ = io.WriteString(w, `{"success":true,"action":"account","hostname":"essai.exemple.test"}`)
+	}))
+	defer server.Close()
+
+	verifier := NewWithClient("test-secret", server.URL, server.Client(),
+		"rosera-beauty.com", "rosera-by-skignas.web.app")
+	err := verifier.Verify(context.Background(), "jeton", "", "account")
+	if err == nil {
+		t.Fatal("Verify() error = nil, want an error")
+	}
+	for _, fragment := range []string{"essai.exemple.test", "rosera-beauty.com", "rosera-by-skignas.web.app"} {
+		if !strings.Contains(err.Error(), fragment) {
+			t.Errorf("l'erreur %q ne mentionne pas %q", err, fragment)
+		}
 	}
 }
