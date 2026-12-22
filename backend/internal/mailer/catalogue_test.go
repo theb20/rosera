@@ -72,7 +72,18 @@ func donneesDessai(gabarit string) any {
 		ActionURL: "https://rosera.test/produit/oud", ActionLabel: "Voir le produit",
 	}
 
+	catalogueMarchand := DonneesCatalogueMarchand{
+		Nom: "Awa Koné", Titre: "Votre catalogue n’a pas été validé",
+		SousTitre: "Voici pourquoi, et ce que vous pouvez faire.",
+		Message:   "la version 3 de votre catalogue n’a pas été retenue.",
+		Version:   3, Produits: 12,
+		Motif:     "Trois fiches n’ont pas de visuel et deux prix promo dépassent le prix de vente.",
+		ActionURL: "https://marchand.rosera.test", ActionLabel: "Ouvrir le portail marchand",
+	}
+
 	switch {
+	case strings.HasPrefix(gabarit, "catalogue-marchand-"):
+		return catalogueMarchand
 	case gabarit == "bienvenue":
 		return DonneesBienvenue{
 			Prenom: "Awa", Titre: "Bienvenue", SousTitre: "Votre espace est prêt.",

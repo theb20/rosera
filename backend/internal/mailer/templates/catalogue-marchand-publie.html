@@ -1,0 +1,62 @@
+{{- /*
+Corps du message « catalogue en ligne ».
+
+Court, parce qu'une bonne nouvelle n'a pas à se justifier. Le nombre de
+produits publiés est la seule donnée utile : c'est ce qu'un marchand
+vérifie d'abord, et un écart se voit immédiatement.
+*/ -}}
+{{ define "contenu" }}
+
+<tr>
+<td class="pad" style="padding:22px 28px 0;" bgcolor="#ffffff">
+<h1 style="margin:0;font-family:Arial,sans-serif;font-size:23px;line-height:1.2;font-weight:bold;color:#3a352f;">
+{{ .Data.Titre }}
+</h1>
+{{ if .Data.SousTitre }}
+<p style="margin:9px 0 0;font-family:Arial,sans-serif;font-size:12.5px;line-height:1.65;color:#5a524b;">
+{{ .Data.SousTitre }}
+</p>
+{{ end }}
+</td>
+</tr>
+
+{{ if .Data.Message }}
+<tr>
+<td class="pad" style="padding:18px 28px 0;" bgcolor="#ffffff">
+<p style="margin:0;font-family:Arial,sans-serif;font-size:12.5px;line-height:1.75;color:#5a524b;">
+{{ if .FirstName }}{{ .FirstName }}, {{ end }}{{ .Data.Message }}
+</p>
+</td>
+</tr>
+{{ end }}
+
+{{ if .Data.Produits }}
+<tr>
+<td class="pad" style="padding:18px 28px 0;" bgcolor="#ffffff">
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="width:100%;background:#f6f5f3;">
+<tr>
+<td style="padding:15px 17px;font-family:Arial,sans-serif;">
+<p style="margin:0 0 6px;font-size:9px;font-weight:bold;letter-spacing:2px;text-transform:uppercase;color:#9a9087;">
+Version {{ .Data.Version }}
+</p>
+<p style="margin:0;font-size:12px;line-height:1.7;color:#4a443e;">{{ .Data.Produits }} produit(s) en ligne sur la boutique.</p>
+</td>
+</tr>
+</table>
+</td>
+</tr>
+{{ end }}
+
+{{ if .Data.ActionURL }}
+<tr>
+<td class="pad" style="padding:20px 28px 26px;" bgcolor="#ffffff">
+<p style="margin:0;font-family:Arial,sans-serif;font-size:11.5px;line-height:1.7;">
+<a href="{{ .Data.ActionURL }}" style="color:#4a443e;text-decoration:underline;">
+{{ if .Data.ActionLabel }}{{ .Data.ActionLabel }}{{ else }}Ouvrir le portail marchand{{ end }}
+</a>
+</p>
+</td>
+</tr>
+{{ end }}
+
+{{ end }}

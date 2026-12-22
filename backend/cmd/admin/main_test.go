@@ -57,8 +57,8 @@ func TestEmailTemplateCatalogueRequiresAdminAndListsEmbeddedTemplates(t *testing
 	if err := json.Unmarshal(response.Body.Bytes(), &result); err != nil {
 		t.Fatal(err)
 	}
-	if result.Total != 18 || len(result.Items) != 18 {
-		t.Fatalf("catalogue contains %d templates (total %d), want 18", len(result.Items), result.Total)
+	if result.Total != 20 || len(result.Items) != 20 {
+		t.Fatalf("catalogue contains %d templates (total %d), want 20", len(result.Items), result.Total)
 	}
 	for _, item := range result.Items {
 		tags := make(map[string]bool, len(item.AvailableVariables))

@@ -61,6 +61,7 @@ func main() {
 	mux.HandleFunc(emailsPath, emails(db))
 	mux.HandleFunc(desabonnementPath, desabonnement(envoyeur))
 	mux.HandleFunc(webhookPath, webhookResend(db, envoyeur, env("RESEND_WEBHOOK_SECRET", "")))
+	mux.HandleFunc(marchandPath, decisionCatalogueMarchand(db, envoyeur, jetonServiceDepuisEnv()))
 	mux.HandleFunc("/v1/notifications", notificationCollection(db))
 	mux.HandleFunc("/v1/notifications/", notificationResource(db))
 

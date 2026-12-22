@@ -197,6 +197,13 @@ func (e *Envoyeur) contexteMessage(message Message) (contexte, error) {
 		ctx.Preheader = donnees.Preheader
 		ctx.ActionURL = donnees.ActionURL
 		ctx.ActionLabel = donnees.ActionLabel
+	case DonneesCatalogueMarchand:
+		ctx.FirstName = donnees.Nom
+		ctx.HeroTitle = donnees.Titre
+		ctx.HeroSubtitle = donnees.SousTitre
+		ctx.Preheader = donnees.Preheader
+		ctx.ActionURL = donnees.ActionURL
+		ctx.ActionLabel = donnees.ActionLabel
 	case DonneesSecurite:
 		ctx.FirstName = donnees.Prenom
 		ctx.HeroTitle = donnees.Titre

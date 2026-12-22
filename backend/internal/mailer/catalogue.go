@@ -48,6 +48,8 @@ func CatalogueGabarits() ([]GabaritCatalogue, error) {
 		{ID: "remboursement-partiel", Categorie: "Remboursement", Declencheur: "Remboursement partiel émis", Destinataire: "Adresse fournie pour la commande", Objet: "Un remboursement partiel vous a été émis — {numéro de commande}"},
 		{ID: "avis-publie", Categorie: "Avis produit", Declencheur: "Avis approuvé et publié", Destinataire: "Adresse associée à l’avis", Objet: "Votre avis est en ligne"},
 		{ID: "avis-refuse", Categorie: "Avis produit", Declencheur: "Avis refusé lors de la modération", Destinataire: "Adresse associée à l’avis", Objet: "Votre avis n’a pas été publié"},
+		{ID: "catalogue-marchand-refuse", Categorie: "Catalogue marchand", Declencheur: "Révision de catalogue refusée lors du contrôle", Destinataire: "Adresse du compte marchand", Objet: "Votre catalogue n’a pas été validé — version {numéro}"},
+		{ID: "catalogue-marchand-publie", Categorie: "Catalogue marchand", Declencheur: "Révision de catalogue publiée sur la boutique", Destinataire: "Adresse du compte marchand", Objet: "Votre catalogue est en ligne — version {numéro}"},
 	}
 
 	declares := make(map[string]struct{}, len(items))
@@ -133,6 +135,19 @@ func variablesPourGabarit(id string) []VariableGabarit {
 			{Tag: "{{.Data.ActionURL}}", Description: "Lien d’action ou de suivi de commande."},
 			{Tag: "{{.Data.ActionLabel}}", Description: "Libellé du bouton d’action."},
 			{Tag: "{{.Data.Image}}", Description: "Image principale facultative."},
+		}
+	case strings.HasPrefix(id, "catalogue-marchand-"):
+		specifique = []VariableGabarit{
+			{Tag: "{{.Data.Nom}}", Description: "Nom de l’enseigne marchande."},
+			{Tag: "{{.Data.Titre}}", Description: "Titre de l’e-mail."},
+			{Tag: "{{.Data.SousTitre}}", Description: "Sous-titre de l’e-mail."},
+			{Tag: "{{.Data.Preheader}}", Description: "Texte d’aperçu affiché par la messagerie."},
+			{Tag: "{{.Data.Message}}", Description: "Message de décision."},
+			{Tag: "{{.Data.Version}}", Description: "Numéro de la version de catalogue concernée."},
+			{Tag: "{{.Data.Motif}}", Description: "Note de contrôle justifiant le refus, le cas échéant."},
+			{Tag: "{{.Data.Produits}}", Description: "Nombre de produits publiés, le cas échéant."},
+			{Tag: "{{.Data.ActionURL}}", Description: "Lien vers le portail marchand."},
+			{Tag: "{{.Data.ActionLabel}}", Description: "Libellé du lien vers le portail marchand."},
 		}
 	case strings.HasPrefix(id, "avis-"):
 		specifique = []VariableGabarit{

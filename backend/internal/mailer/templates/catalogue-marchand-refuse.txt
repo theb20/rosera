@@ -1,0 +1,18 @@
+{{ .Data.Titre }}
+{{ if .Data.SousTitre }}
+{{ .Data.SousTitre }}
+{{ end }}
+{{- if .Data.Motif }}
+MOTIF INDIQUE PAR {{ if .ShopName }}{{ .ShopName }}{{ else }}ROSERA{{ end }}
+{{ .Data.Motif }}
+{{ end }}
+{{- if .Data.Message }}
+{{ if .FirstName }}{{ .FirstName }}, {{ end }}{{ .Data.Message }}
+{{ end }}
+CE QUE VOUS POUVEZ FAIRE
+- Corriger le brouillon : un nouveau brouillon reprenant vos produits vous attend dans le portail.
+- Soumettre a nouveau une fois les corrections faites. Le nombre de soumissions n'est pas limite.
+{{ if .Data.ActionURL }}
+{{ if .Data.ActionLabel }}{{ .Data.ActionLabel }}{{ else }}Ouvrir le portail marchand{{ end }} : {{ .Data.ActionURL }}
+{{ end }}
+{{ .ShopName }} — {{ .SiteURL }}

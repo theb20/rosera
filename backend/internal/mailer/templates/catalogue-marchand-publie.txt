@@ -1,0 +1,15 @@
+{{ .Data.Titre }}
+{{ if .Data.SousTitre }}
+{{ .Data.SousTitre }}
+{{ end }}
+{{- if .Data.Message }}
+{{ if .FirstName }}{{ .FirstName }}, {{ end }}{{ .Data.Message }}
+{{ end }}
+{{- if .Data.Produits }}
+VERSION {{ .Data.Version }}
+{{ .Data.Produits }} produit(s) en ligne sur la boutique.
+{{ end }}
+{{ if .Data.ActionURL }}
+{{ if .Data.ActionLabel }}{{ .Data.ActionLabel }}{{ else }}Ouvrir le portail marchand{{ end }} : {{ .Data.ActionURL }}
+{{ end }}
+{{ .ShopName }} — {{ .SiteURL }}

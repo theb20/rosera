@@ -430,6 +430,26 @@ func exempleMessage(template mailer.GabaritCatalogue, boutique mailer.Boutique) 
 				ActionURL: site + "/suivre-une-commande", ActionLabel: action,
 			},
 		}, nil
+	case strings.HasPrefix(template.ID, "catalogue-marchand-"):
+		titre, objetMarchand := "Catalogue en ligne", "Votre catalogue est en ligne — version 3"
+		sousTitreMarchand := "Votre version 3 est publiée sur la boutique."
+		message := "ceci est un exemple de mise en ligne envoyé depuis le back-office."
+		motif, produits := "", 12
+		if template.ID == "catalogue-marchand-refuse" {
+			titre, objetMarchand = "Catalogue non validé", "Votre catalogue n’a pas été validé — version 3"
+			sousTitreMarchand = "Voici pourquoi, et ce que vous pouvez faire."
+			message = "cet exemple montre le message adressé à un marchand après un refus de contrôle."
+			motif, produits = "Motif de démonstration : trois fiches sans visuel.", 0
+		}
+		return mailer.Message{
+			Gabarit: template.ID, Nom: "Awa", Objet: "[TEST] " + objetMarchand,
+			Donnees: mailer.DonneesCatalogueMarchand{
+				Nom: "Awa", Titre: titre, SousTitre: sousTitreMarchand,
+				Preheader: "E-mail de test ROSERA.", Message: message,
+				Version: 3, Motif: motif, Produits: produits,
+				ActionURL: site, ActionLabel: "Ouvrir le portail marchand",
+			},
+		}, nil
 	case strings.HasPrefix(template.ID, "avis-"):
 		titre, objetAvis, message := "Votre avis est en ligne", "Votre avis est en ligne", "Ceci est un avis d’essai envoyé depuis le back-office."
 		motif := ""
