@@ -27,9 +27,21 @@ const API_BASE_URL = (
   import.meta.env.VITE_API_URL ?? (import.meta.env.PROD ? API_PRODUCTION : '')
 ).replace(/\/$/, '')
 
+/**
+ * Service marchand : conteneur et base de donnees distincts du reste.
+ *
+ * Ecrit ici pour la meme raison que `API_PRODUCTION` : `admin/.gitignore`
+ * ignore `.env.*`, donc une construction faite ailleurs repartait sans
+ * adresse et le back-office levait « VITE_MERCHANT_API_URL doit pointer vers
+ * le service marchand » sur tous les ecrans d'examen des catalogues.
+ *
+ * ⚠️ A changer ici le jour ou le service marchand demenage.
+ */
+const MERCHANT_API_PRODUCTION = 'https://merchant-api-production-05ce563a.up.railway.app'
+
 const MERCHANT_API_BASE_URL = (
   import.meta.env.VITE_MERCHANT_API_URL ??
-  (import.meta.env.PROD ? '' : 'http://localhost:8089')
+  (import.meta.env.PROD ? MERCHANT_API_PRODUCTION : 'http://localhost:8089')
 ).replace(/\/$/, '')
 
 export async function adminApi<T>(path: string, init: RequestInit = {}): Promise<T> {
