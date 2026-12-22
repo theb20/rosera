@@ -253,7 +253,49 @@ func (db *DB) migrate(ctx context.Context) error {
 	if err := db.migrateVersion27(ctx); err != nil {
 		return err
 	}
-	return db.migrateVersion28(ctx)
+	if err := db.migrateVersion28(ctx); err != nil {
+		return err
+	}
+	return db.migrateVersion29(ctx)
+}
+
+// migrateVersion29 ajoute orders.vat aux bases antérieures à cette colonne.
+//
+// Elle avait été ajoutée à la liste de la migration 2, que les bases déjà en
+// version 2 ou plus ne rejouent jamais : toute commande y échouait sur
+// « table orders has no column named vat ».
+func (db *DB) migrateVersion29(ctx context.Context) error {
+	// La transaction est « immediate » : les services qui démarrent ensemble
+	// passent ici un par un, et la lecture de version se fait sous le verrou.
+	tx, err := db.BeginTx(ctx, nil)
+	if err != nil {
+		return fmt.Errorf("begin schema migration 29: %w", err)
+	}
+	defer tx.Rollback()
+
+	var version int
+	if err := tx.QueryRowContext(ctx, `SELECT COALESCE(MAX(version), 0) FROM schema_migrations`).Scan(&version); err != nil {
+		return fmt.Errorf("read schema version: %w", err)
+	}
+	if version >= 29 {
+		return nil
+	}
+	exists, err := hasColumn(ctx, tx, "orders", "vat")
+	if err != nil {
+		return err
+	}
+	if !exists {
+		if _, err := tx.ExecContext(ctx, `ALTER TABLE orders ADD COLUMN vat INTEGER NOT NULL DEFAULT 0 CHECK(vat >= 0)`); err != nil {
+			return fmt.Errorf("add orders.vat: %w", err)
+		}
+	}
+	if _, err := tx.ExecContext(ctx, `INSERT OR IGNORE INTO schema_migrations(version) VALUES (29)`); err != nil {
+		return fmt.Errorf("record schema migration 29: %w", err)
+	}
+	if err := tx.Commit(); err != nil {
+		return fmt.Errorf("commit schema migration 29: %w", err)
+	}
+	return nil
 }
 
 func (db *DB) migrateVersion2(ctx context.Context) error {
