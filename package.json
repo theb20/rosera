@@ -4,12 +4,14 @@
   "version": "0.1.0",
   "type": "module",
   "scripts": {
-    "dev": "vite",
-    "build": "vite build && node scripts/sitemap.mjs",
+    "dev": "infisical run --env=dev --path=/boutique -- vite",
+    "build": "infisical run --env=prod --path=/boutique -- sh -c 'vite build && node scripts/sitemap.mjs'",
     "preview": "vite preview",
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
-    "test:watch": "vitest"
+    "test:watch": "vitest",
+    "dev:local": "vite",
+    "build:local": "vite build && node scripts/sitemap.mjs"
   },
   "dependencies": {
     "@marsidev/react-turnstile": "^1.7.0",

@@ -4,6 +4,7 @@ import { Link, useLocation, useNavigate } from 'react-router-dom'
 import { AUTH_VISUAL_INTERVAL, AUTH_VISUAL_POSITION, AUTH_VISUALS } from '../domain/data/auth'
 import { SHOP } from '../domain/config'
 import { saveAdminToken } from '../lib/auth'
+import TurnstileGate, { turnstileEnabled } from '../ui/TurnstileGate'
 import { adminApi } from '../lib/api'
 import { BOUTIQUE_URL } from '../lib/boutique'
 import { FOCUS, INPUT } from '../ui/tokens'
@@ -38,13 +39,16 @@ export default function Login() {
     return () => window.clearInterval(timer)
   }, [])
 
+  const [turnstileToken, setTurnstileToken] = useState('')
+  const [turnstileReset, setTurnstileReset] = useState(0)
+
   const submit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault()
     setNotice('')
     try {
       const body = await adminApi<{ accessToken?: string; error?: string }>('/v1/auth/login', {
         method: 'POST',
-        body: JSON.stringify({ email, password }),
+        body: JSON.stringify({ email, password, turnstileToken }),
       })
       if (!body.accessToken) {
         setNotice('Le service de connexion n’a pas retourné de session.')
@@ -58,6 +62,8 @@ export default function Login() {
       setNotice(status === 401
         ? 'Adresse e-mail ou mot de passe incorrect.'
         : 'Service de connexion indisponible. Vérifiez que le backend est démarré.')
+      setTurnstileToken('')
+      setTurnstileReset((current) => current + 1)
     }
   }
 
@@ -177,7 +183,13 @@ export default function Login() {
                 Maintenir la connexion
               </label>
 
-              <button type="submit" className={`${FOCUS} mt-6 h-10 w-full rounded bg-noir text-[13px] font-medium text-white hover:bg-[#35353b]`}>
+              <TurnstileGate onToken={setTurnstileToken} resetKey={turnstileReset} />
+
+              <button
+                type="submit"
+                disabled={turnstileEnabled && !turnstileToken}
+                className={`${FOCUS} mt-6 h-10 w-full rounded bg-noir text-[13px] font-medium text-white hover:bg-[#35353b] disabled:cursor-not-allowed disabled:bg-ardoise`}
+              >
                 Se connecter
               </button>
             </form>
