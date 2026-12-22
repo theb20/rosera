@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState, type FormEvent } from 'react'
 import { Link } from 'react-router-dom'
 import { Star } from 'lucide-react'
 import TurnstileWidget from './TurnstileWidget'
+import { resolveMediaUrl } from '../lib/api'
 import type { Product } from '../data/products'
 import { ROUTES } from '../routes'
 import {
@@ -10,7 +11,10 @@ import {
   fetchReviews,
   reviewDate,
   submitReview,
+  uploadReviewPhotos,
+  voteReviewHelpful,
   type ProductReview,
+  type ReviewSort,
 } from '../lib/reviews'
 import { useTurnstile } from '../lib/useTurnstile'
 
@@ -33,25 +37,64 @@ export default function ProductReviews({ product }: { product: Product }) {
   const [ouvert, setOuvert] = useState(false)
   const [recu, setRecu] = useState('')
 
+  // Tri et filtres. Ils vivent ici et non dans l’URL : la fiche produit a
+  // déjà son adresse, et un tri d’avis n’est pas un état qu’on partage.
+  const [tri, setTri] = useState<ReviewSort>('recent')
+  const [noteFiltre, setNoteFiltre] = useState(0)
+  const [page, setPage] = useState(1)
+  const [chargeSuite, setChargeSuite] = useState(false)
+
+  // Répartition et total viennent du serveur : ils décrivent le produit
+  // entier, là où la page n’en montre qu’une tranche.
+  const [repartition, setRepartition] = useState<Record<string, number>>({})
+  const [total, setTotal] = useState(0)
+  const [moyenneServeur, setMoyenneServeur] = useState(0)
+  const [correspondants, setCorrespondants] = useState(0)
+  const [encore, setEncore] = useState(false)
+
   // Les commandes de cet appareil qui ouvrent le droit d’écrire.
   const commandes = useMemo(() => eligibleOrders(product.id), [product.id])
 
+  // Changer de produit remet tout à zéro, y compris le tri : garder
+  // « les plus utiles » d’un parfum sur le suivant n’a aucun sens.
   useEffect(() => {
-    let actif = true
-    setAvis(null)
-    setErreurChargement('')
+    setTri('recent')
+    setNoteFiltre(0)
+    setPage(1)
     setOuvert(false)
     setRecu('')
-    fetchReviews(product.id)
-      .then((liste) => actif && setAvis(liste.items))
+  }, [product.id])
+
+  useEffect(() => {
+    let actif = true
+    if (page === 1) setAvis(null)
+    setErreurChargement('')
+    fetchReviews(product.id, { tri, note: noteFiltre, page })
+      .then((liste) => {
+        if (!actif) return
+        // Page 1 remplace, les suivantes s’ajoutent : « Voir plus » doit
+        // allonger la liste, pas la remplacer.
+        setAvis((precedents) => (page === 1 ? liste.items : [...(precedents ?? []), ...liste.items]))
+        setRepartition(liste.distribution)
+        setTotal(liste.count)
+        setMoyenneServeur(liste.average)
+        setCorrespondants(liste.matching)
+        setEncore(liste.hasMore)
+      })
       .catch(() => actif && setErreurChargement('Les avis n’ont pas pu être chargés.'))
+      .finally(() => actif && setChargeSuite(false))
     return () => {
       actif = false
     }
-  }, [product.id])
+  }, [product.id, tri, noteFiltre, page])
 
-  const moyenne = product.reviews > 0 ? product.rating : 0
-  const repartition = useMemo(() => compterParNote(avis ?? []), [avis])
+  /* La moyenne vient du serveur quand il en donne une : le produit porte
+     une copie dénormalisée, qui peut dater d’avant la dernière
+     modération. */
+  const moyenne = total > 0 ? moyenneServeur : 0
+  const nombreAvis = total
+
+
 
   return (
     <section id="avis" className="relative isolate border-t border-[#f5f5f6] py-16">
@@ -66,7 +109,7 @@ export default function ProductReviews({ product }: { product: Product }) {
 
         <div className="mt-8 grid gap-10 md:grid-cols-[260px_1fr]">
           <div>
-            {product.reviews > 0 ? (
+            {nombreAvis > 0 ? (
               <>
                 <p className="text-[46px] leading-none text-[#111113]">
                   {moyenne.toFixed(1)}
@@ -76,25 +119,56 @@ export default function ProductReviews({ product }: { product: Product }) {
                   <Etoiles note={moyenne} taille={16} />
                 </div>
                 <p className="mt-2 text-xs text-[#6b6b73]">
-                  Sur {product.reviews} avis publié{product.reviews === 1 ? '' : 's'}
+                  Sur {nombreAvis} avis publié{nombreAvis === 1 ? '' : 's'}
                 </p>
                 {/* Répartition : une moyenne de 4 sur deux avis à 5 et à 3
-                    ne décrit aucune des deux expériences. */}
-                {avis && avis.length > 0 && (
-                  <ul className="mt-5 flex flex-col gap-1.5">
-                    {[5, 4, 3, 2, 1].map((note) => (
-                      <li key={note} className="flex items-center gap-2 text-[11px] text-[#6b6b73]">
-                        <span className="w-6 tabular-nums">{note}★</span>
-                        <span className="h-1.5 flex-1 rounded-full bg-[#f5f5f6]">
-                          <span
-                            className="block h-1.5 rounded-full bg-[#111113]"
-                            style={{ width: `${avis.length ? (repartition[note] / avis.length) * 100 : 0}%` }}
-                          />
-                        </span>
-                        <span className="w-5 text-right tabular-nums">{repartition[note]}</span>
+                    ne décrit aucune des deux expériences.
+
+                    Chaque barre filtre, parce que c’est le geste qu’on a
+                    en la regardant : on cherche ce que disent celles qui
+                    ont mis deux étoiles. */}
+                <ul className="mt-5 flex flex-col gap-1.5">
+                  {[5, 4, 3, 2, 1].map((note) => {
+                    const combien = repartition[String(note)] ?? 0
+                    const actif = noteFiltre === note
+                    return (
+                      <li key={note}>
+                        <button
+                          type="button"
+                          disabled={combien === 0}
+                          aria-pressed={actif}
+                          onClick={() => {
+                            setNoteFiltre(actif ? 0 : note)
+                            setPage(1)
+                          }}
+                          className={`flex w-full items-center gap-2 text-[11px] transition-colors disabled:cursor-default ${
+                            actif ? 'text-[#111113]' : 'text-[#6b6b73]'
+                          } ${combien > 0 ? 'hover:text-[#111113]' : 'opacity-50'}`}
+                        >
+                          <span className="w-6 tabular-nums">{note}★</span>
+                          <span className="h-1.5 flex-1 rounded-full bg-[#f5f5f6]">
+                            <span
+                              className={`block h-1.5 rounded-full ${actif ? 'bg-[#111113]' : 'bg-[#6b6b73]'}`}
+                              style={{ width: `${nombreAvis ? (combien / nombreAvis) * 100 : 0}%` }}
+                            />
+                          </span>
+                          <span className="w-5 text-right tabular-nums">{combien}</span>
+                        </button>
                       </li>
-                    ))}
-                  </ul>
+                    )
+                  })}
+                </ul>
+                {noteFiltre > 0 && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setNoteFiltre(0)
+                      setPage(1)
+                    }}
+                    className="mt-3 text-[11px] text-[#6b6b73] underline underline-offset-4 hover:text-[#111113]"
+                  >
+                    Afficher toutes les notes
+                  </button>
                 )}
               </>
             ) : (
@@ -164,32 +238,188 @@ export default function ProductReviews({ product }: { product: Product }) {
                 </p>
               </div>
             ) : (
-              <ol className="flex flex-col gap-6">
-                {avis.map((item) => (
-                  <li key={item.id} className="border-b border-[#f5f5f6] pb-6 last:border-0">
-                    <div className="flex flex-wrap items-center gap-3">
-                      <Etoiles note={item.rating} taille={14} />
-                      <span className="text-[13px] font-medium text-[#111113]">{item.author}</span>
-                      {/* Achat vérifié : c’est la règle du serveur, pas une
-                          mention décorative — aucun avis ne peut être publié
-                          sans commande livrée. */}
-                      <span className="rounded-sm bg-[#f5f5f6] px-2 py-0.5 text-[10px] uppercase tracking-[.1em] text-[#6b6b73]">
-                        Achat vérifié
-                      </span>
-                      <time dateTime={item.publishedAt ?? item.createdAt} className="text-[11px] text-[#6b6b73]">
-                        {reviewDate(item.publishedAt ?? item.createdAt)}
-                      </time>
-                    </div>
-                    {item.title && <p className="mt-2 text-[15px] text-[#111113]">{item.title}</p>}
-                    <p className="mt-1.5 whitespace-pre-line text-sm leading-relaxed text-[#2a2a2e]">{item.body}</p>
-                  </li>
-                ))}
-              </ol>
+              <>
+                {/* Le tri n’apparaît qu’avec de quoi trier : trois avis
+                    rangés de six façons donnent six fois la même liste. */}
+                {nombreAvis > 2 && (
+                  <div className="mb-6 flex flex-wrap items-center gap-2 border-b border-[#f5f5f6] pb-4">
+                    {(
+                      [
+                        ['recent', 'Les plus récents'],
+                        ['utile', 'Les plus utiles'],
+                        ['meilleur', 'Les mieux notés'],
+                        ['severe', 'Les plus sévères'],
+                        ['photos', 'Avec photo'],
+                      ] as Array<[ReviewSort, string]>
+                    ).map(([cle, libelle]) => (
+                      <button
+                        key={cle}
+                        type="button"
+                        aria-pressed={tri === cle}
+                        onClick={() => {
+                          setTri(cle)
+                          setPage(1)
+                        }}
+                        className={`border px-3 py-1.5 text-[11px] uppercase tracking-[.1em] transition-colors ${
+                          tri === cle
+                            ? 'border-[#111113] bg-[#111113] text-white'
+                            : 'border-[#d9d9de] text-[#6b6b73] hover:border-[#111113] hover:text-[#111113]'
+                        }`}
+                      >
+                        {libelle}
+                      </button>
+                    ))}
+                  </div>
+                )}
+
+                {noteFiltre > 0 && (
+                  <p className="mb-5 text-[12px] text-[#6b6b73]">
+                    {correspondants} avis à {noteFiltre}★ sur {nombreAvis}.
+                  </p>
+                )}
+
+                <ol className="flex flex-col gap-6">
+                  {avis.map((item) => (
+                    <AvisPublie key={item.id} avis={item} productId={product.id} />
+                  ))}
+                </ol>
+
+                {encore && (
+                  <button
+                    type="button"
+                    disabled={chargeSuite}
+                    onClick={() => {
+                      setChargeSuite(true)
+                      setPage((p) => p + 1)
+                    }}
+                    className="mt-8 h-11 w-full border border-[#111113] px-5 text-[11px] uppercase tracking-[.14em] text-[#111113] transition-colors hover:bg-[#111113] hover:text-white disabled:opacity-50"
+                  >
+                    {chargeSuite ? 'Chargement…' : 'Voir plus d’avis'}
+                  </button>
+                )}
+              </>
             )}
           </div>
         </div>
       </div>
     </section>
+  )
+}
+
+/*
+Un avis publié.
+
+Trois choses s’ajoutent au texte, et chacune répond à une question que se
+pose celle qui hésite : à quoi ça ressemble vraiment (les photos), est-ce
+que ça a aidé quelqu’un d’autre (le vote), et qu’en dit la maison (la
+réponse).
+*/
+function AvisPublie({ avis, productId }: { avis: ProductReview; productId: string }) {
+  const [utiles, setUtiles] = useState(avis.helpful)
+  const [vote, setVote] = useState(false)
+  const [envoi, setEnvoi] = useState(false)
+  const [agrandie, setAgrandie] = useState<string | null>(null)
+
+  const voter = async () => {
+    if (vote || envoi) return
+    setEnvoi(true)
+    try {
+      // On affiche le compte rendu par le serveur, jamais `utiles + 1` :
+      // un vote déjà enregistré depuis un autre onglet ferait afficher un
+      // nombre faux, qui se corrigerait au prochain chargement.
+      setUtiles(await voteReviewHelpful(productId, avis.id))
+      setVote(true)
+    } catch {
+      // Un vote perdu ne mérite pas d’alerte : rien n’est en jeu pour
+      // celle qui lit, et le bouton reste disponible.
+    } finally {
+      setEnvoi(false)
+    }
+  }
+
+  const quand = avis.publishedAt ?? avis.createdAt
+
+  return (
+    <li className="border-b border-[#f5f5f6] pb-6 last:border-0">
+      <div className="flex flex-wrap items-center gap-3">
+        <Etoiles note={avis.rating} taille={14} />
+        <span className="text-[13px] font-medium text-[#111113]">{avis.author}</span>
+        {/* Achat vérifié : c’est la règle du serveur, pas une mention
+            décorative — aucun avis ne peut être publié sans commande
+            livrée. */}
+        <span className="rounded-sm bg-[#f5f5f6] px-2 py-0.5 text-[10px] uppercase tracking-[.1em] text-[#6b6b73]">
+          Achat vérifié
+        </span>
+        <time dateTime={quand} className="text-[11px] text-[#6b6b73]">
+          {reviewDate(quand)}
+        </time>
+      </div>
+
+      {avis.title && <p className="mt-2 text-[15px] text-[#111113]">{avis.title}</p>}
+      <p className="mt-1.5 whitespace-pre-line text-sm leading-relaxed text-[#2a2a2e]">{avis.body}</p>
+
+      {avis.photos.length > 0 && (
+        <ul className="mt-3 flex flex-wrap gap-2">
+          {avis.photos.map((photo) => (
+            <li key={photo}>
+              <button
+                type="button"
+                onClick={() => setAgrandie(resolveMediaUrl(photo))}
+                className="block h-20 w-20 overflow-hidden border border-[#f5f5f6] transition-opacity hover:opacity-80"
+              >
+                <img
+                  src={resolveMediaUrl(photo)}
+                  alt={`Photo envoyée par ${avis.author}`}
+                  loading="lazy"
+                  className="h-full w-full object-cover"
+                />
+              </button>
+            </li>
+          ))}
+        </ul>
+      )}
+
+      {avis.reply && (
+        /* La réponse est en retrait et marquée : sans cela, on la lit comme
+           la suite de l’avis, et la maison semble se donner raison
+           elle-même. */
+        <div className="mt-4 border-l-2 border-[#111113] bg-white/70 py-3 pl-4">
+          <p className="text-[11px] uppercase tracking-[.14em] text-[#6b6b73]">
+            Réponse de ROSERA
+            {avis.replyAt && <span className="normal-case tracking-normal"> · {reviewDate(avis.replyAt)}</span>}
+          </p>
+          <p className="mt-1.5 whitespace-pre-line text-sm leading-relaxed text-[#2a2a2e]">{avis.reply}</p>
+        </div>
+      )}
+
+      <div className="mt-3 flex items-center gap-3">
+        <button
+          type="button"
+          onClick={() => void voter()}
+          disabled={vote || envoi}
+          className="text-[11px] text-[#6b6b73] underline underline-offset-4 transition-colors hover:text-[#111113] disabled:no-underline disabled:opacity-70"
+        >
+          {vote ? 'Merci' : 'Cet avis m’a été utile'}
+        </button>
+        {utiles > 0 && (
+          <span className="text-[11px] text-[#6b6b73]">
+            {utiles} personne{utiles === 1 ? '' : 's'} l’ont trouvé utile
+          </span>
+        )}
+      </div>
+
+      {agrandie && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-label="Photo en grand"
+          onClick={() => setAgrandie(null)}
+          className="fixed inset-0 z-50 grid cursor-zoom-out place-items-center bg-black/80 p-6"
+        >
+          <img src={agrandie} alt="" className="max-h-full max-w-full object-contain" />
+        </div>
+      )}
+    </li>
   )
 }
 
@@ -210,7 +440,49 @@ function Formulaire({
   const [texte, setTexte] = useState('')
   const [erreur, setErreur] = useState('')
   const [envoi, setEnvoi] = useState(false)
+  // Photos : les adresses rendues par le serveur, et les aperçus locaux.
+  // Les deux listes avancent ensemble, l’aperçu n’étant qu’un objectURL.
+  const [photos, setPhotos] = useState<string[]>([])
+  const [apercus, setApercus] = useState<string[]>([])
+  const [envoiPhoto, setEnvoiPhoto] = useState(false)
   const turnstile = useTurnstile()
+
+  // Les aperçus sont des objectURL : sans révocation, chaque image reste
+  // en mémoire jusqu’au rechargement de la page.
+  useEffect(() => () => apercus.forEach((url) => URL.revokeObjectURL(url)), [apercus])
+
+  const ajouterPhotos = async (fichiers: FileList | null) => {
+    if (!fichiers || fichiers.length === 0) return
+    const choisies = Array.from(fichiers)
+    if (photos.length + choisies.length > REVIEW_LIMITS.photosMax) {
+      setErreur(`${REVIEW_LIMITS.photosMax} photos au maximum.`)
+      return
+    }
+    const tropLourde = choisies.find((f) => f.size > REVIEW_LIMITS.photoOctetsMax)
+    if (tropLourde) {
+      // Refusé ici plutôt qu’après l’envoi : inutile de faire monter
+      // 20 Mo sur une connexion mobile pour s’entendre dire non.
+      setErreur(`« ${tropLourde.name} » dépasse 5 Mo.`)
+      return
+    }
+    setErreur('')
+    setEnvoiPhoto(true)
+    try {
+      const adresses = await uploadReviewPhotos(productId, commande, choisies)
+      setPhotos((p) => [...p, ...adresses])
+      setApercus((p) => [...p, ...choisies.map((f) => URL.createObjectURL(f))])
+    } catch (error: unknown) {
+      setErreur(error instanceof Error ? error.message : 'La photo n’a pas pu être envoyée.')
+    } finally {
+      setEnvoiPhoto(false)
+    }
+  }
+
+  const retirerPhoto = (index: number) => {
+    URL.revokeObjectURL(apercus[index])
+    setPhotos((p) => p.filter((_, i) => i !== index))
+    setApercus((p) => p.filter((_, i) => i !== index))
+  }
 
   const restants = REVIEW_LIMITS.bodyMin - texte.trim().length
 
@@ -241,6 +513,7 @@ function Formulaire({
         rating: note,
         title: titre,
         body: texte,
+        photos,
       }, turnstile.token)
       onEnvoye(recu.message)
     } catch (error: unknown) {
@@ -362,6 +635,53 @@ function Formulaire({
         </p>
       </div>
 
+      {/* Photos. Facultatives, et dites comme telles : une acheteuse qui
+          croit devoir en joindre une n’écrira rien depuis son ordinateur. */}
+      <div className="mt-4">
+        <p className="mb-1.5 text-[12px] text-[#6b6b73]">
+          Photos (facultatif) — jusqu’à {REVIEW_LIMITS.photosMax}, 5 Mo chacune
+        </p>
+        <ul className="flex flex-wrap items-center gap-2">
+          {apercus.map((apercu, index) => (
+            <li key={apercu} className="relative">
+              <img src={apercu} alt="" className="h-16 w-16 border border-[#d9d9de] object-cover" />
+              <button
+                type="button"
+                onClick={() => retirerPhoto(index)}
+                aria-label={`Retirer la photo ${index + 1}`}
+                className="absolute -right-1.5 -top-1.5 grid h-5 w-5 place-items-center rounded-full border border-[#111113] bg-white text-[11px] leading-none text-[#111113]"
+              >
+                ×
+              </button>
+            </li>
+          ))}
+          {photos.length < REVIEW_LIMITS.photosMax && (
+            <li>
+              <label
+                className={`grid h-16 w-16 cursor-pointer place-items-center border border-dashed border-[#d9d9de] text-[11px] text-[#6b6b73] transition-colors hover:border-[#111113] hover:text-[#111113] ${
+                  envoiPhoto ? 'opacity-50' : ''
+                }`}
+              >
+                {envoiPhoto ? '…' : '+'}
+                <input
+                  type="file"
+                  accept="image/jpeg,image/png,image/webp,image/avif,image/gif"
+                  multiple
+                  disabled={envoiPhoto}
+                  onChange={(e) => {
+                    void ajouterPhotos(e.target.files)
+                    // Le champ est vidé pour que choisir deux fois la même
+                    // image déclenche bien un second `change`.
+                    e.target.value = ''
+                  }}
+                  className="sr-only"
+                />
+              </label>
+            </li>
+          )}
+        </ul>
+      </div>
+
       <div className="mt-5">
         <TurnstileWidget action="review" onToken={turnstile.setToken} resetKey={turnstile.resetKey} />
       </div>
@@ -403,11 +723,3 @@ function Etoiles({ note, taille = 14 }: { note: number; taille?: number }) {
   )
 }
 
-function compterParNote(avis: ProductReview[]): Record<number, number> {
-  const total: Record<number, number> = { 1: 0, 2: 0, 3: 0, 4: 0, 5: 0 }
-  for (const item of avis) {
-    const note = Math.min(5, Math.max(1, Math.round(item.rating)))
-    total[note] += 1
-  }
-  return total
-}

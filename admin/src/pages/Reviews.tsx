@@ -1,12 +1,13 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { Link } from 'react-router-dom'
-import { Check, Clock, Star, X } from 'lucide-react'
+import { Check, Clock, MessageSquare, Star, X } from 'lucide-react'
 import Card from '../ui/Card'
 import PageHeader from '../ui/PageHeader'
 import SourceNotice from '../ui/SourceNotice'
 import StatTile from '../ui/StatTile'
 import { BTN, BTN_GHOST, BTN_TEXT, INPUT, MUTED } from '../ui/tokens'
 import {
+  urlMedia,
   decideAdminReview,
   fetchAdminReviews,
   type AdminReview,
@@ -66,11 +67,11 @@ export default function Reviews() {
     void charger()
   }, [charger])
 
-  const decider = async (avis: AdminReview, status: ReviewStatus, motif = '') => {
+  const decider = async (avis: AdminReview, status: ReviewStatus, motif = '', reponse?: string) => {
     setEnCours(avis.id)
     setErreur('')
     try {
-      await decideAdminReview(avis.id, status, motif)
+      await decideAdminReview(avis.id, status, motif, reponse)
       await charger()
     } catch (e: unknown) {
       setErreur(e instanceof Error ? e.message : 'La décision n’a pas pu être enregistrée.')
@@ -160,7 +161,7 @@ export default function Reviews() {
               key={avis.id}
               avis={avis}
               occupe={enCours === avis.id}
-              onDecision={(status, motif) => decider(avis, status, motif)}
+              onDecision={(status, motif, reponse) => decider(avis, status, motif, reponse)}
             />
           ))
         )}
@@ -181,10 +182,12 @@ function Avis({
 }: {
   avis: AdminReview
   occupe: boolean
-  onDecision: (status: ReviewStatus, motif?: string) => void
+  onDecision: (status: ReviewStatus, motif?: string, reponse?: string) => void
 }) {
   const [refusOuvert, setRefusOuvert] = useState(false)
   const [motif, setMotif] = useState('')
+  const [reponseOuverte, setReponseOuverte] = useState(false)
+  const [reponse, setReponse] = useState(avis.reply ?? '')
 
   return (
     <Card>
@@ -231,9 +234,24 @@ function Avis({
             </button>
           )}
           {avis.status === 'published' && (
-            <button type="button" className={BTN_TEXT} disabled={occupe} onClick={() => onDecision('pending')}>
-              Remettre en attente
-            </button>
+            <>
+              {/* Répondre n’a de sens que sur un avis en ligne : une
+                  réponse sous un avis non publié ne serait lue par
+                  personne. */}
+              <button
+                type="button"
+                className={BTN_GHOST}
+                disabled={occupe}
+                onClick={() => setReponseOuverte((v) => !v)}
+                aria-expanded={reponseOuverte}
+              >
+                <MessageSquare size={15} aria-hidden="true" />
+                {avis.reply ? 'Modifier la réponse' : 'Répondre'}
+              </button>
+              <button type="button" className={BTN_TEXT} disabled={occupe} onClick={() => onDecision('pending')}>
+                Remettre en attente
+              </button>
+            </>
           )}
         </div>
       </div>
@@ -241,10 +259,95 @@ function Avis({
       {avis.title && <p className="mt-4 text-[15px] text-encre">{avis.title}</p>}
       <p className="mt-1.5 whitespace-pre-line text-[13px] leading-relaxed text-encre">{avis.body}</p>
 
+      {/* Les photos sont montrées avant toute décision : une image hors
+          sujet ou identifiante est un motif de refus à elle seule, et on ne
+          peut pas la juger sans la voir. */}
+      {avis.photos.length > 0 && (
+        <ul className="mt-3 flex flex-wrap gap-2">
+          {avis.photos.map((photo) => (
+            <li key={photo}>
+              <a href={urlMedia(photo)} target="_blank" rel="noreferrer" className="block">
+                <img
+                  src={urlMedia(photo)}
+                  alt={`Photo jointe par ${avis.author}`}
+                  loading="lazy"
+                  className="h-20 w-20 rounded border border-filet object-cover transition-opacity hover:opacity-80"
+                />
+              </a>
+            </li>
+          ))}
+        </ul>
+      )}
+
+      {avis.helpful > 0 && (
+        <p className="mt-3 text-[12px] text-ardoise">
+          {avis.helpful} personne{avis.helpful === 1 ? '' : 's'} ont trouvé cet avis utile.
+        </p>
+      )}
+
       {avis.moderationNote && (
         <p className="mt-3 rounded border border-filet bg-fond px-3 py-2 text-[12px] text-ardoise">
           <strong className="font-medium text-encre">Motif :</strong> {avis.moderationNote}
         </p>
+      )}
+
+      {avis.reply && !reponseOuverte && (
+        <div className="mt-3 border-l-2 border-encre bg-fond py-2 pl-3">
+          <p className="text-[11px] uppercase tracking-[.1em] text-ardoise">
+            Réponse publiée{avis.replyAt && <> · {date(avis.replyAt)}</>}
+          </p>
+          <p className="mt-1 whitespace-pre-line text-[13px] leading-relaxed text-encre">{avis.reply}</p>
+        </div>
+      )}
+
+      {reponseOuverte && (
+        <div className="mt-4 border-t border-filet-clair pt-4">
+          <label htmlFor={`reponse-${avis.id}`} className="mb-1.5 block text-[12px] text-ardoise">
+            Réponse publique — elle s’affichera sous l’avis, signée ROSERA.
+          </label>
+          <textarea
+            id={`reponse-${avis.id}`}
+            value={reponse}
+            onChange={(e) => setReponse(e.target.value)}
+            maxLength={1000}
+            rows={3}
+            placeholder="Merci de votre retour. Nous transmettons à l’atelier…"
+            className={`${INPUT} resize-y`}
+          />
+          <p className="mt-1 text-[11px] text-ardoise">{reponse.length} / 1000 caractères.</p>
+          <div className="mt-3 flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              className={BTN}
+              disabled={occupe || reponse.trim() === ''}
+              onClick={() => {
+                onDecision(avis.status, avis.moderationNote ?? '', reponse.trim())
+                setReponseOuverte(false)
+              }}
+            >
+              Publier la réponse
+            </button>
+            {avis.reply && (
+              <button
+                type="button"
+                className={BTN_TEXT}
+                disabled={occupe}
+                onClick={() => {
+                  // Chaîne vide : le serveur distingue « ne touche pas » de
+                  // « efface », et c’est bien un effacement qu’on demande.
+                  onDecision(avis.status, avis.moderationNote ?? '', '')
+                  setReponse('')
+                  setReponseOuverte(false)
+                }}
+              >
+                Retirer la réponse
+              </button>
+            )}
+            <button type="button" className={BTN_TEXT} onClick={() => setReponseOuverte(false)}>
+              Annuler
+            </button>
+          </div>
+        </div>
       )}
 
       {refusOuvert && (

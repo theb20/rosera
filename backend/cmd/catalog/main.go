@@ -586,6 +586,19 @@ func products(db *database.DB) http.HandlerFunc {
 				productReviews(db, w, r, parts[0])
 				return
 			}
+			// Dépôt des photos d'un avis. Séparé du dépôt de l'avis parce
+			// qu'une image voyage en multipart et le texte en JSON : les
+			// mêler obligerait à lire tout le formulaire avant de savoir
+			// si l'acheteuse a seulement le droit d'écrire.
+			if len(parts) == 2 && parts[1] == "review-photos" {
+				reviewPhotoUpload(db, w, r, parts[0])
+				return
+			}
+			// « utile » sur un avis précis : /{produit}/reviews/{avis}/utile
+			if len(parts) == 4 && parts[1] == "reviews" && parts[3] == "utile" {
+				voteReviewHelpful(db, w, r, parts[0], parts[2])
+				return
+			}
 			if len(parts) != 1 || parts[0] == "" {
 				httpx.Error(w, http.StatusNotFound, "product not found")
 				return

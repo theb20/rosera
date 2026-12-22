@@ -256,7 +256,102 @@ func (db *DB) migrate(ctx context.Context) error {
 	if err := db.migrateVersion28(ctx); err != nil {
 		return err
 	}
-	return db.migrateVersion29(ctx)
+	if err := db.migrateVersion29(ctx); err != nil {
+		return err
+	}
+	return db.migrateVersion30(ctx)
+}
+
+/*
+ * migrateVersion30 ouvre l'avis produit à ce qui l'entoure.
+ *
+ * Jusqu'ici un avis était un texte figé: une note, un titre, un corps, et
+ * rien d'autre ne pouvait s'y rattacher. Quatre manques, et chacun coûte
+ * quelque chose de différent.
+ *
+ * `reply` et `reply_at` portent la réponse de la maison. Un avis sévère
+ * auquel personne ne répond se lit comme un reproche accepté; le même, suivi
+ * d'une réponse, se lit comme un incident traité. C'est la seule des quatre
+ * colonnes qui serve dès le premier avis reçu.
+ *
+ * `photos_json` garde les visuels déposés par l'acheteuse. Ils ne sont pas
+ * dans une table à part parce qu'ils n'existent jamais sans leur avis: ils
+ * naissent et disparaissent avec lui, et aucune requête n'a besoin de les
+ * parcourir indépendamment.
+ *
+ * `helpful` est un compteur dénormalisé. La table des votes dit la vérité,
+ * mais trier les avis par utilité la ferait joindre à chaque affichage de
+ * fiche produit. Le compteur est recalculé à chaque vote, dans la même
+ * transaction: il ne peut pas diverger.
+ *
+ * `review_helpful_votes` empêche de voter deux fois. Sans compte client,
+ * l'identité du votant n'existe pas: on garde une empreinte du couple
+ * (navigateur, adresse IP), jamais l'adresse elle-même. C'est imparfait —
+ * deux personnes derrière la même connexion se gênent — mais le prix d'une
+ * fraude reste un vote, là où l'absence de garde-fou permettrait d'en
+ * fabriquer mille.
+ */
+func (db *DB) migrateVersion30(ctx context.Context) error {
+	tx, err := db.BeginTx(ctx, nil)
+	if err != nil {
+		return fmt.Errorf("begin schema migration 30: %w", err)
+	}
+	defer tx.Rollback()
+
+	var version int
+	if err := tx.QueryRowContext(ctx, `SELECT COALESCE(MAX(version), 0) FROM schema_migrations`).Scan(&version); err != nil {
+		return fmt.Errorf("read schema version: %w", err)
+	}
+	if version >= 30 {
+		return nil
+	}
+
+	// Les colonnes sont ajoutées une par une et seulement si elles manquent:
+	// SQLite n'a pas d'« ADD COLUMN IF NOT EXISTS ».
+	colonnes := []struct {
+		nom        string
+		definition string
+	}{
+		{"reply", `ALTER TABLE product_reviews ADD COLUMN reply TEXT NOT NULL DEFAULT ''`},
+		{"reply_at", `ALTER TABLE product_reviews ADD COLUMN reply_at TEXT NOT NULL DEFAULT ''`},
+		{"helpful", `ALTER TABLE product_reviews ADD COLUMN helpful INTEGER NOT NULL DEFAULT 0 CHECK(helpful >= 0)`},
+		{"photos_json", `ALTER TABLE product_reviews ADD COLUMN photos_json TEXT NOT NULL DEFAULT '[]' CHECK(json_valid(photos_json))`},
+	}
+	for _, colonne := range colonnes {
+		existe, err := hasColumn(ctx, tx, "product_reviews", colonne.nom)
+		if err != nil {
+			return err
+		}
+		if existe {
+			continue
+		}
+		if _, err := tx.ExecContext(ctx, colonne.definition); err != nil {
+			return fmt.Errorf("add product_reviews.%s: %w", colonne.nom, err)
+		}
+	}
+
+	for _, statement := range []string{
+		`CREATE TABLE IF NOT EXISTS review_helpful_votes (
+			review_id TEXT NOT NULL REFERENCES product_reviews(id) ON DELETE CASCADE,
+			-- Empreinte du votant, jamais son adresse IP en clair.
+			voter_hash TEXT NOT NULL,
+			created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+			PRIMARY KEY (review_id, voter_hash)
+		)`,
+		// Sert le tri « les plus utiles » sans parcourir toute la table.
+		`CREATE INDEX IF NOT EXISTS idx_product_reviews_utiles
+			ON product_reviews(product_id, status, helpful DESC, created_at DESC)`,
+		`INSERT OR IGNORE INTO schema_migrations(version) VALUES (30)`,
+	} {
+		if _, err := tx.ExecContext(ctx, statement); err != nil {
+			return fmt.Errorf("apply database schema migration 30: %w", err)
+		}
+	}
+
+	if err := tx.Commit(); err != nil {
+		return fmt.Errorf("commit schema migration 30: %w", err)
+	}
+	return nil
 }
 
 // migrateVersion29 ajoute orders.vat aux bases antérieures à cette colonne.

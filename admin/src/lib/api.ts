@@ -720,6 +720,12 @@ export interface AdminReview {
   moderationNote?: string
   createdAt: string
   publishedAt?: string
+  /** Réponse publique de la maison, affichée sous l’avis sur la boutique. */
+  reply?: string
+  replyAt?: string
+  helpful: number
+  /** Photos jointes par l’acheteuse. Toujours un tableau. */
+  photos: string[]
 }
 
 export interface AdminReviewList {
@@ -737,10 +743,20 @@ export const fetchAdminReviews = (status?: ReviewStatus) =>
  * raison — c’est ce motif qui permettra de répondre à la cliente qui
  * demandera pourquoi son avis n’est pas en ligne.
  */
-export const decideAdminReview = (id: string, status: ReviewStatus, moderationNote = '') =>
+export const decideAdminReview = (
+  id: string,
+  status: ReviewStatus,
+  moderationNote = '',
+  /**
+   * Réponse de la maison. Omise, celle déjà en ligne est conservée ; une
+   * chaîne vide l’efface. C’est pour cette distinction que le paramètre
+   * peut valoir `undefined` plutôt que de retomber sur `''`.
+   */
+  reply?: string,
+) =>
   adminApi<{ id: string; status: ReviewStatus; from: ReviewStatus }>(`/v1/catalog/reviews/${encodeURIComponent(id)}`, {
     method: 'PATCH',
-    body: JSON.stringify({ status, moderationNote }),
+    body: JSON.stringify(reply === undefined ? { status, moderationNote } : { status, moderationNote, reply }),
   })
 
 
@@ -755,6 +771,20 @@ export interface MediaDepose {
  * Pas d'en-tête Content-Type ici : le navigateur doit poser lui-même la
  * frontière multipart, qu'il est seul à connaître.
  */
+/**
+ * Adresse affichable d’un média déposé.
+ *
+ * Le serveur rend des chemins relatifs — « /v1/catalog/media/… ». Lus tels
+ * quels par le navigateur, ils désignent le back-office, qui ne sert aucune
+ * image : c’est le service catalogue qui les détient. Une adresse déjà
+ * absolue est rendue inchangée.
+ */
+export function urlMedia(chemin: string): string {
+  const propre = (chemin ?? '').trim()
+  if (propre === '' || /^(https?:)?\/\//i.test(propre) || propre.startsWith('data:')) return propre
+  return `${API_BASE_URL}${propre.startsWith('/') ? '' : '/'}${propre}`
+}
+
 export async function deposerImages(fichiers: File[]): Promise<MediaDepose[]> {
   const corps = new FormData()
   for (const fichier of fichiers) corps.append('fichiers', fichier)

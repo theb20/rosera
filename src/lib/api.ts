@@ -44,7 +44,13 @@ export async function apiRequest<T>(path: string, init: RequestInit = {}): Promi
   const finishLoading = beginLoadingRequest()
   try {
     const headers = new Headers(init.headers)
-    if (init.body && !headers.has('Content-Type')) headers.set('Content-Type', 'application/json')
+    // Un FormData porte sa propre frontière multipart, que seul le
+    // navigateur sait écrire. Lui imposer « application/json » rendrait le
+    // corps illisible au serveur.
+    const multipart = typeof FormData !== 'undefined' && init.body instanceof FormData
+    if (init.body && !multipart && !headers.has('Content-Type')) {
+      headers.set('Content-Type', 'application/json')
+    }
     const response = await fetch(`${API_BASE_URL}${path}`, { ...init, headers })
     if (response.status === 204) return undefined as T
 

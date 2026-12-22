@@ -68,21 +68,64 @@ type reviewRecord struct {
 	Note          string `json:"moderationNote,omitempty"`
 	CreatedAt     string `json:"createdAt"`
 	PublishedAt   string `json:"publishedAt,omitempty"`
+	// Réponse de la maison. Publique, contrairement à la note de modération.
+	Reply   string `json:"reply,omitempty"`
+	ReplyAt string `json:"replyAt,omitempty"`
+	Helpful int    `json:"helpful"`
+	// Toujours une liste, jamais `null` : un `null` oblige chaque page à se
+	// demander si le champ existe avant de boucler dessus.
+	Photos []string `json:"photos"`
 }
 
 type reviewInput struct {
-	OrderNumber    string `json:"orderNumber"`
-	Author         string `json:"author"`
-	Rating         int    `json:"rating"`
-	Title          string `json:"title"`
-	Body           string `json:"body"`
-	TurnstileToken string `json:"turnstileToken"`
+	OrderNumber string `json:"orderNumber"`
+	Author      string `json:"author"`
+	Rating      int    `json:"rating"`
+	Title       string `json:"title"`
+	Body        string `json:"body"`
+	// Adresses rendues par le dépôt de photos. Vérifiées une à une : le
+	// client pourrait en inventer.
+	Photos         []string `json:"photos"`
+	TurnstileToken string   `json:"turnstileToken"`
 }
 
 type reviewDecision struct {
 	Status string `json:"status"`
 	Note   string `json:"moderationNote"`
+	// Pointeur : absent, la réponse existante est conservée. Une chaîne
+	// vide, elle, est une demande explicite de l'effacer.
+	Reply *string `json:"reply"`
 }
+
+/*
+Tris proposés sur la fiche publique.
+
+« utile » n'a de sens qu'avec du volume : sur un produit qui compte trois
+avis, il range trois lignes dont personne n'a voté l'utilité. Il reste
+offert, mais le défaut est « recent » — c'est le seul tri qui informe dès le
+premier avis.
+
+Le second critère est toujours la date : sans lui, deux avis à égalité
+changeraient d'ordre d'un appel à l'autre, et la pagination sauterait des
+lignes.
+*/
+var triAvis = map[string]string{
+	"recent":   `r.created_at DESC, r.id`,
+	"utile":    `r.helpful DESC, r.created_at DESC, r.id`,
+	"meilleur": `r.rating DESC, r.created_at DESC, r.id`,
+	"severe":   `r.rating ASC, r.created_at DESC, r.id`,
+	"photos":   `(json_array_length(r.photos_json) > 0) DESC, r.created_at DESC, r.id`,
+}
+
+const (
+	avisParPageDefaut = 10
+	avisParPageMax    = 50
+	// Trois photos : assez pour montrer une teinte sous deux lumières,
+	// assez peu pour que la modération reste tenable.
+	reviewPhotosMax   = 3
+	reviewPhotoTaille = 5 << 20
+	reviewReplyMax    = 1000
+)
 
 /*
 Avis d'un produit, pour la fiche publique.
@@ -103,10 +146,77 @@ func productReviews(db *database.DB, w http.ResponseWriter, r *http.Request, pro
 }
 
 func listPublishedReviews(db *database.DB, w http.ResponseWriter, r *http.Request, productID string) {
+	requete := r.URL.Query()
+
+	tri := strings.TrimSpace(requete.Get("tri"))
+	if tri == "" {
+		tri = "recent"
+	}
+	ordre, connu := triAvis[tri]
+	if !connu {
+		httpx.Error(w, http.StatusBadRequest, "unknown sort order")
+		return
+	}
+
+	// Filtre par note. Absent, on prend tout; présent, il doit être une
+	// étoile valide — « ?note=7 » est une erreur d'appel, pas un filtre vide.
+	note := 0
+	if brut := strings.TrimSpace(requete.Get("note")); brut != "" {
+		valeur, err := strconv.Atoi(brut)
+		if err != nil || valeur < 1 || valeur > 5 {
+			httpx.Error(w, http.StatusBadRequest, "note must be between 1 and 5")
+			return
+		}
+		note = valeur
+	}
+	avecPhotos := requete.Get("photos") == "1"
+
+	limite := avisParPageDefaut
+	if brut := strings.TrimSpace(requete.Get("limit")); brut != "" {
+		valeur, err := strconv.Atoi(brut)
+		if err != nil || valeur < 1 || valeur > avisParPageMax {
+			httpx.Error(w, http.StatusBadRequest, "limit must be between 1 and 50")
+			return
+		}
+		limite = valeur
+	}
+	page := 1
+	if brut := strings.TrimSpace(requete.Get("page")); brut != "" {
+		valeur, err := strconv.Atoi(brut)
+		if err != nil || valeur < 1 {
+			httpx.Error(w, http.StatusBadRequest, "page must be 1 or more")
+			return
+		}
+		page = valeur
+	}
+
+	conditions := []string{`r.product_id=?`, `r.status=?`}
+	args := []any{productID, reviewPublished}
+	if note > 0 {
+		conditions = append(conditions, `r.rating=?`)
+		args = append(args, note)
+	}
+	if avecPhotos {
+		conditions = append(conditions, `json_array_length(r.photos_json) > 0`)
+	}
+	ou := strings.Join(conditions, " AND ")
+
+	// Le total porte sur le filtre courant : c'est lui qui dit à la page
+	// s'il reste quelque chose à charger. Les compteurs d'ensemble, eux,
+	// viennent de la répartition plus bas.
+	var filtres int
+	if err := db.QueryRowContext(r.Context(),
+		`SELECT count(*) FROM product_reviews r WHERE `+ou, args...).Scan(&filtres); err != nil {
+		log.Printf("count product reviews: %v", err)
+		httpx.Error(w, http.StatusInternalServerError, "could not load reviews")
+		return
+	}
+
 	rows, err := db.QueryContext(r.Context(),
-		`SELECT id,author_name,rating,title,body,created_at,COALESCE(published_at,'')
-		 FROM product_reviews WHERE product_id=? AND status=? ORDER BY created_at DESC LIMIT 200`,
-		productID, reviewPublished)
+		`SELECT r.id,r.author_name,r.rating,r.title,r.body,r.created_at,COALESCE(r.published_at,''),
+			r.reply,r.reply_at,r.helpful,r.photos_json
+		 FROM product_reviews r WHERE `+ou+` ORDER BY `+ordre+` LIMIT ? OFFSET ?`,
+		append(args, limite, (page-1)*limite)...)
 	if err != nil {
 		log.Printf("list product reviews: %v", err)
 		httpx.Error(w, http.StatusInternalServerError, "could not load reviews")
@@ -117,12 +227,15 @@ func listPublishedReviews(db *database.DB, w http.ResponseWriter, r *http.Reques
 	items := make([]reviewRecord, 0)
 	for rows.Next() {
 		var item reviewRecord
+		var photos string
 		if err := rows.Scan(&item.ID, &item.Author, &item.Rating, &item.Title, &item.Body,
-			&item.CreatedAt, &item.PublishedAt); err != nil {
+			&item.CreatedAt, &item.PublishedAt, &item.Reply, &item.ReplyAt, &item.Helpful,
+			&photos); err != nil {
 			httpx.Error(w, http.StatusInternalServerError, "could not read reviews")
 			return
 		}
 		item.Status = reviewPublished
+		item.Photos = photosDepuisJSON(photos)
 		items = append(items, item)
 	}
 	if err := rows.Err(); err != nil {
@@ -135,7 +248,54 @@ func listPublishedReviews(db *database.DB, w http.ResponseWriter, r *http.Reques
 		"items":   items,
 		"count":   count,
 		"average": average,
+		// Répartition par note, calculée sur tous les avis publiés et non
+		// sur la page courante : un histogramme qui ne décrirait que les
+		// dix avis affichés mentirait sur le produit.
+		"distribution": distributionAvis(r, db, productID),
+		"matching":     filtres,
+		"page":         page,
+		"limit":        limite,
+		"hasMore":      page*limite < filtres,
 	})
+}
+
+// photosDepuisJSON lit la colonne `photos_json` sans jamais rendre `nil`.
+func photosDepuisJSON(brut string) []string {
+	photos := []string{}
+	if strings.TrimSpace(brut) == "" {
+		return photos
+	}
+	if err := json.Unmarshal([]byte(brut), &photos); err != nil {
+		log.Printf("review photos unreadable: %v", err)
+		return []string{}
+	}
+	return photos
+}
+
+/*
+Répartition des notes d'un produit.
+
+Rendue avec les cinq clés toujours présentes, même à zéro: une barre
+manquante et une barre vide ne se dessinent pas pareil, et c'est à
+l'affichage de décider, pas à l'absence de donnée.
+*/
+func distributionAvis(r *http.Request, db *database.DB, productID string) map[string]int {
+	repartition := map[string]int{"1": 0, "2": 0, "3": 0, "4": 0, "5": 0}
+	rows, err := db.QueryContext(r.Context(),
+		`SELECT rating,count(*) FROM product_reviews WHERE product_id=? AND status=? GROUP BY rating`,
+		productID, reviewPublished)
+	if err != nil {
+		log.Printf("review distribution: %v", err)
+		return repartition
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var note, total int
+		if err := rows.Scan(&note, &total); err == nil && note >= 1 && note <= 5 {
+			repartition[strconv.Itoa(note)] = total
+		}
+	}
+	return repartition
 }
 
 /*
@@ -260,6 +420,17 @@ func createReview(db *database.DB, w http.ResponseWriter, r *http.Request, produ
 		return
 	}
 
+	photos, err := validerPhotos(input.Photos)
+	if err != nil {
+		httpx.Error(w, http.StatusBadRequest, err.Error())
+		return
+	}
+	photosJSON, err := json.Marshal(photos)
+	if err != nil {
+		httpx.Error(w, http.StatusInternalServerError, "could not record the photos")
+		return
+	}
+
 	id, err := reviewID()
 	if err != nil {
 		httpx.Error(w, http.StatusInternalServerError, "could not create review identifier")
@@ -267,10 +438,10 @@ func createReview(db *database.DB, w http.ResponseWriter, r *http.Request, produ
 	}
 	now := time.Now().UTC().Format(time.RFC3339)
 	if _, err := tx.ExecContext(r.Context(),
-		`INSERT INTO product_reviews(id,product_id,order_id,customer_email,author_name,rating,title,body,status,created_at,updated_at)
-		 VALUES(?,?,?,?,?,?,?,?,?,?,?)`,
+		`INSERT INTO product_reviews(id,product_id,order_id,customer_email,author_name,rating,title,body,status,photos_json,created_at,updated_at)
+		 VALUES(?,?,?,?,?,?,?,?,?,?,?,?)`,
 		id, productID, orderID, emailFromSnapshot(snapshot), input.Author, input.Rating,
-		input.Title, input.Body, reviewPending, now, now); err != nil {
+		input.Title, input.Body, reviewPending, string(photosJSON), now, now); err != nil {
 		log.Printf("insert product review: %v", err)
 		httpx.Error(w, http.StatusInternalServerError, "could not save review")
 		return
@@ -319,7 +490,8 @@ func listReviewsForModeration(db *database.DB, w http.ResponseWriter, r *http.Re
 		return
 	}
 	query := `SELECT r.id,r.product_id,COALESCE(p.name,''),COALESCE(o.number,''),r.customer_email,
-			r.author_name,r.rating,r.title,r.body,r.status,r.moderation_note,r.created_at,COALESCE(r.published_at,'')
+			r.author_name,r.rating,r.title,r.body,r.status,r.moderation_note,r.created_at,COALESCE(r.published_at,''),
+			r.reply,r.reply_at,r.helpful,r.photos_json
 		FROM product_reviews r
 		LEFT JOIN products p ON p.id=r.product_id
 		LEFT JOIN orders o ON o.id=r.order_id`
@@ -345,12 +517,15 @@ func listReviewsForModeration(db *database.DB, w http.ResponseWriter, r *http.Re
 	counts := map[string]int{reviewPending: 0, reviewPublished: 0, reviewRejected: 0}
 	for rows.Next() {
 		var item reviewRecord
+		var photos string
 		if err := rows.Scan(&item.ID, &item.ProductID, &item.ProductName, &item.OrderNumber,
 			&item.CustomerEmail, &item.Author, &item.Rating, &item.Title, &item.Body,
-			&item.Status, &item.Note, &item.CreatedAt, &item.PublishedAt); err != nil {
+			&item.Status, &item.Note, &item.CreatedAt, &item.PublishedAt,
+			&item.Reply, &item.ReplyAt, &item.Helpful, &photos); err != nil {
 			httpx.Error(w, http.StatusInternalServerError, "could not read reviews")
 			return
 		}
+		item.Photos = photosDepuisJSON(photos)
 		items = append(items, item)
 	}
 	if err := rows.Err(); err != nil {
@@ -395,6 +570,13 @@ func decideReview(db *database.DB, w http.ResponseWriter, r *http.Request, id st
 		httpx.Error(w, http.StatusBadRequest, "moderation note must be 500 characters or fewer")
 		return
 	}
+	if input.Reply != nil {
+		*input.Reply = strings.TrimSpace(*input.Reply)
+		if utf8.RuneCountInString(*input.Reply) > reviewReplyMax {
+			httpx.Error(w, http.StatusBadRequest, "reply must be 1000 characters or fewer")
+			return
+		}
+	}
 	// Un refus sans motif est une impasse : personne ne saura quoi répondre
 	// à la cliente qui demande pourquoi son avis n'est pas en ligne.
 	if input.Status == reviewRejected && input.Note == "" {
@@ -433,6 +615,24 @@ func decideReview(db *database.DB, w http.ResponseWriter, r *http.Request, id st
 		log.Printf("update product review: %v", err)
 		httpx.Error(w, http.StatusInternalServerError, "could not update review")
 		return
+	}
+	// La réponse de la maison s'écrit dans la même transaction que la
+	// décision : publier un avis et lui répondre est souvent un seul geste,
+	// et deux appels laisseraient un instant où l'avis est en ligne sans sa
+	// réponse. La date n'est posée que s'il y a un texte — un horodatage sur
+	// une réponse effacée ferait afficher « répondu » sous un vide.
+	if input.Reply != nil {
+		dateReponse := ""
+		if *input.Reply != "" {
+			dateReponse = now
+		}
+		if _, err := tx.ExecContext(r.Context(),
+			`UPDATE product_reviews SET reply=?,reply_at=? WHERE id=?`,
+			*input.Reply, dateReponse, id); err != nil {
+			log.Printf("update review reply: %v", err)
+			httpx.Error(w, http.StatusInternalServerError, "could not update review")
+			return
+		}
 	}
 	if err := refreshProductRating(r, tx, productID); err != nil {
 		log.Printf("refresh product rating: %v", err)
