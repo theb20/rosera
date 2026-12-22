@@ -26,6 +26,8 @@ services:
     build: { context: ., args: { SERVICE: auth } }
     environment:
       <<: *cors-environment
+      TURNSTILE_SECRET_KEY: ${TURNSTILE_SECRET_KEY:-}
+      TURNSTILE_HOSTNAMES: ${TURNSTILE_HOSTNAMES:-}
     volumes: ["rosera-data:/data"]
 
   catalog:

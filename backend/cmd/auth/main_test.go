@@ -1,7 +1,9 @@
 package main
 
 import (
+	"context"
 	"encoding/json"
+	"errors"
 	"net/http"
 	"net/http/httptest"
 	"path/filepath"
@@ -12,10 +14,19 @@ import (
 	"github.com/google/uuid"
 	"github.com/theb20/rosera/backend/internal/database"
 	"github.com/theb20/rosera/backend/internal/password"
+	"github.com/theb20/rosera/backend/internal/turnstile"
 )
 
 // creerAdmin insère un compte de test haché comme en production. Les tests ne
 // court-circuitent pas le hachage: c'est précisément ce qu'on veut vérifier.
+
+// loginPourTest monte le handler derrière un vérificateur Turnstile permissif :
+// ces tests valident la logique d'authentification, pas l'appel à Cloudflare.
+func loginPourTest(db *database.DB, limiter *loginAttempts) http.Handler {
+	return turnstile.WithVerifier(loginHandler(db, limiter),
+		turnstile.VerifierFunc(func(context.Context, string, string, string) error { return nil }))
+}
+
 func creerAdmin(t *testing.T, db *database.DB, email, nom, motDePasse string) {
 	t.Helper()
 	hash, sel, err := password.Hash(motDePasse)
@@ -39,7 +50,7 @@ func TestAdminSessionPersistsHashedAndCanBeRevoked(t *testing.T) {
 	}
 	creerAdmin(t, db, "admin@example.test", "Administratrice", "long-test-password")
 	limiter := &loginAttempts{failures: make(map[string]failureWindow)}
-	login := loginHandler(db, limiter)
+	login := loginPourTest(db, limiter)
 	response := httptest.NewRecorder()
 	login.ServeHTTP(response, httptest.NewRequest(http.MethodPost, "/v1/auth/login",
 		strings.NewReader(`{"email":" ADMIN@example.test ","password":"long-test-password"}`)))
@@ -114,7 +125,7 @@ func TestLoginRateLimitAppliesPerRemoteAddress(t *testing.T) {
 	}
 	defer db.Close()
 	creerAdmin(t, db, "admin@example.test", "Administratrice", "long-test-password")
-	login := loginHandler(db, &loginAttempts{failures: make(map[string]failureWindow)})
+	login := loginPourTest(db, &loginAttempts{failures: make(map[string]failureWindow)})
 	for attempt := 0; attempt < maxLoginFailure; attempt++ {
 		response := httptest.NewRecorder()
 		login.ServeHTTP(response, httptest.NewRequest(http.MethodPost, "/v1/auth/login",
@@ -146,7 +157,7 @@ func TestAucunCompteParDefaut(t *testing.T) {
 		`{"email":"admin@rosera.local","password":""}`,
 		`{"email":"","password":""}`,
 	} {
-		login := loginHandler(db, &loginAttempts{failures: make(map[string]failureWindow)})
+		login := loginPourTest(db, &loginAttempts{failures: make(map[string]failureWindow)})
 		response := httptest.NewRecorder()
 		login.ServeHTTP(response, httptest.NewRequest(http.MethodPost, "/v1/auth/login",
 			strings.NewReader(identifiants)))
@@ -177,7 +188,7 @@ func TestCompteSuspenduNePeutPlusSeConnecter(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	login := loginHandler(db, &loginAttempts{failures: make(map[string]failureWindow)})
+	login := loginPourTest(db, &loginAttempts{failures: make(map[string]failureWindow)})
 	response := httptest.NewRecorder()
 	login.ServeHTTP(response, httptest.NewRequest(http.MethodPost, "/v1/auth/login",
 		strings.NewReader(`{"email":"ancien@example.test","password":"long-test-password"}`)))
@@ -242,7 +253,7 @@ func TestLaSessionPorteLeRoleEtSuitLaSuspension(t *testing.T) {
 
 	limiter := &loginAttempts{failures: make(map[string]failureWindow)}
 	response := httptest.NewRecorder()
-	loginHandler(db, limiter).ServeHTTP(response, httptest.NewRequest(http.MethodPost, "/v1/auth/login",
+	loginPourTest(db, limiter).ServeHTTP(response, httptest.NewRequest(http.MethodPost, "/v1/auth/login",
 		strings.NewReader(`{"email":"lectrice@example.test","password":"long-test-password"}`)))
 	if response.Code != http.StatusOK {
 		t.Fatalf("login status = %d, %s", response.Code, response.Body.String())
@@ -281,5 +292,35 @@ func TestLaSessionPorteLeRoleEtSuitLaSuspension(t *testing.T) {
 	sessionHandler(db).ServeHTTP(apres, request)
 	if apres.Code != http.StatusUnauthorized {
 		t.Errorf("session d’un compte suspendu = %d, attendu 401", apres.Code)
+	}
+}
+
+func TestLoginRefuseUnJetonTurnstileInvalide(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "auth.db")
+	db, err := database.Open(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	creerAdmin(t, db, "admin@example.test", "Administratrice", "long-test-password")
+
+	var action string
+	handler := turnstile.WithVerifier(
+		loginHandler(db, &loginAttempts{failures: make(map[string]failureWindow)}),
+		turnstile.VerifierFunc(func(_ context.Context, _, _, expectedAction string) error {
+			action = expectedAction
+			return errors.New("jeton refusé")
+		}))
+
+	response := httptest.NewRecorder()
+	handler.ServeHTTP(response, httptest.NewRequest(http.MethodPost, "/v1/auth/login",
+		strings.NewReader(`{"email":"admin@example.test","password":"long-test-password","turnstileToken":"mauvais"}`)))
+
+	if response.Code != http.StatusForbidden {
+		t.Fatalf("statut = %d, attendu %d ; corps %s",
+			response.Code, http.StatusForbidden, response.Body.String())
+	}
+	if action != "admin-login" {
+		t.Fatalf("action transmise = %q, attendu %q", action, "admin-login")
 	}
 }

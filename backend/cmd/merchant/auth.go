@@ -19,6 +19,7 @@ import (
 	"github.com/google/uuid"
 	"github.com/theb20/rosera/backend/internal/httpx"
 	"github.com/theb20/rosera/backend/internal/password"
+	"github.com/theb20/rosera/backend/internal/turnstile"
 )
 
 const merchantSessionLifetime = 12 * time.Hour
@@ -83,10 +84,16 @@ func (s *service) loginHandler(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	var input struct {
-		Email    string `json:"email"`
-		Password string `json:"password"`
+		Email          string `json:"email"`
+		Password       string `json:"password"`
+		TurnstileToken string `json:"turnstileToken"`
 	}
 	if !decodeJSON(w, r, 16<<10, &input) {
+		return
+	}
+	// Avant toute lecture en base: un jeton invalide ne doit rien apprendre
+	// sur l'existence du compte.
+	if !turnstile.Enforce(w, r, input.TurnstileToken, turnstile.ClientIP(r), "merchant-login") {
 		return
 	}
 	email := strings.ToLower(strings.TrimSpace(input.Email))

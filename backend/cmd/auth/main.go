@@ -21,6 +21,7 @@ import (
 	"github.com/theb20/rosera/backend/internal/database"
 	"github.com/theb20/rosera/backend/internal/httpx"
 	"github.com/theb20/rosera/backend/internal/password"
+	"github.com/theb20/rosera/backend/internal/turnstile"
 )
 
 const (
@@ -108,11 +109,17 @@ func loginHandler(db *database.DB, limiter *loginAttempts) http.HandlerFunc {
 		decoder := json.NewDecoder(r.Body)
 		decoder.DisallowUnknownFields()
 		var input struct {
-			Email    string `json:"email"`
-			Password string `json:"password"`
+			Email          string `json:"email"`
+			Password       string `json:"password"`
+			TurnstileToken string `json:"turnstileToken"`
 		}
 		if err := decoder.Decode(&input); err != nil {
 			httpx.Error(w, http.StatusBadRequest, "invalid JSON")
+			return
+		}
+		// Avant toute lecture en base: un jeton invalide ne doit rien apprendre
+		// sur l'existence du compte.
+		if !turnstile.Enforce(w, r, input.TurnstileToken, turnstile.ClientIP(r), "admin-login") {
 			return
 		}
 		email := strings.ToLower(strings.TrimSpace(input.Email))
