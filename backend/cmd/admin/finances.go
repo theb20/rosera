@@ -53,6 +53,10 @@ type financeMouvement struct {
 	Recu      string `json:"recu,omitempty"`
 	Auteur    string `json:"auteur,omitempty"`
 	Note      string `json:"note,omitempty"`
+	// Part de TVA de ce mouvement. Zéro pour une dépense: le registre ne
+	// suit que la taxe collectée sur les ventes, pas celle déductible sur
+	// les achats, qui demanderait une facture fournisseur et son taux.
+	Tva int64 `json:"tva,omitempty"`
 }
 
 // financeEngagement : une commande dont tout n'est pas encaissé.
@@ -86,6 +90,23 @@ type financeTotaux struct {
 	ResteAEncaisser   int64  `json:"resteAEncaisser"`
 	CommandesAnnulees int64  `json:"commandesAnnulees"`
 	SoldeNet          int64  `json:"soldeNet"`
+	/*
+	 * TVA, rattachée à l'argent reçu et non aux commandes passées.
+	 *
+	 * Les prix du catalogue sont TTC: chaque commande porte sa part de taxe
+	 * dans `orders.vat`. Mais une commande passée n'est pas une commande
+	 * payée, et le registre ne compte que ce qui a bougé. La taxe est donc
+	 * attribuée au prorata de chaque encaissement: un acompte de la moitié
+	 * porte la moitié de la TVA.
+	 *
+	 * Ce prorata est ce qui rend le chiffre utilisable pour une déclaration.
+	 * Totaliser `orders.vat` des commandes de la période ferait déclarer de
+	 * la taxe sur de l'argent jamais reçu — et sur des commandes qui seront
+	 * annulées.
+	 */
+	TvaCollectee  int64 `json:"tvaCollectee"`
+	TvaRemboursee int64 `json:"tvaRemboursee"`
+	TvaNette      int64 `json:"tvaNette"`
 }
 
 type financeRapport struct {
@@ -215,6 +236,9 @@ func construireRegistreFinancier(ctx context.Context, db *database.DB, debut, fi
 		 * flatteuse et fausse.
 		 */
 		compte.SoldeNet = compte.Encaisse - compte.Rembourse - compte.DepensesReglees
+		// Ce qui reste dû au fisc: la taxe reçue, moins celle rendue avec
+		// les remboursements.
+		compte.TvaNette = compte.TvaCollectee - compte.TvaRemboursee
 		rapport.Totaux = append(rapport.Totaux, *compte)
 	}
 	return rapport, nil
@@ -227,7 +251,7 @@ func lireMouvementsPaiement(ctx context.Context, db *database.DB, debut, fin tim
 		`SELECT p.id, p.created_at, COALESCE(p.kind,'encaissement'), p.provider,
 		        COALESCE(p.provider_reference,''), p.status, p.amount, p.currency,
 		        COALESCE(p.receipt_number,''), COALESCE(p.note,''), COALESCE(p.recorded_by,''),
-		        o.number
+		        o.number, COALESCE(o.vat,0), COALESCE(o.total,0)
 		 FROM payments p JOIN orders o ON o.id = p.order_id
 		 WHERE p.created_at >= ? AND p.created_at < ?`,
 		debut.Format(time.RFC3339), fin.Format(time.RFC3339))
@@ -238,15 +262,19 @@ func lireMouvementsPaiement(ctx context.Context, db *database.DB, debut, fin tim
 	for rows.Next() {
 		var m financeMouvement
 		var genre, statut string
+		var tvaCommande, totalCommande int64
 		if err := rows.Scan(&m.ID, &m.Date, &genre, &m.Moyen, &m.Reference, &statut,
-			&m.Montant, &m.Devise, &m.Recu, &m.Note, &m.Auteur, &m.Commande); err != nil {
+			&m.Montant, &m.Devise, &m.Recu, &m.Note, &m.Auteur, &m.Commande,
+			&tvaCommande, &totalCommande); err != nil {
 			return err
 		}
 		compte := pour(m.Devise)
+		m.Tva = partDeTVA(m.Montant, tvaCommande, totalCommande)
 		if genre == "remboursement" {
 			m.Sens, m.Nature, m.Etat = "sortie", "remboursement", "rembourse"
 			m.Libelle = "Remboursement commande " + m.Commande
 			compte.Rembourse += m.Montant
+			compte.TvaRemboursee += m.Tva
 		} else {
 			m.Sens, m.Nature = "entree", "encaissement"
 			m.Libelle = "Encaissement commande " + m.Commande
@@ -259,6 +287,7 @@ func lireMouvementsPaiement(ctx context.Context, db *database.DB, debut, fin tim
 			case "paid":
 				m.Etat = "encaisse"
 				compte.Encaisse += m.Montant
+				compte.TvaCollectee += m.Tva
 			case "failed":
 				m.Etat = "echoue"
 				compte.Echoue += m.Montant
@@ -270,6 +299,37 @@ func lireMouvementsPaiement(ctx context.Context, db *database.DB, debut, fin tim
 		rapport.Mouvements = append(rapport.Mouvements, m)
 	}
 	return rows.Err()
+}
+
+/*
+ * partDeTVA calcule la taxe contenue dans un encaissement partiel.
+ *
+ * Arrondi au plus proche, comme le reste du registre: la somme des parts peut
+ * s'écarter d'un franc de la TVA de la commande sur plusieurs acomptes. C'est
+ * assumé — l'alternative, traîner des centimes, serait pire pour un registre
+ * tenu en francs CFA, qui n'a pas de subdivision.
+ */
+func partDeTVA(montant, tvaCommande, totalCommande int64) int64 {
+	if tvaCommande <= 0 || totalCommande <= 0 || montant <= 0 {
+		return 0
+	}
+	if montant >= totalCommande {
+		// Paiement intégral, ou plus: la commande porte toute sa taxe et
+		// pas davantage.
+		return tvaCommande
+	}
+	return arrondiDivisionFinance(montant*tvaCommande, totalCommande)
+}
+
+func arrondiDivisionFinance(numerateur, denominateur int64) int64 {
+	if denominateur <= 0 {
+		return 0
+	}
+	quotient := numerateur / denominateur
+	if reste := numerateur % denominateur; reste*2 >= denominateur {
+		quotient++
+	}
+	return quotient
 }
 
 // lireMouvementsDepense ajoute les dépenses, réglées ou annulées.

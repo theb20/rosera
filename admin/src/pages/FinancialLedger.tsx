@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
-import { ArrowDownLeft, ArrowUpRight, Ban, Clock, Download, Scale, Wallet, XCircle } from 'lucide-react'
+import { ArrowDownLeft, ArrowUpRight, Ban, Clock, Download, Landmark, Scale, Wallet, XCircle } from 'lucide-react'
 import { formatPrice } from '../domain/config'
 import type { Currency } from '../domain/config'
 import { adminApi } from '../lib/api'
@@ -40,6 +40,8 @@ interface Mouvement {
   recu?: string
   auteur?: string
   note?: string
+  /** Part de TVA contenue dans ce mouvement. Absente pour une dépense. */
+  tva?: number
 }
 
 interface Engagement {
@@ -64,6 +66,9 @@ interface Totaux {
   resteAEncaisser: number
   commandesAnnulees: number
   soldeNet: number
+  tvaCollectee: number
+  tvaRemboursee: number
+  tvaNette: number
 }
 
 interface Registre {
@@ -160,13 +165,13 @@ export default function FinancialLedger() {
   )
 
   function exporterCSV() {
-    const entetes = ['Date', 'Sens', 'Nature', 'État', 'Montant', 'Devise', 'Libellé',
+    const entetes = ['Date', 'Sens', 'Nature', 'État', 'Montant', 'TVA', 'Devise', 'Libellé',
       'Commande', 'Moyen', 'Référence', 'Reçu', 'Saisi par', 'Note']
     const cellule = (valeur: string | number | undefined) =>
       `"${String(valeur ?? '').replace(/"/g, '""')}"`
     const lignes = mouvements.map((m) => [
       m.date, m.sens === 'entree' ? 'Entrée' : 'Sortie', NATURES[m.nature],
-      ETATS[m.etat]?.libelle ?? m.etat, m.montant, m.devise, m.libelle,
+      ETATS[m.etat]?.libelle ?? m.etat, m.montant, m.tva ?? 0, m.devise, m.libelle,
       m.commande, m.moyen, m.reference, m.recu, m.auteur, m.note,
     ].map(cellule).join(','))
     const contenu = `\uFEFF${entetes.map(cellule).join(',')}\n${lignes.join('\n')}\n`
@@ -244,6 +249,16 @@ export default function FinancialLedger() {
               value={somme(compte.soldeNet, compte.devise)}
               hint="Encaissé − remboursé − dépenses réglées."
               icon={<Scale size={18} aria-hidden="true" />}
+            />
+            <StatTile
+              label="TVA collectée"
+              value={somme(compte.tvaNette, compte.devise)}
+              hint={
+                compte.tvaRemboursee > 0
+                  ? `${somme(compte.tvaCollectee, compte.devise)} encaissés, moins ${somme(compte.tvaRemboursee, compte.devise)} rendus.`
+                  : 'Part de taxe des paiements aboutis, au prorata.'
+              }
+              icon={<Landmark size={18} aria-hidden="true" />}
             />
             <StatTile
               label="Reste à encaisser"

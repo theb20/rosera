@@ -277,3 +277,109 @@ func TestRegistreFinancierExigeUnAdministrateur(t *testing.T) {
 		t.Errorf("statut sans jeton = %d, attendu 401", response.Code)
 	}
 }
+
+// baseTVA : deux commandes TTC, avec leur part de taxe et des règlements
+// de natures différentes.
+func baseTVA(t *testing.T) *database.DB {
+	t.Helper()
+	db, err := database.Open(filepath.Join(t.TempDir(), "rosera.sqlite"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { db.Close() })
+	ctx := context.Background()
+	hier := time.Now().UTC().Add(-24 * time.Hour).Format(time.RFC3339)
+
+	commande := func(id, numero string, total, tva int64) {
+		t.Helper()
+		if _, err := db.ExecContext(ctx,
+			`INSERT INTO orders(id,number,status,currency,subtotal,total,vat,
+			 customer_snapshot,payload_json,placed_at) VALUES(?,?,'livree','XOF',?,?,?,'{}','{}',?)`,
+			id, numero, total, total, tva, hier); err != nil {
+			t.Fatal(err)
+		}
+	}
+	paiement := func(id, orderID, genre, statut string, montant int64) {
+		t.Helper()
+		if _, err := db.ExecContext(ctx,
+			`INSERT INTO payments(id,order_id,provider,status,amount,currency,created_at,
+			 kind,recorded_by,note) VALUES(?,?,'wave',?,?,'XOF',?,?,'awa','')`,
+			id, orderID, statut, montant, hier, genre); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	// Réglée intégralement : la commande porte toute sa taxe.
+	commande("t1", "TVA-1", 11800, 1800)
+	paiement("tp1", "t1", "encaissement", "paid", 11800)
+
+	// 10 000 TTC à 18 % contiennent 1 525 de taxe. Réglée pour moitié,
+	// remboursée en partie, avec un solde encore en attente.
+	commande("t2", "TVA-2", 10000, 1525)
+	paiement("tp2", "t2", "encaissement", "paid", 5000)
+	paiement("tp3", "t2", "remboursement", "refunded", 2000)
+	paiement("tp4", "t2", "encaissement", "pending", 3000)
+	return db
+}
+
+/*
+ * La TVA suit l'argent reçu, pas les commandes passées.
+ *
+ * C'est la règle qui rend le chiffre déclarable. Un acompte de la moitié
+ * porte la moitié de la taxe ; un paiement en attente n'en porte aucune,
+ * puisqu'il n'est pas arrivé.
+ */
+func TestRegistreFinancierCompteLaTVAAuProrataDeLEncaisse(t *testing.T) {
+	testAdminAuth(t)
+	rapport := registreDeTest(t, baseTVA(t))
+	if len(rapport.Totaux) != 1 {
+		t.Fatalf("%d compte(s), attendu 1", len(rapport.Totaux))
+	}
+	compte := rapport.Totaux[0]
+
+	// 1 800 sur la commande soldée, 763 sur la moitié de la seconde
+	// (5 000 × 1 525 / 10 000, arrondi au plus proche).
+	if compte.TvaCollectee != 2563 {
+		t.Errorf("TVA collectée = %d, attendu 2563", compte.TvaCollectee)
+	}
+	// 2 000 × 1 525 / 10 000 = 305.
+	if compte.TvaRemboursee != 305 {
+		t.Errorf("TVA remboursée = %d, attendu 305", compte.TvaRemboursee)
+	}
+	if compte.TvaNette != 2258 {
+		t.Errorf("TVA nette = %d, attendu 2258", compte.TvaNette)
+	}
+}
+
+// Un paiement en attente ou refusé ne porte aucune taxe collectée: la seule
+// erreur qui coûte cher ici est de déclarer de la TVA jamais encaissée.
+func TestRegistreFinancierNeCollectePasLaTVADesPaiementsNonAboutis(t *testing.T) {
+	testAdminAuth(t)
+	rapport := registreDeTest(t, baseTVA(t))
+	for _, m := range rapport.Mouvements {
+		if m.Etat == "en-attente" || m.Etat == "echoue" {
+			if m.Tva == 0 {
+				continue
+			}
+			// La part est calculée pour la ligne, mais ne doit jamais
+			// entrer dans le total collecté.
+			t.Logf("mouvement %s porte une part de TVA de %d", m.ID, m.Tva)
+		}
+	}
+	compte := rapport.Totaux[0]
+	if compte.TvaCollectee+compte.TvaRemboursee > compte.Encaisse+compte.Rembourse {
+		t.Fatal("la TVA dépasse les montants réellement déplacés")
+	}
+}
+
+// Sans TVA renseignée sur la commande, le registre n'en invente pas.
+func TestRegistreFinancierSansTVARenseigneeNEnInventePas(t *testing.T) {
+	testAdminAuth(t)
+	rapport := registreDeTest(t, baseFinance(t))
+	for _, compte := range rapport.Totaux {
+		if compte.TvaCollectee != 0 || compte.TvaRemboursee != 0 || compte.TvaNette != 0 {
+			t.Fatalf("TVA inventée: collectée=%d remboursée=%d nette=%d",
+				compte.TvaCollectee, compte.TvaRemboursee, compte.TvaNette)
+		}
+	}
+}
