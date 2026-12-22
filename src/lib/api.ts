@@ -5,27 +5,24 @@ import { beginLoadingRequest } from './loading'
 /**
  * Adresse du backend.
  *
- * En développement, elle reste vide : les appels partent en relatif sur le
+ * En développement, laissez-la vide : les appels partent en relatif sur le
  * serveur Vite, dont le proxy (`vite.config.ts`) les renvoie vers le backend
- * local. C’est ce qu’on veut — on ne développe pas contre la production.
+ * local. On ne développe pas contre la production.
  *
- * En production, il faut une adresse absolue. Sans elle, les appels partaient
- * en relatif sur Firebase Hosting, dont la règle de réécriture renvoie tout
- * vers `index.html` : l’API répondait donc 200 avec une page HTML, et la
- * boutique s’ouvrait sans catalogue.
+ * En production, une adresse absolue est obligatoire. Sans elle, les appels
+ * partent en relatif sur Firebase Hosting, dont la règle de réécriture renvoie
+ * tout vers `index.html` : l'API répond 200 avec une page HTML et la boutique
+ * s'ouvre sans catalogue. `assertApiConfigured` fait échouer ce cas bruyamment
+ * plutôt que de laisser la panne se déguiser en page vide.
  *
- * L’adresse est écrite ici plutôt que dans le seul `.env.production`, parce
- * que `.env.*` est ignoré par git : un build fait ailleurs — intégration
- * continue, autre machine — repartirait sans adresse et reproduirait la
- * panne. `VITE_API_URL` reste prioritaire pour viser une préproduction.
- *
- * ⚠️ À changer ici le jour où le backend déménage.
+ * La valeur vient d'Infisical (`infisical run`, dossier /boutique). Il n'y a
+ * plus de repli écrit en dur : la source est unique.
  */
-const API_PRODUCTION = 'https://renewed-imagination-production.up.railway.app'
+const API_BASE_URL = (import.meta.env.VITE_API_URL ?? '').replace(/\/$/, '')
 
-const API_BASE_URL = (
-  import.meta.env.VITE_API_URL ?? (import.meta.env.PROD ? API_PRODUCTION : '')
-).replace(/\/$/, '')
+if (import.meta.env.PROD && !API_BASE_URL) {
+  throw new Error('VITE_API_URL doit pointer vers le backend pour un build de production.')
+}
 
 /**
  * Le second paramètre est un piège en `map()` : `images.map(resolveMediaUrl)`

@@ -1,19 +1,16 @@
 /**
- * Adresse publique de la boutique, pour les liens qui sortent du back-office.
+ * Adresse publique de la boutique, pour les liens sortants du back-office
+ * (« Voir la boutique », « voir ce produit »).
  *
- * Même raison d'être que `API_PRODUCTION` dans `api.ts` : les liens étaient
- * écrits en dur vers `http://localhost:5173`, ce qui marche tant qu'on
- * développe et casse dès que le back-office est en ligne — « Voir la
- * boutique » renvoyait la personne vers sa propre machine.
- *
- * `VITE_SHOP_URL` reste prioritaire pour viser une préproduction.
+ * Vient d'Infisical (`VITE_SHOP_URL`, dossier /back-office). Ces liens étaient
+ * autrefois écrits en dur vers localhost, ce qui renvoyait la personne vers sa
+ * propre machine une fois le back-office en ligne.
  */
-const BOUTIQUE_PRODUCTION = 'https://rosera-by-skignas.web.app'
-const BOUTIQUE_DEV = 'http://localhost:5173'
+export const BOUTIQUE_URL = (import.meta.env.VITE_SHOP_URL ?? '').replace(/\/$/, '')
 
-export const BOUTIQUE_URL = (
-  import.meta.env.VITE_SHOP_URL ?? (import.meta.env.PROD ? BOUTIQUE_PRODUCTION : BOUTIQUE_DEV)
-).replace(/\/$/, '')
+if (import.meta.env.PROD && !BOUTIQUE_URL) {
+  throw new Error('VITE_SHOP_URL doit pointer vers la boutique pour un build de production.')
+}
 
 /** `/produit/123` → `https://rosera-by-skignas.web.app/produit/123` */
 export function lienBoutique(chemin = ''): string {

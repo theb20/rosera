@@ -3,46 +3,24 @@ import type { DashboardData, DashboardRange } from './dashboard'
 import type { AdminSession } from './adminAccess'
 
 /**
- * Adresse du backend.
+ * Adresse du backend et du service marchand.
  *
- * En développement, la chaîne vide laisse les appels partir en relatif, que
- * le proxy de `vite.config.ts` renvoie vers `localhost:8080`.
+ * Les deux viennent d'Infisical (`infisical run`, dossier /back-office). Il n'y
+ * a plus de repli écrit en dur : l'adresse était dupliquée avec la boutique et
+ * il fallait penser aux deux fichiers à chaque déménagement.
  *
- * En production, il faut une adresse absolue. Sans elle, les appels partaient
- * en relatif sur Firebase Hosting, dont la règle de réécriture renvoie tout
- * vers `index.html` : `/v1/auth/login` répondait 200 avec une page HTML, et
- * la connexion échouait sur « le service n'a pas retourné de session ».
- *
- * L'adresse est écrite ici plutôt que dans le seul `.env.production`, parce
- * que `.env.*` est ignoré par git : un build fait ailleurs — intégration
- * continue, autre machine — repartirait sans adresse et reproduirait la
- * panne. `VITE_API_URL` reste prioritaire pour viser une préproduction.
- *
- * ⚠️ Même valeur que `src/lib/api.ts` de la boutique : à changer aux deux
- * endroits le jour où le backend déménage.
+ * Un build de production sans ces variables échoue ici plutôt que de produire
+ * un back-office qui appelle Firebase Hosting et reçoit du HTML.
  */
-const API_PRODUCTION = 'https://renewed-imagination-production.up.railway.app'
+const API_BASE_URL = (import.meta.env.VITE_API_URL ?? '').replace(/\/$/, '')
 
-const API_BASE_URL = (
-  import.meta.env.VITE_API_URL ?? (import.meta.env.PROD ? API_PRODUCTION : '')
-).replace(/\/$/, '')
+const MERCHANT_API_BASE_URL = (import.meta.env.VITE_MERCHANT_API_URL ?? '').replace(/\/$/, '')
 
-/**
- * Service marchand : conteneur et base de donnees distincts du reste.
- *
- * Ecrit ici pour la meme raison que `API_PRODUCTION` : `admin/.gitignore`
- * ignore `.env.*`, donc une construction faite ailleurs repartait sans
- * adresse et le back-office levait « VITE_MERCHANT_API_URL doit pointer vers
- * le service marchand » sur tous les ecrans d'examen des catalogues.
- *
- * ⚠️ A changer ici le jour ou le service marchand demenage.
- */
-const MERCHANT_API_PRODUCTION = 'https://merchant-api-production-05ce563a.up.railway.app'
-
-const MERCHANT_API_BASE_URL = (
-  import.meta.env.VITE_MERCHANT_API_URL ??
-  (import.meta.env.PROD ? MERCHANT_API_PRODUCTION : 'http://localhost:8089')
-).replace(/\/$/, '')
+if (import.meta.env.PROD && (!API_BASE_URL || !MERCHANT_API_BASE_URL)) {
+  throw new Error(
+    'VITE_API_URL et VITE_MERCHANT_API_URL doivent être définies pour un build de production.',
+  )
+}
 
 export async function adminApi<T>(path: string, init: RequestInit = {}): Promise<T> {
   const headers = new Headers(init.headers)

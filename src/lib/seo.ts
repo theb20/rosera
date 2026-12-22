@@ -9,10 +9,11 @@ import type { Product } from '../data/products'
  *
  *     VITE_SITE_URL=https://ton-domaine.fr
  *
- * Le domaine par défaut est celui de production.
+ * La valeur vient d'Infisical (dossier /boutique) ; il n'y a plus de repli
+ * écrit en dur.
  */
 export const SITE = {
-  url: String(import.meta.env.VITE_SITE_URL ?? 'https://rosera-by-skignas.web.app').replace(/\/+$/, ''),
+  url: String(import.meta.env.VITE_SITE_URL ?? '').replace(/\/+$/, ''),
   locale: 'fr_FR',
   /** Image des aperçus de partage. En JPG/PNG : les réseaux refusent le SVG. */
   defaultImage: '/imgs/og-image.jpg',
