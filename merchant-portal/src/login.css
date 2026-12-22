@@ -1,0 +1,356 @@
+/* ==========================================================================
+   ROSERA — Page de connexion marchand
+   Fichier isolé : il ne contient que la page de login.
+
+   Direction : style typographique international (école suisse). Feuille
+   blanche au format portrait, grille stricte, Helvetica/Inter très grasse,
+   un seul accent rouge vermillon, filets d'un pixel, bloc rouge en pied.
+
+   Les tailles sont exprimées en `cqi` (pourcentage de la largeur de la
+   feuille) : la composition garde donc exactement ses proportions à
+   n'importe quelle échelle, comme un document imprimé.
+   ========================================================================== */
+
+.login {
+  --sw-paper: #fff;
+  --sw-desk: #e8e8e6;
+  --sw-ink: #111;
+  /* Assombri par rapport au gris de la référence : #8a8a88 ne donnait que
+     3,46:1 sur blanc, sous le seuil AA de 4,5:1 pour du petit texte. */
+  --sw-grey: #6e6e6c;
+  --sw-red: #e0312a;
+  --sw-type: Inter, 'Helvetica Neue', Helvetica, Arial, sans-serif;
+
+  display: grid;
+  min-height: 100vh;
+  min-height: 100svh;
+  padding: clamp(14px, 3vw, 44px);
+  background: var(--sw-desk);
+  color: var(--sw-ink);
+  font-family: var(--sw-type);
+  place-items: center;
+}
+
+/* --- La feuille ---------------------------------------------------------- */
+
+/* `.sheet` ne sert qu'à établir le conteneur : les `cqi` de ses enfants
+   se mesurent sur sa largeur. Sans cette enveloppe, les `cqi` posés sur
+   la feuille elle-même retomberaient sur la largeur du viewport. */
+.sheet {
+  container-type: inline-size;
+  width: min(660px, 100%);
+}
+
+.sheet__paper {
+  display: flex;
+  min-height: 136cqi;
+  flex-direction: column;
+  padding: 6.5cqi 7cqi 0;
+  background: var(--sw-paper);
+  box-shadow: 0 18px 50px rgb(0 0 0 / 13%);
+}
+
+/* --- Filet de tête et barre noire ---------------------------------------- */
+
+.sheet__rule {
+  position: relative;
+  height: 1px;
+  background: var(--sw-ink);
+}
+
+.sheet__rule::after {
+  position: absolute;
+  top: -2.5px;
+  right: 0;
+  width: 19cqi;
+  height: 6px;
+  background: var(--sw-ink);
+  content: '';
+}
+
+/* --- Mentions de tête ----------------------------------------------------- */
+
+.sheet__meta {
+  display: grid;
+  margin-top: 2.6cqi;
+  grid-template-columns: 1fr 1.25fr;
+}
+
+.sheet__meta div + div {
+  padding-left: 3.4cqi;
+  border-left: 1px solid #d6d6d4;
+}
+
+.sheet__meta p {
+  margin: 0;
+  font-size: max(9px, 1.55cqi);
+  line-height: 1.75;
+}
+
+.sheet__meta b {
+  font-weight: 700;
+}
+
+.sheet__meta .is-soft {
+  color: var(--sw-grey);
+}
+
+/* --- Titre ---------------------------------------------------------------- */
+
+.sheet__head {
+  margin-top: 13cqi;
+}
+
+.sheet__plus {
+  display: block;
+  margin-bottom: -1.2cqi;
+  margin-left: -0.4cqi;
+  color: var(--sw-red);
+  font-size: 9cqi;
+  font-weight: 700;
+  line-height: 0.7;
+}
+
+.sheet__title {
+  margin: 0;
+  font-size: 16.5cqi;
+  font-weight: 700;
+  letter-spacing: -0.045em;
+  line-height: 0.88;
+}
+
+/* --- Accroche, adossée à un filet vertical -------------------------------- */
+
+.sheet__lede {
+  margin-top: 2.6cqi;
+  padding-left: 2.2cqi;
+  border-left: 1px solid var(--sw-ink);
+}
+
+.sheet__lede h2 {
+  max-width: 30ch;
+  margin: 0;
+  font-size: max(13px, 2.75cqi);
+  font-weight: 700;
+  letter-spacing: -0.012em;
+  line-height: 1.3;
+}
+
+.sheet__lede p {
+  max-width: 42ch;
+  margin: 1.4cqi 0 0;
+  color: var(--sw-grey);
+  font-size: max(9px, 1.5cqi);
+  line-height: 1.75;
+}
+
+/* --- Formulaire ----------------------------------------------------------- */
+
+.sheet__form {
+  display: grid;
+  margin: 7cqi 0 6.5cqi;
+  padding-left: 2.2cqi;
+  gap: 4cqi;
+  grid-template-columns: 1fr 1fr;
+}
+
+.sheet__field {
+  display: grid;
+  gap: 1.1cqi;
+}
+
+.sheet__field > span {
+  color: var(--sw-ink);
+  font-size: max(8px, 1.35cqi);
+  font-weight: 700;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+}
+
+.sheet__field input {
+  width: 100%;
+  padding: 0 0 1.3cqi;
+  border: 0;
+  border-bottom: 1px solid var(--sw-ink);
+  border-radius: 0;
+  background: transparent;
+  color: var(--sw-ink);
+  font-family: var(--sw-type);
+  font-size: max(12px, 2cqi);
+  transition: border-color 160ms linear;
+}
+
+.sheet__field input::placeholder {
+  color: #b6b6b4;
+}
+
+.sheet__field input:focus {
+  padding-bottom: calc(1.3cqi - 1px);
+  border-bottom-color: var(--sw-red);
+  border-bottom-width: 2px;
+  outline: none;
+}
+
+.sheet__field input:focus-visible {
+  outline: 1px solid var(--sw-red);
+  outline-offset: 5px;
+}
+
+.sheet__error {
+  margin: 0;
+  padding-left: 2.2cqi;
+  border-left: 2px solid var(--sw-red);
+  color: var(--sw-red);
+  font-size: max(10px, 1.6cqi);
+  grid-column: 1 / -1;
+  line-height: 1.5;
+}
+
+/* Bouton et vérification Cloudflare sur une même ligne, calés en bas :
+   le widget mesure 65px de haut, le bouton s'aligne sur son pied. */
+.sheet__actions {
+  display: flex;
+  align-items: flex-end;
+  gap: 4cqi;
+  grid-column: 1 / -1;
+  flex-wrap: wrap;
+}
+
+.sheet__turnstile {
+  display: grid;
+  gap: 1cqi;
+}
+
+.sheet__turnstile-error {
+  margin: 0;
+  color: var(--sw-red);
+  font-size: max(9px, 1.4cqi);
+  line-height: 1.5;
+}
+
+.sheet__turnstile-error button {
+  border: 0;
+  background: none;
+  color: var(--sw-red);
+  cursor: pointer;
+  font: inherit;
+  padding: 0;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
+.sheet__submit {
+  min-height: max(38px, 6.4cqi);
+  border: 0;
+  background: var(--sw-ink);
+  color: #fff;
+  cursor: pointer;
+  font-family: var(--sw-type);
+  font-size: max(9px, 1.5cqi);
+  font-weight: 700;
+  flex: none;
+  letter-spacing: 0.17em;
+  padding-inline: 5cqi;
+  text-transform: uppercase;
+  transition: background-color 160ms linear;
+}
+
+.sheet__submit:hover:not(:disabled) {
+  background: var(--sw-red);
+}
+
+.sheet__submit:focus-visible {
+  outline: 2px solid var(--sw-red);
+  outline-offset: 3px;
+}
+
+.sheet__submit:disabled {
+  background: var(--sw-grey);
+  cursor: progress;
+}
+
+/* --- Bloc rouge de pied ---------------------------------------------------- */
+
+.sheet__block {
+  margin: auto -7cqi 0;
+  padding: 4.6cqi 7cqi 3.4cqi;
+  background: var(--sw-red);
+  color: #fff;
+}
+
+.sheet__block-label {
+  margin: 0;
+  color: rgb(255 255 255 / 82%);
+  font-size: max(8px, 1.35cqi);
+  font-weight: 700;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+}
+
+.sheet__block-name {
+  margin: 1.2cqi 0 3.4cqi;
+  font-size: max(16px, 3.6cqi);
+  font-weight: 400;
+  letter-spacing: -0.02em;
+  line-height: 1;
+}
+
+.sheet__block-grid {
+  display: grid;
+  gap: 3cqi;
+  grid-template-columns: 1fr 1fr;
+}
+
+.sheet__block-grid p {
+  margin: 0;
+  font-size: max(8.5px, 1.45cqi);
+  line-height: 1.8;
+}
+
+.sheet__block-grid b {
+  display: block;
+  color: rgb(255 255 255 / 82%);
+  font-weight: 700;
+}
+
+.sheet__legal {
+  margin: 3.4cqi 0 0;
+  padding-top: 1.8cqi;
+  color: rgb(255 255 255 / 86%);
+  font-size: max(7.5px, 1.2cqi);
+  line-height: 1.7;
+}
+
+/* --- Adaptatif ------------------------------------------------------------- */
+
+@media (width <= 560px) {
+  /* Une feuille étroite ne tient pas la grille à deux colonnes. */
+  .sheet__meta,
+  .sheet__form,
+  .sheet__block-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .sheet__meta div + div {
+    margin-top: 2.4cqi;
+    padding-left: 0;
+    border-left: 0;
+  }
+
+  .sheet__actions {
+    align-items: stretch;
+  }
+
+  .sheet__submit {
+    width: 100%;
+  }
+}
+
+/* --- Mouvement réduit ------------------------------------------------------ */
+
+@media (prefers-reduced-motion: reduce) {
+  .sheet__field input,
+  .sheet__submit {
+    transition: none;
+  }
+}

@@ -92,10 +92,10 @@ async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
 }
 
 export const api = {
-  login: (email: string, password: string) =>
+  login: (email: string, password: string, turnstileToken: string) =>
     request<{ accessToken: string; merchant: Merchant }>('/v1/merchant/auth/login', {
       method: 'POST',
-      body: JSON.stringify({ email, password }),
+      body: JSON.stringify({ email, password, turnstileToken }),
     }),
   me: () => request<Merchant>('/v1/merchant/auth/me'),
   logout: () => request('/v1/merchant/auth/logout', { method: 'POST' }),

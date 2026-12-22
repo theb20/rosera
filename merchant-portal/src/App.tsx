@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState, type ClipboardEvent, type FormEvent } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState, type ClipboardEvent } from 'react'
 import {
   AlertTriangle, ArrowDownWideNarrow, ArrowUpWideNarrow, CheckCircle2, ChevronDown, Clock,
   Download, FileSpreadsheet, History, ImagePlus, LogOut, Plus, RefreshCw, Search, Send,
@@ -6,8 +6,11 @@ import {
 } from 'lucide-react'
 import readXlsxFile from 'read-excel-file/browser'
 import writeXlsxFile from 'write-excel-file/browser'
-import { api, clearToken, getToken, saveToken, type Catalog, type Category, type Merchant, type Product, type Revision, type RevisionStatus } from './api'
+import { api, clearToken, getToken, type Catalog, type Category, type Merchant, type Product, type Revision, type RevisionStatus } from './api'
 import type { Variant } from './api'
+import { messageOf } from './errors'
+import Login from './Login'
+import './newstyles.css'
 
 const pageSize = 50
 const editableColumns = ['sku', 'name', 'price', 'promoPrice', 'stock'] as const
@@ -173,10 +176,6 @@ function ReviewStatusPanel({ current, history }: { current: Revision; history: R
       )}
     </section>
   )
-}
-
-function messageOf(error: unknown) {
-  return error instanceof Error ? error.message : 'Une erreur inattendue est survenue.'
 }
 
 function parsePrice(value: string) {
@@ -369,95 +368,6 @@ function ImagePreview({ id }: { id?: string }) {
     }
   }, [id])
   return source ? <img src={source} alt="" className="product-thumb" /> : <span className="product-thumb product-thumb-empty">—</span>
-}
-
-function Login({ onLogin }: { onLogin: (merchant: Merchant) => void }) {
-  const [email, setEmail] = useState('')
-  const [password, setPassword] = useState('')
-  const [busy, setBusy] = useState(false)
-  const [error, setError] = useState('')
-  const submit = async (event: FormEvent<HTMLFormElement>) => {
-    event.preventDefault()
-    setBusy(true)
-    setError('')
-    try {
-      const result = await api.login(email, password)
-      saveToken(result.accessToken)
-      onLogin(result.merchant)
-    } catch (cause) {
-      setError(messageOf(cause))
-    } finally {
-      setBusy(false)
-    }
-  }
-  return (
-    <main className="login-page">
-      <section className="login-shell" aria-label="Espace marchand ROSERA">
-        <div className="login-panel">
-          <div className="login-panel-main">
-            <div className="login-brand">
-              <span className="brand-mark" aria-hidden="true">R</span>
-              <span className="login-brand-name">
-                <strong>ROSERA</strong>
-                <small>ESPACE MARCHAND</small>
-              </span>
-            </div>
-            <div className="login-intro">
-              <p className="eyebrow">PORTAIL MARCHAND</p>
-              <h1>Connexion à votre espace</h1>
-              <p>Retrouvez et gérez votre catalogue ROSERA.</p>
-            </div>
-            <form className="login-form" onSubmit={(event) => void submit(event)}>
-              <label>
-                Adresse e-mail
-                <input
-                  type="email"
-                  autoComplete="username"
-                  placeholder="nom@exemple.com"
-                  required
-                  value={email}
-                  onChange={(event) => setEmail(event.target.value)}
-                />
-              </label>
-              <label>
-                Mot de passe
-                <input
-                  type="password"
-                  autoComplete="current-password"
-                  placeholder="Votre mot de passe"
-                  required
-                  value={password}
-                  onChange={(event) => setPassword(event.target.value)}
-                />
-              </label>
-              {error && <p role="alert" className="error">{error}</p>}
-              <button className="primary-button" disabled={busy}>
-                {busy ? 'Connexion…' : 'Se connecter'}
-              </button>
-            </form>
-            <p className="login-access-note">Accès réservé aux marchands autorisés par ROSERA.</p>
-          </div>
-          <p className="login-copyright">© ROSERA · Portail marchand</p>
-        </div>
-        <aside className="login-visual" aria-label="Présentation du portail marchand">
-          <div className="login-visual-copy">
-            <p className="login-visual-kicker">VOTRE ESPACE ROSERA</p>
-            <h2>Votre catalogue,<br />en toute simplicité.</h2>
-            <p>Gérez vos produits, préparez vos modifications et transmettez-les à notre équipe pour validation.</p>
-          </div>
-          <div className="login-visual-card" aria-hidden="true">
-            <span className="login-visual-card-mark">R</span>
-            <span>
-              <small>ESPACE MARCHAND</small>
-              <strong>Catalogue &amp; validations</strong>
-            </span>
-            <span className="login-visual-card-check">✓</span>
-          </div>
-          <p className="login-visual-caption">Un espace dédié à la gestion de votre catalogue.</p>
-        </aside>
-      </section>
-    </main>
-  )
 }
 
 export default function App() {
@@ -874,110 +784,699 @@ export default function App() {
   if (!catalog) return <div className="center-screen">{error ? <p role="alert">{error}</p> : 'Chargement du catalogue…'}</div>
 
   return (
-    <main className="app-shell">
+    
+    <main className="app-shell beauty-dashboard">
       <header className="topbar">
-        <div className="brand-lockup"><div className="brand-mark small">R</div><div><strong>ROSERA</strong><span>Portail marchand</span></div></div>
-        <div className="merchant-identity"><span>{merchant.name}</span><button type="button" onClick={() => void signOut()} title="Se déconnecter"><LogOut size={17} /></button></div>
-      </header>
-      <section className="workspace">
-        <div className="title-row">
-          <div><p className="eyebrow">CATALOGUE · VERSION {catalog.revision.version}</p><h1>Catalogue marchand</h1><p className="muted">Vos modifications restent privées jusqu’à validation par ROSERA.</p></div>
-          <span className={`status-chip ${isDraft ? 'status-draft' : 'status-locked'}`}>{statusLabel(catalog.revision.status)}</span>
+        <div className="brand-lockup">
+          <div className="brand-mark small">R</div>
+          <div className="brand-copy">
+            <strong>ROSERA</strong>
+            <span>MERCHANT STUDIO</span>
+          </div>
         </div>
 
-        {error && <div role="alert" className="alert alert-error"><span>{error}</span><button onClick={() => setError('')} aria-label="Fermer"><X size={16} /></button></div>}
-        {notice && <div role="status" className="alert alert-success"><span>{notice}</span><button onClick={() => setNotice('')} aria-label="Fermer"><X size={16} /></button></div>}
-
-        <ReviewStatusPanel current={catalog.revision} history={revisions.length ? revisions : [catalog.revision]} />
-
-        <section className="toolbar" aria-label="Outils du catalogue">
-          <div className="toolbar-main">
-            <label className="search-field"><Search size={16} /><input placeholder="Rechercher un produit ou SKU" value={search} onChange={(event) => { setSearch(event.target.value); setPage(0) }} /></label>
-            <select value={categoryFilter} onChange={(event) => { setCategoryFilter(event.target.value); setPage(0) }} aria-label="Filtrer par catégorie">
-              <option value="">Toutes les catégories</option>{categories.map((category) => <option key={category.id} value={category.id}>{category.label}</option>)}
-            </select>
-            <select value={sort} onChange={(event) => setSort(event.target.value as typeof sort)} aria-label="Trier">
-              <option value="name">Nom</option><option value="price">Prix</option><option value="stock">Stock</option>
-            </select>
-            <button type="button" className="icon-button" onClick={() => setAscending((value) => !value)} title={ascending ? 'Ordre croissant' : 'Ordre décroissant'}>{ascending ? <ArrowDownWideNarrow size={16} /> : <ArrowUpWideNarrow size={16} />}</button>
+        <div className="merchant-identity">
+          <div className="merchant-avatar">
+            {merchant.name?.charAt(0)?.toUpperCase()}
           </div>
-          <div className="toolbar-actions">
-            {canCreateDraft && <button type="button" onClick={() => void createDraft()} disabled={busy} className="secondary-button"><Plus size={16} /> Nouveau brouillon</button>}
-            {isDraft && <button type="button" onClick={() => void addProduct()} disabled={busy} className="secondary-button"><Plus size={16} /> Nouveau produit</button>}
-            <button type="button" onClick={exportCsv} className="icon-button" title="Exporter CSV"><Download size={16} /><span>CSV</span></button>
-            <button type="button" onClick={() => void exportXlsx()} className="icon-button" title="Exporter Excel"><FileSpreadsheet size={16} /><span>XLSX</span></button>
-            <button type="button" onClick={() => void loadWorkspace().catch((cause) => setError(messageOf(cause)))} className="icon-button" title="Actualiser le catalogue"><RefreshCw size={16} /></button>
-            {isDraft && <><input ref={importRef} type="file" accept=".csv,.xlsx" hidden onChange={(event) => void importFile(event.target.files?.[0])} /><button type="button" onClick={() => importRef.current?.click()} disabled={busy} className="icon-button"><Upload size={16} /><span>Importer</span></button></>}
-            <button type="button" onClick={() => void undo()} disabled={!historyCount || busy || !isDraft} className="icon-button" title="Annuler la dernière modification"><Undo2 size={16} /></button>
-            {isDraft && <button type="button" onClick={() => void submitRevision()} disabled={busy || products.length === 0} className="primary-button compact"><Send size={15} /> Soumettre à ROSERA</button>}
+          <span>{merchant.name}</span>
+          <button
+            type="button"
+            onClick={() => void signOut()}
+            title="Se déconnecter"
+          >
+            <LogOut size={17} />
+          </button>
+        </div>
+      </header>
+
+      <section className="workspace">
+
+        <div className="title-row">
+          <div className="page-heading">
+            <p className="eyebrow">
+              ROSERA / ESPACE MARCHAND / CATALOGUE
+            </p>
+
+            <h1>Votre univers produits.</h1>
+
+            <p className="muted">
+              Gérez vos références, ajustez vos prix et préparez
+              votre catalogue pour validation.
+            </p>
+          </div>
+
+          <div className="heading-status">
+            <span className="status-caption">VERSION {catalog.revision.version}</span>
+            <span className={`status-chip ${
+              isDraft ? 'status-draft' : 'status-locked'
+            }`}>
+              {statusLabel(catalog.revision.status)}
+            </span>
+          </div>
+        </div>
+
+        {error && (
+          <div role="alert" className="alert alert-error">
+            <span>{error}</span>
+            <button onClick={() => setError('')} aria-label="Fermer">
+              <X size={16} />
+            </button>
+          </div>
+        )}
+
+        {notice && (
+          <div role="status" className="alert alert-success">
+            <span>{notice}</span>
+            <button onClick={() => setNotice('')} aria-label="Fermer">
+              <X size={16} />
+            </button>
+          </div>
+        )}
+
+        <ReviewStatusPanel
+          current={catalog.revision}
+          history={revisions.length ? revisions : [catalog.revision]}
+        />
+
+        <section className="catalog-toolbar" aria-label="Outils du catalogue">
+
+          <div className="toolbar-top">
+            <div className="catalog-section-title">
+              <span className="section-kicker">COLLECTION</span>
+              <h2>Catalogue produits</h2>
+              <span className="product-count">
+                {visibleProducts.length} références
+              </span>
+            </div>
+
+            <div className="toolbar-actions">
+              {canCreateDraft && (
+                <button
+                  type="button"
+                  onClick={() => void createDraft()}
+                  disabled={busy}
+                  className="secondary-button"
+                >
+                  <Plus size={16} />
+                  Nouveau brouillon
+                </button>
+              )}
+
+              {isDraft && (
+                <button
+                  type="button"
+                  onClick={() => void addProduct()}
+                  disabled={busy}
+                  className="secondary-button"
+                >
+                  <Plus size={16} />
+                  Ajouter un produit
+                </button>
+              )}
+            </div>
+          </div>
+
+          <div className="toolbar-bottom">
+
+            <div className="toolbar-main">
+
+              <label className="search-field">
+                <Search size={17} />
+                <input
+                  placeholder="Rechercher un produit, une référence..."
+                  value={search}
+                  onChange={(event) => {
+                    setSearch(event.target.value);
+                    setPage(0);
+                  }}
+                />
+              </label>
+
+              <select
+                value={categoryFilter}
+                onChange={(event) => {
+                  setCategoryFilter(event.target.value);
+                  setPage(0);
+                }}
+                aria-label="Filtrer par catégorie"
+              >
+                <option value="">Toutes les catégories</option>
+                {categories.map((category) => (
+                  <option key={category.id} value={category.id}>
+                    {category.label}
+                  </option>
+                ))}
+              </select>
+
+              <select
+                value={sort}
+                onChange={(event) =>
+                  setSort(event.target.value as typeof sort)
+                }
+                aria-label="Trier"
+              >
+                <option value="name">Nom</option>
+                <option value="price">Prix</option>
+                <option value="stock">Stock</option>
+              </select>
+
+              <button
+                type="button"
+                className="icon-button"
+                onClick={() => setAscending((value) => !value)}
+                title={ascending ? 'Ordre croissant' : 'Ordre décroissant'}
+              >
+                {ascending
+                  ? <ArrowDownWideNarrow size={16} />
+                  : <ArrowUpWideNarrow size={16} />}
+              </button>
+
+            </div>
+
+            <div className="export-actions">
+
+              <button
+                type="button"
+                className="icon-button"
+                onClick={exportCsv}
+                title="Exporter CSV"
+              >
+                <Download size={16} />
+                CSV
+              </button>
+
+              <button
+                type="button"
+                className="icon-button"
+                onClick={() => void exportXlsx()}
+                title="Exporter Excel"
+              >
+                <FileSpreadsheet size={16} />
+                XLSX
+              </button>
+
+              <button
+                type="button"
+                className="icon-button"
+                onClick={() =>
+                  void loadWorkspace().catch((cause) =>
+                    setError(messageOf(cause))
+                  )
+                }
+                title="Actualiser"
+              >
+                <RefreshCw size={16} />
+              </button>
+
+              {isDraft && (
+                <>
+                  <input
+                    ref={importRef}
+                    type="file"
+                    accept=".csv,.xlsx"
+                    hidden
+                    onChange={(event) =>
+                      void importFile(event.target.files?.[0])
+                    }
+                  />
+
+                  <button
+                    type="button"
+                    onClick={() => importRef.current?.click()}
+                    disabled={busy}
+                    className="icon-button"
+                  >
+                    <Upload size={16} />
+                    Importer
+                  </button>
+                </>
+              )}
+
+              <button
+                type="button"
+                className="icon-button"
+                onClick={() => void undo()}
+                disabled={!historyCount || busy || !isDraft}
+                title="Annuler la dernière modification"
+              >
+                <Undo2 size={16} />
+              </button>
+
+              {isDraft && (
+                <button
+                  type="button"
+                  onClick={() => void submitRevision()}
+                  disabled={busy || products.length === 0}
+                  className="primary-button compact"
+                >
+                  <Send size={15} />
+                  Soumettre à ROSERA
+                </button>
+              )}
+
+            </div>
           </div>
         </section>
 
         {isDraft && selected.size > 0 && (
           <section className="bulk-toolbar">
-            <strong>{selected.size} ligne(s) sélectionnée(s)</strong>
-            <input aria-label="Nouveau prix" inputMode="decimal" placeholder="Prix (XOF)" value={bulkPrice} onChange={(event) => setBulkPrice(event.target.value)} />
-            <input aria-label="Nouveau stock" inputMode="numeric" placeholder="Stock" value={bulkStock} onChange={(event) => setBulkStock(event.target.value)} />
-            <button type="button" onClick={() => void applyBulk()} disabled={busy}>Appliquer</button>
-            <button type="button" onClick={() => void removeSelected()} disabled={busy} className="danger-button"><Trash2 size={15} /> Supprimer</button>
-            <button type="button" onClick={() => setSelected(new Set())} aria-label="Désélectionner"><X size={15} /></button>
+            <div className="bulk-selection">
+              <span className="bulk-count">{selected.size}</span>
+              <strong>Produits sélectionnés</strong>
+            </div>
+
+            <input
+              aria-label="Nouveau prix"
+              inputMode="decimal"
+              placeholder="Nouveau prix (XOF)"
+              value={bulkPrice}
+              onChange={(event) => setBulkPrice(event.target.value)}
+            />
+
+            <input
+              aria-label="Nouveau stock"
+              inputMode="numeric"
+              placeholder="Nouveau stock"
+              value={bulkStock}
+              onChange={(event) => setBulkStock(event.target.value)}
+            />
+
+            <button
+              type="button"
+              onClick={() => void applyBulk()}
+              disabled={busy}
+            >
+              Appliquer
+            </button>
+
+            <button
+              type="button"
+              onClick={() => void removeSelected()}
+              disabled={busy}
+              className="danger-button"
+            >
+              <Trash2 size={15} />
+              Supprimer
+            </button>
+
+            <button
+              type="button"
+              onClick={() => setSelected(new Set())}
+              aria-label="Désélectionner"
+            >
+              <X size={15} />
+            </button>
           </section>
         )}
 
         <div className="sheet-frame">
+
+          <div className="sheet-header">
+            <div>
+              <span className="section-kicker">GESTION DES RÉFÉRENCES</span>
+              <h3>Inventaire & informations produits</h3>
+            </div>
+
+            <span className="sheet-hint">
+              <span className="live-dot" />
+              Synchronisation catalogue
+            </span>
+          </div>
+
           <div className="sheet-scroll">
-            <table className="catalog-sheet" onPaste={(event) => void applyPaste(event)}>
-              <thead><tr>
-                <th className="select-cell"><input type="checkbox" aria-label="Sélectionner toutes les lignes visibles" checked={pageProducts.length > 0 && pageProducts.every((item) => selected.has(item.id))} onChange={(event) => setSelected((current) => {
-                  const next = new Set(current)
-                  pageProducts.forEach((item) => event.target.checked ? next.add(item.id) : next.delete(item.id))
-                  return next
-                })} /></th>
-                <th>Image</th><th>SKU</th><th>Nom du produit</th><th>Marque</th><th>Catégorie</th><th>Sous-catégorie</th><th>Type</th><th>Prix (XOF)</th><th>Promo (XOF)</th><th>Stock</th><th>Description</th><th>Variantes</th><th>Validation</th>
-              </tr></thead>
+
+            <table
+              className="catalog-sheet"
+              onPaste={(event) => void applyPaste(event)}
+            >
+              <thead>
+                <tr>
+                  <th className="select-cell">
+                    <input
+                      type="checkbox"
+                      aria-label="Sélectionner toutes les lignes visibles"
+                      checked={
+                        pageProducts.length > 0 &&
+                        pageProducts.every((item) => selected.has(item.id))
+                      }
+                      onChange={(event) =>
+                        setSelected((current) => {
+                          const next = new Set(current);
+
+                          pageProducts.forEach((item) =>
+                            event.target.checked
+                              ? next.add(item.id)
+                              : next.delete(item.id)
+                          );
+
+                          return next;
+                        })
+                      }
+                    />
+                  </th>
+
+                  <th>VISUEL</th>
+                  <th>RÉFÉRENCE</th>
+                  <th>PRODUIT</th>
+                  <th>MARQUE</th>
+                  <th>CATÉGORIE</th>
+                  <th>SOUS-CATÉGORIE</th>
+                  <th>TYPE</th>
+                  <th>PRIX (XOF)</th>
+                  <th>PRIX PROMO</th>
+                  <th>STOCK</th>
+                  <th>DESCRIPTION</th>
+                  <th>VARIANTES</th>
+                  <th>VALIDATION</th>
+                </tr>
+              </thead>
+
               <tbody>
                 {pageProducts.map((product, rowIndex) => {
-                  const category = categories.find((item) => item.id === product.categoryId)
-                  const subcategories = category?.subcategories ?? []
-                  const selectedSubcategory = subcategories.find((item) => item.id === product.subcategoryId)
+                  const category = categories.find(
+                    (item) => item.id === product.categoryId
+                  );
+
+                  const subcategories = category?.subcategories ?? [];
+
+                  const selectedSubcategory = subcategories.find(
+                    (item) => item.id === product.subcategoryId
+                  );
+
                   return (
                     <tr key={product.id}>
-                      <td className="select-cell"><input type="checkbox" checked={selected.has(product.id)} onChange={() => toggleSelected(product.id)} aria-label={`Sélectionner ${product.name}`} /></td>
-                      <td className="image-cell"><ImagePreview id={product.images[0]} />{isDraft && <label className="upload-image" title="Ajouter une image"><ImagePlus size={14} /><input type="file" accept="image/jpeg,image/png,image/webp,image/avif,image/gif,image/bmp,image/tiff,.tif,.tiff,.bmp" onChange={(event) => void uploadImage(product, event.target.files?.[0])} /></label>}{isDraft && product.images.length > 0 && <button type="button" className="remove-image" onClick={() => void removeImage(product)} title="Retirer l’image principale"><X size={12} /></button>}</td>
-                      <td><input data-row-index={rowIndex} data-paste-column="0" disabled={!isDraft} value={product.sku} onFocus={beginEdit} onChange={(event) => updateLocal(product.id, { sku: event.target.value })} onBlur={() => endEdit(product.id)} /></td>
-                      <td><input data-row-index={rowIndex} data-paste-column="1" disabled={!isDraft} value={product.name} onFocus={beginEdit} onChange={(event) => updateLocal(product.id, { name: event.target.value })} onBlur={() => endEdit(product.id)} /></td>
-                      <td><input disabled={!isDraft} value={product.brand} onFocus={beginEdit} onChange={(event) => updateLocal(product.id, { brand: event.target.value })} onBlur={() => endEdit(product.id)} /></td>
-                      <td><select disabled={!isDraft} value={product.categoryId} onFocus={beginEdit} onChange={(event) => {
-                        const nextCategory = categories.find((item) => item.id === event.target.value)
-                        const nextSubcategory = nextCategory?.subcategories[0]
-                        updateLocal(product.id, { categoryId: event.target.value, subcategoryId: nextSubcategory?.id ?? '', typeId: nextSubcategory?.types[0]?.id ?? '' })
-                      }} onBlur={() => endEdit(product.id)}>{categories.map((item) => <option key={item.id} value={item.id}>{item.label}</option>)}</select></td>
-                      <td><select disabled={!isDraft} value={product.subcategoryId} onFocus={beginEdit} onChange={(event) => {
-                        const subcategory = subcategories.find((item) => item.id === event.target.value)
-                        updateLocal(product.id, { subcategoryId: event.target.value, typeId: subcategory?.types[0]?.id ?? '' })
-                      }} onBlur={() => endEdit(product.id)}>{subcategories.map((item) => <option key={item.id} value={item.id}>{item.label}</option>)}</select></td>
-                      <td><select disabled={!isDraft} value={product.typeId} onFocus={beginEdit} onChange={(event) => updateLocal(product.id, { typeId: event.target.value })} onBlur={() => endEdit(product.id)}>{selectedSubcategory?.types.map((item) => <option key={item.id} value={item.id}>{item.label}</option>) ?? <option value="">—</option>}</select></td>
-                      <td><input data-row-index={rowIndex} data-paste-column="2" type="number" min="1" step="1" disabled={!isDraft} value={product.price} onFocus={beginEdit} onChange={(event) => updateLocal(product.id, { price: parsePrice(event.target.value) })} onBlur={() => endEdit(product.id)} /></td>
-                      <td><input data-row-index={rowIndex} data-paste-column="3" type="number" min="1" step="1" disabled={!isDraft} value={product.promoPrice ?? ''} onFocus={beginEdit} onChange={(event) => updateLocal(product.id, { promoPrice: event.target.value ? parsePrice(event.target.value) : undefined })} onBlur={() => endEdit(product.id)} /></td>
-                      <td><input data-row-index={rowIndex} data-paste-column="4" type="number" min="0" step="1" disabled={!isDraft} value={product.stock} onFocus={beginEdit} onChange={(event) => updateLocal(product.id, { stock: Number(event.target.value) })} onBlur={() => endEdit(product.id)} /></td>
-                      <td><textarea disabled={!isDraft} value={product.description} onFocus={beginEdit} onChange={(event) => updateLocal(product.id, { description: event.target.value })} onBlur={() => endEdit(product.id)} rows={1} /></td>
-                      <td><VariantEditor variants={product.variants} disabled={!isDraft} onError={setError} onSave={(variants) => {
-                        beginEdit()
-                        updateLocal(product.id, { variants })
-                        window.setTimeout(() => endEdit(product.id), 0)
-                      }} /></td>
-                      <td><span className={`validation-chip ${product.validationStatus === 'approved' ? 'approved' : product.validationStatus === 'rejected' ? 'rejected' : ''}`}>{statusLabel(product.validationStatus as RevisionStatus)}</span></td>
+                      <td className="select-cell">
+                        <input
+                          type="checkbox"
+                          checked={selected.has(product.id)}
+                          onChange={() => toggleSelected(product.id)}
+                          aria-label={`Sélectionner ${product.name}`}
+                        />
+                      </td>
+
+                      <td className="image-cell">
+                        <ImagePreview id={product.images[0]} />
+
+                        {isDraft && (
+                          <label className="upload-image" title="Ajouter une image">
+                            <ImagePlus size={14} />
+                            <input
+                              type="file"
+                              accept="image/jpeg,image/png,image/webp,image/avif,image/gif,image/bmp,image/tiff,.tif,.tiff,.bmp"
+                              onChange={(event) =>
+                                void uploadImage(product, event.target.files?.[0])
+                              }
+                            />
+                          </label>
+                        )}
+
+                        {isDraft && product.images.length > 0 && (
+                          <button
+                            type="button"
+                            className="remove-image"
+                            onClick={() => void removeImage(product)}
+                            title="Retirer l'image principale"
+                          >
+                            <X size={12} />
+                          </button>
+                        )}
+                      </td>
+
+                      <td>
+                        <input
+                          data-row-index={rowIndex}
+                          data-paste-column="0"
+                          disabled={!isDraft}
+                          value={product.sku}
+                          onFocus={beginEdit}
+                          onChange={(event) =>
+                            updateLocal(product.id, { sku: event.target.value })
+                          }
+                          onBlur={() => endEdit(product.id)}
+                        />
+                      </td>
+
+                      <td>
+                        <input
+                          data-row-index={rowIndex}
+                          data-paste-column="1"
+                          disabled={!isDraft}
+                          value={product.name}
+                          onFocus={beginEdit}
+                          onChange={(event) =>
+                            updateLocal(product.id, { name: event.target.value })
+                          }
+                          onBlur={() => endEdit(product.id)}
+                        />
+                      </td>
+
+                      <td>
+                        <input
+                          disabled={!isDraft}
+                          value={product.brand}
+                          onFocus={beginEdit}
+                          onChange={(event) =>
+                            updateLocal(product.id, { brand: event.target.value })
+                          }
+                          onBlur={() => endEdit(product.id)}
+                        />
+                      </td>
+
+                      <td>
+                        <select
+                          disabled={!isDraft}
+                          value={product.categoryId}
+                          onFocus={beginEdit}
+                          onChange={(event) => {
+                            const nextCategory = categories.find(
+                              (item) => item.id === event.target.value
+                            );
+
+                            const nextSubcategory = nextCategory?.subcategories[0];
+
+                            updateLocal(product.id, {
+                              categoryId: event.target.value,
+                              subcategoryId: nextSubcategory?.id ?? '',
+                              typeId: nextSubcategory?.types[0]?.id ?? ''
+                            });
+                          }}
+                          onBlur={() => endEdit(product.id)}
+                        >
+                          {categories.map((item) => (
+                            <option key={item.id} value={item.id}>
+                              {item.label}
+                            </option>
+                          ))}
+                        </select>
+                      </td>
+
+                      <td>
+                        <select
+                          disabled={!isDraft}
+                          value={product.subcategoryId}
+                          onFocus={beginEdit}
+                          onChange={(event) => {
+                            const subcategory = subcategories.find(
+                              (item) => item.id === event.target.value
+                            );
+
+                            updateLocal(product.id, {
+                              subcategoryId: event.target.value,
+                              typeId: subcategory?.types[0]?.id ?? ''
+                            });
+                          }}
+                          onBlur={() => endEdit(product.id)}
+                        >
+                          {subcategories.map((item) => (
+                            <option key={item.id} value={item.id}>
+                              {item.label}
+                            </option>
+                          ))}
+                        </select>
+                      </td>
+
+                      <td>
+                        <select
+                          disabled={!isDraft}
+                          value={product.typeId}
+                          onFocus={beginEdit}
+                          onChange={(event) =>
+                            updateLocal(product.id, { typeId: event.target.value })
+                          }
+                          onBlur={() => endEdit(product.id)}
+                        >
+                          {selectedSubcategory?.types.map((item) => (
+                            <option key={item.id} value={item.id}>
+                              {item.label}
+                            </option>
+                          )) ?? <option value="">—</option>}
+                        </select>
+                      </td>
+
+                      <td>
+                        <input
+                          data-row-index={rowIndex}
+                          data-paste-column="2"
+                          type="number"
+                          min="1"
+                          step="1"
+                          disabled={!isDraft}
+                          value={product.price}
+                          onFocus={beginEdit}
+                          onChange={(event) =>
+                            updateLocal(product.id, {
+                              price: parsePrice(event.target.value)
+                            })
+                          }
+                          onBlur={() => endEdit(product.id)}
+                        />
+                      </td>
+
+                      <td>
+                        <input
+                          data-row-index={rowIndex}
+                          data-paste-column="3"
+                          type="number"
+                          min="1"
+                          step="1"
+                          disabled={!isDraft}
+                          value={product.promoPrice ?? ''}
+                          onFocus={beginEdit}
+                          onChange={(event) =>
+                            updateLocal(product.id, {
+                              promoPrice: event.target.value
+                                ? parsePrice(event.target.value)
+                                : undefined
+                            })
+                          }
+                          onBlur={() => endEdit(product.id)}
+                        />
+                      </td>
+
+                      <td>
+                        <input
+                          data-row-index={rowIndex}
+                          data-paste-column="4"
+                          type="number"
+                          min="0"
+                          step="1"
+                          disabled={!isDraft}
+                          value={product.stock}
+                          onFocus={beginEdit}
+                          onChange={(event) =>
+                            updateLocal(product.id, {
+                              stock: Number(event.target.value)
+                            })
+                          }
+                          onBlur={() => endEdit(product.id)}
+                        />
+                      </td>
+
+                      <td>
+                        <textarea
+                          disabled={!isDraft}
+                          value={product.description}
+                          onFocus={beginEdit}
+                          onChange={(event) =>
+                            updateLocal(product.id, {
+                              description: event.target.value
+                            })
+                          }
+                          onBlur={() => endEdit(product.id)}
+                          rows={1}
+                        />
+                      </td>
+
+                      <td>
+                        <VariantEditor
+                          variants={product.variants}
+                          disabled={!isDraft}
+                          onError={setError}
+                          onSave={(variants) => {
+                            beginEdit();
+                            updateLocal(product.id, { variants });
+                            window.setTimeout(
+                              () => endEdit(product.id),
+                              0
+                            );
+                          }}
+                        />
+                      </td>
+
+                      <td>
+                        <span
+                          className={`validation-chip ${
+                            product.validationStatus === 'approved'
+                              ? 'approved'
+                              : product.validationStatus === 'rejected'
+                                ? 'rejected'
+                                : ''
+                          }`}
+                        >
+                          {statusLabel(
+                            product.validationStatus as RevisionStatus
+                          )}
+                        </span>
+                      </td>
                     </tr>
-                  )
+                  );
                 })}
-                {pageProducts.length === 0 && <tr><td colSpan={14} className="empty-row">Aucun produit ne correspond à la recherche.</td></tr>}
+
+                {pageProducts.length === 0 && (
+                  <tr>
+                    <td colSpan={14} className="empty-row">
+                      Aucun produit ne correspond à votre recherche.
+                    </td>
+                  </tr>
+                )}
               </tbody>
             </table>
           </div>
-          <footer className="sheet-footer"><span>{visibleProducts.length} produit(s) · Modifications privées jusqu’à publication</span><div><button type="button" disabled={page === 0} onClick={() => setPage((value) => Math.max(0, value - 1))}>Précédent</button><span>Page {page + 1} / {pageCount}</span><button type="button" disabled={page + 1 >= pageCount} onClick={() => setPage((value) => Math.min(pageCount - 1, value + 1))}>Suivant</button></div></footer>
+
+          <footer className="sheet-footer">
+            <span>
+              {visibleProducts.length} produit(s)
+              <span className="footer-separator">·</span>
+              Modifications privées jusqu'à publication
+            </span>
+
+            <div className="pagination">
+              <button
+                type="button"
+                disabled={page === 0}
+                onClick={() =>
+                  setPage((value) => Math.max(0, value - 1))
+                }
+              >
+                Précédent
+              </button>
+
+              <span>Page {page + 1} / {pageCount}</span>
+
+              <button
+                type="button"
+                disabled={page + 1 >= pageCount}
+                onClick={() =>
+                  setPage((value) => Math.min(pageCount - 1, value + 1))
+                }
+              >
+                Suivant
+              </button>
+            </div>
+          </footer>
         </div>
-        {!isDraft && <div className="locked-note">Cette version reste verrouillée pendant son examen. Créez un nouveau brouillon pour poursuivre les modifications; la version soumise restera inchangée pour ROSERA.</div>}
+
+        {!isDraft && (
+          <div className="locked-note">
+            Cette version reste verrouillée pendant son examen.
+            Créez un nouveau brouillon pour poursuivre les modifications ;
+            la version soumise restera inchangée pour ROSERA.
+          </div>
+        )}
+
       </section>
     </main>
+
   )
 }

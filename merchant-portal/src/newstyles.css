@@ -1,0 +1,123 @@
+/* Ordre des couches : le reset de Tailwind (base) passe en premier, puis
+   l'ancien design (legacy), puis le nouveau (components). newstyles.css
+   l'emporte donc sur styles.css, sans que le reset ecrase styles.css. */
+@layer theme, base, legacy, components, utilities;
+
+@import './styles.css' layer(legacy);
+@import "tailwindcss";
+
+@layer components {
+  .app-shell.beauty-dashboard {
+    @apply min-h-screen w-full bg-[#f7f5f2] text-slate-800;
+    font-family: Inter, ui-sans-serif, system-ui, sans-serif;
+  }
+
+  .beauty-dashboard .topbar {
+    @apply sticky top-0 z-30 flex min-h-[76px] w-full items-center justify-between border-b border-rose-100/80 bg-white/90 px-5 py-3 shadow-sm backdrop-blur-xl sm:px-8 lg:px-12;
+  }
+  .beauty-dashboard .brand-lockup { @apply flex items-center gap-3; }
+  .beauty-dashboard .brand-mark {
+    @apply grid h-11 w-11 place-items-center rounded-2xl bg-gradient-to-br from-rose-500 to-rose-700 text-xl font-black text-white shadow-lg shadow-rose-200;
+    font-family: Georgia, serif;
+  }
+  .beauty-dashboard .brand-copy { @apply flex flex-col leading-tight; }
+  .beauty-dashboard .brand-copy strong { @apply text-lg font-black tracking-[0.18em] text-slate-900; }
+  .beauty-dashboard .brand-copy span { @apply mt-1 text-[9px] font-bold tracking-[0.24em] text-rose-500; }
+  .beauty-dashboard .merchant-identity { @apply flex items-center gap-3 rounded-full border border-slate-200 bg-white py-1.5 pl-2 pr-2 text-sm font-semibold text-slate-700 shadow-sm; }
+  .beauty-dashboard .merchant-avatar { @apply grid h-9 w-9 place-items-center rounded-full bg-rose-100 font-bold text-rose-700; }
+  .beauty-dashboard .merchant-identity button { @apply ml-1 grid h-8 w-8 place-items-center rounded-full text-slate-400 transition hover:bg-rose-50 hover:text-rose-600; }
+
+  .beauty-dashboard .workspace { @apply mx-auto w-full max-w-[1800px] px-4 py-7 sm:px-7 lg:px-10 lg:py-10; }
+  .beauty-dashboard .title-row { @apply mb-8 flex flex-col justify-between gap-5 md:flex-row md:items-end; }
+  .beauty-dashboard .page-heading .eyebrow,
+  .beauty-dashboard .section-kicker { @apply text-[10px] font-extrabold tracking-[0.22em] text-rose-500; }
+  .beauty-dashboard .page-heading h1 { @apply mt-3 text-3xl font-black tracking-tight text-slate-950 sm:text-4xl lg:text-5xl; }
+  .beauty-dashboard .muted { @apply mt-3 max-w-2xl text-sm leading-6 text-slate-500 sm:text-base; }
+  .beauty-dashboard .heading-status { @apply flex flex-wrap items-center gap-3; }
+  .beauty-dashboard .status-caption { @apply text-[10px] font-bold tracking-[0.15em] text-slate-400; }
+  .beauty-dashboard .status-chip,
+  .beauty-dashboard .validation-chip { @apply inline-flex items-center rounded-full px-3 py-1.5 text-[11px] font-bold; }
+  .beauty-dashboard .status-draft { @apply bg-amber-50 text-amber-700 ring-1 ring-amber-200; }
+  .beauty-dashboard .status-locked { @apply bg-emerald-50 text-emerald-700 ring-1 ring-emerald-200; }
+
+  .beauty-dashboard .alert { @apply mb-4 flex items-center justify-between gap-4 rounded-2xl border px-4 py-3 text-sm shadow-sm; }
+  .beauty-dashboard .alert-error { @apply border-red-200 bg-red-50 text-red-700; }
+  .beauty-dashboard .alert-success { @apply border-emerald-200 bg-emerald-50 text-emerald-700; }
+  .beauty-dashboard .alert button { @apply rounded-lg p-1 transition hover:bg-black/5; }
+
+  .beauty-dashboard .catalog-toolbar { @apply mb-5 rounded-3xl border border-white bg-white p-4 shadow-[0_12px_40px_-25px_rgba(15,23,42,0.22)] sm:p-6; }
+  .beauty-dashboard .toolbar-top { @apply flex flex-col justify-between gap-4 border-b border-slate-100 pb-5 lg:flex-row lg:items-center; }
+  .beauty-dashboard .catalog-section-title { @apply flex flex-wrap items-center gap-x-3 gap-y-2; }
+  .beauty-dashboard .catalog-section-title h2 { @apply text-xl font-extrabold tracking-tight text-slate-900 sm:text-2xl; }
+  .beauty-dashboard .product-count { @apply rounded-full bg-rose-50 px-3 py-1 text-xs font-bold text-rose-600; }
+  .beauty-dashboard .toolbar-actions,
+  .beauty-dashboard .toolbar-main,
+  .beauty-dashboard .export-actions { @apply flex flex-wrap items-center gap-2; }
+  .beauty-dashboard .toolbar-bottom { @apply flex flex-col gap-4 pt-5 xl:flex-row xl:items-center xl:justify-between; }
+  .beauty-dashboard .toolbar-main { @apply min-w-0 flex-1; }
+  .beauty-dashboard .search-field { @apply flex min-w-[230px] flex-1 items-center gap-2 rounded-xl border border-slate-200 bg-slate-50 px-3 py-2.5 text-slate-400 transition focus-within:border-rose-300 focus-within:bg-white focus-within:ring-4 focus-within:ring-rose-100; }
+  .beauty-dashboard .search-field input { @apply w-full border-0 bg-transparent text-sm text-slate-700 outline-none placeholder:text-slate-400 focus:ring-0; }
+  .beauty-dashboard .toolbar-main select { @apply min-w-[135px] rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-sm font-medium text-slate-600 outline-none transition focus:border-rose-300 focus:ring-4 focus:ring-rose-100; }
+
+  .beauty-dashboard button { @apply cursor-pointer transition duration-200 disabled:cursor-not-allowed disabled:opacity-40; }
+  .beauty-dashboard .secondary-button,
+  .beauty-dashboard .primary-button,
+  .beauty-dashboard .icon-button { @apply inline-flex min-h-10 items-center justify-center gap-2 rounded-xl px-3.5 py-2 text-xs font-bold; }
+  .beauty-dashboard .secondary-button { @apply border border-slate-200 bg-white text-slate-700 hover:border-rose-200 hover:bg-rose-50 hover:text-rose-700; }
+  .beauty-dashboard .primary-button { @apply bg-rose-600 text-white shadow-md shadow-rose-200 hover:-translate-y-0.5 hover:bg-rose-700; }
+  .beauty-dashboard .primary-button.compact { @apply px-4; }
+  .beauty-dashboard .icon-button { @apply border border-slate-200 bg-white text-slate-600 hover:border-rose-200 hover:bg-rose-50 hover:text-rose-700; }
+
+  .beauty-dashboard .bulk-toolbar { @apply mb-5 flex flex-wrap items-center gap-3 rounded-2xl border border-rose-200 bg-rose-50/80 p-4; }
+  .beauty-dashboard .bulk-selection { @apply mr-auto flex items-center gap-2 text-sm text-slate-700; }
+  .beauty-dashboard .bulk-count { @apply grid h-7 min-w-7 place-items-center rounded-full bg-rose-600 px-2 text-xs font-black text-white; }
+  .beauty-dashboard .bulk-toolbar input { @apply w-40 rounded-xl border border-rose-100 bg-white px-3 py-2 text-sm outline-none focus:border-rose-400 focus:ring-4 focus:ring-rose-100; }
+  .beauty-dashboard .bulk-toolbar button { @apply inline-flex items-center gap-2 rounded-xl bg-slate-900 px-4 py-2.5 text-xs font-bold text-white hover:bg-slate-700; }
+  .beauty-dashboard .bulk-toolbar .danger-button { @apply bg-red-600 hover:bg-red-700; }
+
+  .beauty-dashboard .sheet-frame { @apply overflow-hidden rounded-3xl border border-slate-200 bg-white shadow-[0_18px_55px_-30px_rgba(15,23,42,0.28)]; }
+  .beauty-dashboard .sheet-header { @apply flex flex-col gap-3 border-b border-slate-100 px-5 py-5 sm:flex-row sm:items-center sm:justify-between sm:px-7; }
+  .beauty-dashboard .sheet-header h3 { @apply mt-1 text-lg font-extrabold tracking-tight text-slate-900; }
+  .beauty-dashboard .sheet-hint { @apply inline-flex items-center gap-2 text-xs font-semibold text-slate-500; }
+  .beauty-dashboard .live-dot { @apply h-2 w-2 rounded-full bg-emerald-500 ring-4 ring-emerald-100; }
+  .beauty-dashboard .sheet-scroll { @apply w-full overflow-x-auto; }
+  .beauty-dashboard .catalog-sheet { @apply w-full min-w-[1500px] border-collapse text-left text-xs; }
+  .beauty-dashboard .catalog-sheet thead { @apply bg-slate-50; }
+  .beauty-dashboard .catalog-sheet th { @apply whitespace-nowrap border-b border-slate-200 px-3 py-4 text-[9px] font-extrabold tracking-[0.12em] text-slate-500; }
+  .beauty-dashboard .catalog-sheet td { @apply border-b border-slate-100 px-3 py-3 align-middle text-slate-600; }
+  .beauty-dashboard .catalog-sheet tbody tr { @apply transition hover:bg-rose-50/30; }
+  .beauty-dashboard .catalog-sheet tbody tr:last-child td { @apply border-b-0; }
+  .beauty-dashboard .catalog-sheet .select-cell { @apply w-10 text-center; }
+  .beauty-dashboard .catalog-sheet input[type="checkbox"] { @apply h-4 w-4 cursor-pointer rounded border-slate-300 accent-rose-600; }
+  .beauty-dashboard .catalog-sheet td input:not([type="checkbox"]),
+  .beauty-dashboard .catalog-sheet td select,
+  .beauty-dashboard .catalog-sheet td textarea { @apply min-w-[90px] max-w-[180px] rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-2 text-xs text-slate-700 outline-none transition focus:border-rose-300 focus:bg-white focus:ring-4 focus:ring-rose-100 disabled:cursor-not-allowed disabled:border-transparent disabled:bg-transparent disabled:text-slate-600; }
+  .beauty-dashboard .catalog-sheet td textarea { @apply min-h-9 min-w-[150px] resize-y; }
+  .beauty-dashboard .catalog-sheet .image-cell { @apply relative min-w-[90px]; }
+  .beauty-dashboard .upload-image,
+  .beauty-dashboard .remove-image { @apply inline-flex cursor-pointer items-center justify-center rounded-lg border border-slate-200 bg-white p-1.5 text-slate-500 shadow-sm hover:border-rose-200 hover:text-rose-600; }
+  .beauty-dashboard .upload-image input { @apply hidden; }
+  .beauty-dashboard .remove-image { @apply ml-1; }
+  .beauty-dashboard .validation-chip { @apply bg-slate-100 text-slate-600; }
+  .beauty-dashboard .validation-chip.approved { @apply bg-emerald-50 text-emerald-700; }
+  .beauty-dashboard .validation-chip.rejected { @apply bg-red-50 text-red-700; }
+  .beauty-dashboard .empty-row { @apply px-6 py-16 text-center text-sm font-medium text-slate-400; }
+
+  .beauty-dashboard .sheet-footer { @apply flex flex-col gap-4 border-t border-slate-100 bg-slate-50/70 px-5 py-4 text-xs text-slate-500 sm:flex-row sm:items-center sm:justify-between sm:px-7; }
+  .beauty-dashboard .footer-separator { @apply mx-2 text-slate-300; }
+  .beauty-dashboard .pagination { @apply flex items-center gap-3; }
+  .beauty-dashboard .pagination button { @apply rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs font-bold text-slate-600 hover:border-rose-200 hover:text-rose-700 disabled:opacity-40; }
+  .beauty-dashboard .pagination span { @apply whitespace-nowrap font-semibold text-slate-600; }
+  .beauty-dashboard .locked-note { @apply mt-5 rounded-2xl border border-amber-200 bg-amber-50 px-5 py-4 text-sm leading-6 text-amber-800; }
+
+  @media (max-width: 640px) {
+    .beauty-dashboard .merchant-identity > span { @apply hidden; }
+    .beauty-dashboard .workspace { @apply px-3 py-5; }
+    .beauty-dashboard .page-heading h1 { @apply text-3xl; }
+    .beauty-dashboard .toolbar-main > select { @apply min-w-0 flex-1; }
+    .beauty-dashboard .export-actions { @apply w-full; }
+    .beauty-dashboard .export-actions button { @apply flex-1; }
+    .beauty-dashboard .sheet-footer { @apply items-start; }
+    .beauty-dashboard .pagination { @apply w-full justify-between; }
+  }
+}
