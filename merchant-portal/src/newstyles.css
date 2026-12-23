@@ -7,6 +7,21 @@
 @import "tailwindcss";
 
 @layer components {
+  /* `Logo` pose `--logo-size-base` et `--logo-size-mobile` en style en ligne,
+     mais ses classes utilitaires lisent `--logo-size`. Le pont entre les deux
+     vivait dans la CSS de la boutique et n'avait pas suivi jusqu'ici : la
+     hauteur calculee etait invalide, et l'image se deployait a sa taille
+     naturelle — 1917px de large — au lieu des 20px demandes. */
+  .logo-composant {
+    --logo-size: var(--logo-size-base, 52px);
+  }
+
+  @media (width <= 560px) {
+    .logo-composant {
+      --logo-size: var(--logo-size-mobile, var(--logo-size-base, 52px));
+    }
+  }
+
   .app-shell.beauty-dashboard {
     @apply min-h-screen w-full bg-[#f7f5f2] text-slate-800;
     font-family: Inter, ui-sans-serif, system-ui, sans-serif;

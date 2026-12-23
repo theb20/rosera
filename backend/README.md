@@ -85,8 +85,42 @@ un fichier SQLite. Réglez le health check sur `/healthz` et définissez
 fichier de données dans le dépôt. Le compte administrateur ne se configure
 plus par variable d’environnement : voir « Comptes administrateur » plus bas.
 Configurez aussi `TURNSTILE_SECRET_KEY` dans les variables du service Railway
-et `TURNSTILE_HOSTNAMES=rosera-beauty.com,rosera-by-skignas.web.app`. N'ajoutez
-pas `localhost` ni `127.0.0.1` à la liste de production.
+et `TURNSTILE_HOSTNAMES`. N'ajoutez pas `localhost` ni `127.0.0.1` a la liste de
+production.
+
+La liste doit contenir **chaque hote exact** servant une page ou le widget
+s'affiche, sous-domaines compris :
+
+```
+TURNSTILE_HOSTNAMES=rosera-beauty.com,admin.rosera-beauty.com,marchand.rosera-beauty.com
+```
+
+Cloudflare autorise d'office les sous-domaines du domaine declare dans le
+widget, mais `Verify` compare l'hote renvoye a l'identique : un hote absent de
+la liste est refuse.
+
+### Le 403 « Verification anti-bot echouee »
+
+Le widget peut afficher « Succes » et la connexion echouer quand meme : les
+deux moities de Turnstile sont independantes. Le navigateur n'utilise que la
+cle de site, le serveur n'utilise que la cle secrete.
+
+> **Ne confondez pas les deux cles.** La cle de site (`VITE_TURNSTILE_SITE_KEY`)
+> est publique et visible dans le bundle livre. La cle secrete
+> (`TURNSTILE_SECRET_KEY`) se lit dans le tableau de bord Cloudflare Turnstile,
+> commence par `0x4AAAAAAA` et ne doit jamais etre egale a la cle de site.
+> Recopier la cle de site dans `TURNSTILE_SECRET_KEY` donne un 403 sur toutes
+> les connexions, sans aucun indice cote navigateur.
+
+La cause exacte n'est jamais divulguee dans la reponse HTTP ; elle est ecrite
+dans les journaux du service, apres `Turnstile verification failed:` :
+
+| Trace dans les journaux | Cause |
+| --- | --- |
+| `invalid-input-secret` | `TURNSTILE_SECRET_KEY` fausse, ou egale a la cle de site |
+| `timeout-or-duplicate` | jeton rejoue ou perime (plus de 5 minutes) |
+| `unexpected Turnstile hostname` | hote absent de `TURNSTILE_HOSTNAMES` |
+| `unexpected Turnstile action` | l'action du widget ne correspond pas a celle attendue par la route |
 Le fichier
 `.dockerignore` exclut les données locales et les fichiers d’environnement du
 contexte de build.

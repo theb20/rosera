@@ -37,15 +37,22 @@
    se mesurent sur sa largeur. Sans cette enveloppe, les `cqi` posés sur
    la feuille elle-même retomberaient sur la largeur du viewport. */
 .sheet {
+  /* `--u` est l'unite de la composition : toutes les tailles en sont un
+     multiple. En portrait elle vaut 1 % de la largeur de la feuille, soit
+     exactement l'ancien `cqi`. En paysage la feuille double de largeur, et
+     `--u` est divisee d'autant : la mise en page s'etale sans que rien ne
+     grossisse. Un seul chiffre regle l'echelle de toute la page. */
+  --u: 1cqi;
+
   container-type: inline-size;
   width: min(660px, 100%);
 }
 
 .sheet__paper {
   display: flex;
-  min-height: 136cqi;
+  min-height: calc(var(--u) * 136);
   flex-direction: column;
-  padding: 6.5cqi 7cqi 0;
+  padding: calc(var(--u) * 6.5) calc(var(--u) * 7) 0;
   background: var(--sw-paper);
   box-shadow: 0 18px 50px rgb(0 0 0 / 13%);
 }
@@ -62,7 +69,7 @@
   position: absolute;
   top: -2.5px;
   right: 0;
-  width: 19cqi;
+  width: calc(var(--u) * 19);
   height: 6px;
   background: var(--sw-ink);
   content: '';
@@ -72,23 +79,31 @@
 
 .sheet__meta {
   display: grid;
-  margin-top: 2.6cqi;
+  margin-top: calc(var(--u) * 2.6);
   grid-template-columns: 1fr 1.25fr;
 }
 
 .sheet__meta div + div {
-  padding-left: 3.4cqi;
+  padding-left: calc(var(--u) * 3.4);
   border-left: 1px solid #d6d6d4;
 }
 
 .sheet__meta p {
   margin: 0;
-  font-size: max(9px, 1.55cqi);
+  font-size: max(9px, calc(var(--u) * 1.55));
   line-height: 1.75;
 }
 
 .sheet__meta b {
   font-weight: 700;
+}
+
+/* `Logo` recoit une taille en pixels par ses props ; ici la composition
+   impose la sienne, pour que le mot-symbole garde son rapport aux filets et
+   aux mentions quel que soit le format. Le plancher de 22px tient « BEAUTY »
+   lisible sur une feuille etroite. */
+.sheet__meta .logo-composant {
+  --logo-size: max(22px, calc(var(--u) * 3.6));
 }
 
 .sheet__meta .is-soft {
@@ -98,22 +113,22 @@
 /* --- Titre ---------------------------------------------------------------- */
 
 .sheet__head {
-  margin-top: 13cqi;
+  margin-top: calc(var(--u) * 13);
 }
 
 .sheet__plus {
   display: block;
-  margin-bottom: -1.2cqi;
-  margin-left: -0.4cqi;
+  margin-bottom: calc(var(--u) * -1.2);
+  margin-left: calc(var(--u) * -0.4);
   color: var(--sw-red);
-  font-size: 9cqi;
+  font-size: calc(var(--u) * 9);
   font-weight: 700;
   line-height: 0.7;
 }
 
 .sheet__title {
   margin: 0;
-  font-size: 16.5cqi;
+  font-size: calc(var(--u) * 16.5);
   font-weight: 700;
   letter-spacing: -0.045em;
   line-height: 0.88;
@@ -122,15 +137,15 @@
 /* --- Accroche, adossée à un filet vertical -------------------------------- */
 
 .sheet__lede {
-  margin-top: 2.6cqi;
-  padding-left: 2.2cqi;
+  margin-top: calc(var(--u) * 2.6);
+  padding-left: calc(var(--u) * 2.2);
   border-left: 1px solid var(--sw-ink);
 }
 
 .sheet__lede h2 {
   max-width: 30ch;
   margin: 0;
-  font-size: max(13px, 2.75cqi);
+  font-size: max(13px, calc(var(--u) * 2.75));
   font-weight: 700;
   letter-spacing: -0.012em;
   line-height: 1.3;
@@ -138,9 +153,9 @@
 
 .sheet__lede p {
   max-width: 42ch;
-  margin: 1.4cqi 0 0;
+  margin: calc(var(--u) * 1.4) 0 0;
   color: var(--sw-grey);
-  font-size: max(9px, 1.5cqi);
+  font-size: max(9px, calc(var(--u) * 1.5));
   line-height: 1.75;
 }
 
@@ -148,20 +163,20 @@
 
 .sheet__form {
   display: grid;
-  margin: 7cqi 0 6.5cqi;
-  padding-left: 2.2cqi;
-  gap: 4cqi;
+  margin: calc(var(--u) * 7) 0 calc(var(--u) * 6.5);
+  padding-left: calc(var(--u) * 2.2);
+  gap: calc(var(--u) * 4);
   grid-template-columns: 1fr 1fr;
 }
 
 .sheet__field {
   display: grid;
-  gap: 1.1cqi;
+  gap: calc(var(--u) * 1.1);
 }
 
 .sheet__field > span {
   color: var(--sw-ink);
-  font-size: max(8px, 1.35cqi);
+  font-size: max(8px, calc(var(--u) * 1.35));
   font-weight: 700;
   letter-spacing: 0.1em;
   text-transform: uppercase;
@@ -169,14 +184,14 @@
 
 .sheet__field input {
   width: 100%;
-  padding: 0 0 1.3cqi;
+  padding: 0 0 calc(var(--u) * 1.3);
   border: 0;
   border-bottom: 1px solid var(--sw-ink);
   border-radius: 0;
   background: transparent;
   color: var(--sw-ink);
   font-family: var(--sw-type);
-  font-size: max(12px, 2cqi);
+  font-size: max(12px, calc(var(--u) * 2));
   transition: border-color 160ms linear;
 }
 
@@ -185,7 +200,7 @@
 }
 
 .sheet__field input:focus {
-  padding-bottom: calc(1.3cqi - 1px);
+  padding-bottom: calc(calc(var(--u) * 1.3) - 1px);
   border-bottom-color: var(--sw-red);
   border-bottom-width: 2px;
   outline: none;
@@ -198,10 +213,10 @@
 
 .sheet__error {
   margin: 0;
-  padding-left: 2.2cqi;
+  padding-left: calc(var(--u) * 2.2);
   border-left: 2px solid var(--sw-red);
   color: var(--sw-red);
-  font-size: max(10px, 1.6cqi);
+  font-size: max(10px, calc(var(--u) * 1.6));
   grid-column: 1 / -1;
   line-height: 1.5;
 }
@@ -211,20 +226,20 @@
 .sheet__actions {
   display: flex;
   align-items: flex-end;
-  gap: 4cqi;
+  gap: calc(var(--u) * 4);
   grid-column: 1 / -1;
   flex-wrap: wrap;
 }
 
 .sheet__turnstile {
   display: grid;
-  gap: 1cqi;
+  gap: calc(var(--u) * 1);
 }
 
 .sheet__turnstile-error {
   margin: 0;
   color: var(--sw-red);
-  font-size: max(9px, 1.4cqi);
+  font-size: max(9px, calc(var(--u) * 1.4));
   line-height: 1.5;
 }
 
@@ -240,17 +255,17 @@
 }
 
 .sheet__submit {
-  min-height: max(38px, 6.4cqi);
+  min-height: max(38px, calc(var(--u) * 6.4));
   border: 0;
   background: var(--sw-ink);
   color: #fff;
   cursor: pointer;
   font-family: var(--sw-type);
-  font-size: max(9px, 1.5cqi);
+  font-size: max(9px, calc(var(--u) * 1.5));
   font-weight: 700;
   flex: none;
   letter-spacing: 0.17em;
-  padding-inline: 5cqi;
+  padding-inline: calc(var(--u) * 5);
   text-transform: uppercase;
   transition: background-color 160ms linear;
 }
@@ -272,8 +287,8 @@
 /* --- Bloc rouge de pied ---------------------------------------------------- */
 
 .sheet__block {
-  margin: auto -7cqi 0;
-  padding: 4.6cqi 7cqi 3.4cqi;
+  margin: auto calc(var(--u) * -7) 0;
+  padding: calc(var(--u) * 4.6) calc(var(--u) * 7) calc(var(--u) * 3.4);
   background: var(--sw-red);
   color: #fff;
 }
@@ -281,15 +296,15 @@
 .sheet__block-label {
   margin: 0;
   color: rgb(255 255 255 / 82%);
-  font-size: max(8px, 1.35cqi);
+  font-size: max(8px, calc(var(--u) * 1.35));
   font-weight: 700;
   letter-spacing: 0.12em;
   text-transform: uppercase;
 }
 
 .sheet__block-name {
-  margin: 1.2cqi 0 3.4cqi;
-  font-size: max(16px, 3.6cqi);
+  margin: calc(var(--u) * 1.2) 0 calc(var(--u) * 3.4);
+  font-size: max(16px, calc(var(--u) * 3.6));
   font-weight: 400;
   letter-spacing: -0.02em;
   line-height: 1;
@@ -297,13 +312,13 @@
 
 .sheet__block-grid {
   display: grid;
-  gap: 3cqi;
+  gap: calc(var(--u) * 3);
   grid-template-columns: 1fr 1fr;
 }
 
 .sheet__block-grid p {
   margin: 0;
-  font-size: max(8.5px, 1.45cqi);
+  font-size: max(8.5px, calc(var(--u) * 1.45));
   line-height: 1.8;
 }
 
@@ -314,11 +329,81 @@
 }
 
 .sheet__legal {
-  margin: 3.4cqi 0 0;
-  padding-top: 1.8cqi;
+  margin: calc(var(--u) * 3.4) 0 0;
+  padding-top: calc(var(--u) * 1.8);
   color: rgb(255 255 255 / 86%);
-  font-size: max(7.5px, 1.2cqi);
+  font-size: max(7.5px, calc(var(--u) * 1.2));
   line-height: 1.7;
+}
+
+/* --- Paysage ---------------------------------------------------------------
+   Au-dela de 1268px la feuille passe en format a l'italienne : l'editorial
+   (titre, accroche) occupe la colonne de gauche, le formulaire celle de
+   droite, le filet de tete, les mentions et le bloc rouge tiennent toute la
+   largeur. L'ordre du DOM ne change pas — il reste celui de la lecture a voix
+   haute, et c'est la grille qui place.
+
+   `--u` passe a 0.56cqi pour compenser l'elargissement : 1180 x 0.56 % tombe
+   sur la meme valeur absolue que 660 x 1 %. Le titre fait 109px dans les deux
+   formats, les filets gardent leur epaisseur, les marges leur respiration.
+
+   Le seuil vaut 1268px et non une valeur ronde : c'est la largeur a partir de
+   laquelle la feuille atteint ses 1180px pleins (1268 - 2 x 44px de marge).
+   Declenche plus tot, la bascule surprenait l'oeil — la feuille s'elargissait
+   sans pouvoir s'etaler, et tout rapetissait d'un coup. Ici les deux formats
+   se rejoignent sur la meme valeur de `--u` : la transition ne se voit pas.
+   --------------------------------------------------------------------------- */
+
+@media (width >= 1268px) {
+  .sheet {
+    --u: 0.56cqi;
+
+    width: min(1180px, 100%);
+  }
+
+  .sheet__paper {
+    display: grid;
+    min-height: 0;
+    align-content: start;
+    column-gap: calc(var(--u) * 8);
+    grid-template-columns: 1fr 1fr;
+    padding-bottom: 0;
+  }
+
+  /* Chaque element est place explicitement : l'auto-placement, melange a une
+     cellule qui couvre deux lignes, depend de l'ordre du DOM et casse des
+     qu'on y touche. */
+  .sheet__rule {
+    grid-area: 1 / 1 / 2 / -1;
+  }
+
+  .sheet__meta {
+    grid-area: 2 / 1 / 3 / -1;
+  }
+
+  .sheet__head {
+    grid-area: 3 / 1 / 4 / 2;
+  }
+
+  .sheet__lede {
+    grid-area: 4 / 1 / 5 / 2;
+  }
+
+  /* Le formulaire occupe la colonne de droite sur toute la hauteur de
+     l'editorial, et se cale sur la ligne de base du titre. */
+  .sheet__form {
+    align-self: start;
+    grid-area: 3 / 2 / 5 / -1;
+    margin-top: calc(var(--u) * 13);
+    margin-bottom: 0;
+    grid-template-columns: 1fr;
+    gap: calc(var(--u) * 5);
+  }
+
+  .sheet__block {
+    grid-area: 5 / 1 / 6 / -1;
+    margin-top: calc(var(--u) * 7);
+  }
 }
 
 /* --- Adaptatif ------------------------------------------------------------- */
@@ -332,7 +417,7 @@
   }
 
   .sheet__meta div + div {
-    margin-top: 2.4cqi;
+    margin-top: calc(var(--u) * 2.4);
     padding-left: 0;
     border-left: 0;
   }

@@ -84,6 +84,13 @@ const pages = [
     path: productPath(p.id),
     priority: '0.7',
     changefreq: 'weekly',
+    /* Les visuels de la fiche, declares au plan de site. Une boutique de
+       beaute se trouve autant par l'image que par le texte, et un moteur
+       n'explore pas de lui-meme des `src` poses par du JavaScript : sans ces
+       lignes, le catalogue entier est absent de la recherche par images.
+       Cinq au plus par fiche, pour que le fichier reste lisible. */
+    images: (p.images ?? []).slice(0, 5),
+    title: p.name,
   })),
 ]
 
@@ -91,15 +98,30 @@ const pages = [
 const escape = (value) =>
   value.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
 
+/** Une adresse d'image absolue : le plan de site n'accepte rien de relatif. */
+const imageUrl = (value) => (/^https?:\/\//.test(value) ? value : site + (value.startsWith('/') ? value : `/${value}`))
+
+const imageTags = (page) =>
+  (page.images ?? [])
+    .map(
+      (image) => `
+    <image:image>
+      <image:loc>${escape(imageUrl(image))}</image:loc>
+      <image:title>${escape(page.title ?? '')}</image:title>
+    </image:image>`,
+    )
+    .join('')
+
 const xml = `<?xml version="1.0" encoding="UTF-8"?>
-<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
+<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9"
+        xmlns:image="http://www.google.com/schemas/sitemap-image/1.1">
 ${pages
   .map(
     (page) => `  <url>
     <loc>${escape(site + page.path)}</loc>
     <lastmod>${today}</lastmod>
     <changefreq>${page.changefreq}</changefreq>
-    <priority>${page.priority}</priority>
+    <priority>${page.priority}</priority>${imageTags(page)}
   </url>`,
   )
   .join('\n')}
@@ -193,7 +215,7 @@ await writePage(
 )
 
 for (const page of STATIC_PAGE_LIST) {
-  const jsonLd = [breadcrumbLd([['Accueil', ROUTES.home], [page.title, page.path]])]
+  const jsonLd = [organizationLd(), breadcrumbLd([['Accueil', ROUTES.home], [page.title, page.path]])]
 
   // La page des collections est une vitrine : on dit lesquelles, et où elles
   // mènent. Sans cette liste, c'est une page de liens parmi d'autres.
@@ -283,6 +305,9 @@ for (const product of products) {
          de retour et note comprises. Le bloc écrit ici à la main n'avait ni
          prix ni note — c'est-à-dire pas de quoi obtenir un résultat enrichi. */
       jsonLd: [
+        /* Voir ProductPage.tsx : `seller` pointe vers `#organisation`, et une
+           reference `@id` ne vaut que dans la page qui porte le noeud. */
+        organizationLd(),
         productLd(product, path, rawImage),
         breadcrumbLd([
           ['Accueil', ROUTES.home],

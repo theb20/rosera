@@ -1,4 +1,5 @@
 import { SHOP } from '../config'
+import { SHIPPING_METHODS } from '../data/cartConfig'
 import type { Product } from '../data/products'
 
 /**
@@ -139,6 +140,64 @@ function priceValidUntil(): string {
   return date.toISOString().slice(0, 10)
 }
 
+/**
+ * Livraison declaree aux moteurs, lue dans les modes reellement proposes.
+ *
+ * Sans ce bloc, la Search Console signale l'offre comme incomplete et le
+ * resultat enrichi sort sans delai ni frais de port — deux informations que
+ * la cliente cherche avant de cliquer, et que le concurrent qui les declare
+ * affiche a sa place.
+ *
+ * Rien n'est invente : le tarif et la fenetre viennent de `SHIPPING_METHODS`,
+ * les memes que ceux factures au tunnel de commande. Le mode retenu est le
+ * mode ordinaire le moins cher, hors retrait en boutique — un retrait n'est
+ * pas une livraison, et l'express est exclu de la gratuite.
+ */
+function shippingDetailsLd() {
+  const ordinaires = SHIPPING_METHODS.ci.filter((mode) => !mode.pickup && !mode.alwaysPaid)
+  const mode = ordinaires.reduce<(typeof ordinaires)[number] | undefined>(
+    (meilleur, candidat) => (!meilleur || candidat.price < meilleur.price ? candidat : meilleur),
+    undefined,
+  )
+  if (!mode) return undefined
+
+  const [minimum, maximum] = mode.delay
+  return {
+    '@type': 'OfferShippingDetails',
+    shippingRate: {
+      '@type': 'MonetaryAmount',
+      value: schemaPrice(mode.price),
+      currency: SHOP.currency,
+    },
+    shippingDestination: {
+      '@type': 'DefinedRegion',
+      addressCountry: 'CI',
+    },
+    deliveryTime: {
+      '@type': 'ShippingDeliveryTime',
+      // Seul le transit est declare : le delai de preparation n'est ecrit
+      // nulle part dans la boutique, et l'inventer reviendrait a promettre
+      // une date que personne ne s'est engage a tenir.
+      transitTime: {
+        '@type': 'QuantitativeValue',
+        minValue: minimum,
+        maxValue: maximum,
+        unitCode: 'DAY',
+      },
+      businessDays: {
+        '@type': 'OpeningHoursSpecification',
+        dayOfWeek: [
+          'https://schema.org/Monday',
+          'https://schema.org/Tuesday',
+          'https://schema.org/Wednesday',
+          'https://schema.org/Thursday',
+          'https://schema.org/Friday',
+        ],
+      },
+    },
+  }
+}
+
 export function productLd(product: Product, path: string, image: string) {
   return {
     '@context': 'https://schema.org',
@@ -172,6 +231,7 @@ export function productLd(product: Product, path: string, image: string) {
             : 'https://schema.org/OutOfStock',
       itemCondition: 'https://schema.org/NewCondition',
       seller: { '@id': `${SITE.url}/#organisation` },
+      ...(shippingDetailsLd() ? { shippingDetails: shippingDetailsLd() } : {}),
       hasMerchantReturnPolicy: {
         '@type': 'MerchantReturnPolicy',
         applicableCountry: 'CI',

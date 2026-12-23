@@ -11,6 +11,7 @@ import type { Variant } from './api'
 import { messageOf } from './errors'
 import Login from './Login'
 import './newstyles.css'
+import Logo from './Logo'
 
 const pageSize = 50
 const editableColumns = ['sku', 'name', 'price', 'promoPrice', 'stock'] as const
@@ -788,10 +789,8 @@ export default function App() {
     <main className="app-shell beauty-dashboard">
       <header className="topbar">
         <div className="brand-lockup">
-          <div className="brand-mark small">R</div>
           <div className="brand-copy">
-            <strong>ROSERA</strong>
-            <span>MERCHANT STUDIO</span>
+            <Logo variant="wordmark" size={20} />
           </div>
         </div>
 

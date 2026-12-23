@@ -28,7 +28,7 @@ import Accordion from '../components/Accordion'
 import ProductStory from '../components/ProductStory'
 import ProductReviews from '../components/ProductReviews'
 import Seo from '../components/Seo'
-import { breadcrumbLd, productLd, shareableUrl, SITE } from '../lib/seo'
+import { breadcrumbLd, organizationLd, productLd, shareableUrl, SITE } from '../lib/seo'
 import { ROUTES, productPath } from '../routes'
 import { pushRecent, readRecents } from '../lib/recentlyViewed'
 import { toggleFavorite, useFavorites } from '../lib/favorites'
@@ -301,6 +301,12 @@ export default function ProductPage() {
         image={product.images?.[0] ?? SITE.defaultImage}
         type="product"
         jsonLd={[
+          /* L'identite de la maison est redeclaree ici, et non seulement sur
+             l'accueil : `productLd` fait pointer `seller` vers le noeud
+             `#organisation`, et une reference `@id` ne se resout que dans la
+             page ou elle se trouve. Sans ce bloc, l'offre n'avait pas de
+             vendeur — une fiche produit entiere jugee incomplete. */
+          organizationLd(),
           productLd({ ...product, price: prixActuel }, path, product.images?.[0] ?? '/imgs/hero/noel-trio-oud.jpg'),
           breadcrumbLd([
             ['Accueil', ROUTES.home],
