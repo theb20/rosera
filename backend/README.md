@@ -657,6 +657,56 @@ dans la même transaction SQLite que la commande. Les anciens journaux
 restent un historique importé; elles ne prouvent pas qu’un e-mail ou SMS a été
 envoyé.
 
+## Courrier entrant (Resend Inbound)
+
+Un message écrit à `contact@<sous-domaine>` est reçu par Resend, qui appelle
+`POST /v1/notifications/resend` — le webhook des rebonds et des plaintes, avec
+le même secret. Le service lit le contenu complet, puis met en file une copie
+pour la maison. L'expéditeur d'origine est placé dans `Reply-To` : « Répondre »
+écrit donc à la cliente, et non à la boutique.
+
+| Variable | Rôle |
+| --- | --- |
+| `MAIL_INBOUND_FORWARD_TO` | La vraie boîte mail qui reçoit les copies. Vide, rien n'est réexpédié : le service le journalise et répond 204. |
+| `RESEND_API_KEY` | Doit être une clé **Full access**. Une clé « Sending access » sait envoyer, mais pas lire un message reçu. |
+| `RESEND_WEBHOOK_SECRET` | Inchangé. Sans lui, le webhook refuse tout. |
+
+### Configuration DNS : un sous-domaine, jamais la racine
+
+Le courrier d'un domaine va au MX dont la priorité porte **le plus petit
+nombre**. Activer Inbound sur un domaine capture donc tout son courrier, pas
+seulement `contact@`. Posé sur la racine, le MX de Resend casserait la boîte
+mail qui existe déjà chez le registrar : ses messages cesseraient d'arriver,
+sans erreur visible. Un MX ne vaut que pour le nom qui le porte ; sur un
+sous-domaine, il laisse la racine intacte.
+
+1. Dans Resend, rubrique *Domains*, ajoutez et vérifiez un sous-domaine
+   réservé à cet usage, puis activez la réception. Pour un premier essai, le
+   domaine `<compte>.resend.app` fourni par Resend évite toute étape DNS.
+2. Chez le registrar, créez l'enregistrement MX **sur ce sous-domaine**, avec
+   la valeur affichée par Resend. Sa priorité doit être la plus basse du
+   sous-domaine ; à égalité avec un autre MX, la livraison devient imprévisible.
+   Le plus sûr est qu'il n'y en ait aucun autre.
+3. Ne touchez pas aux MX de la racine.
+4. Dans *Webhooks*, ajoutez l'événement `email.received` au webhook existant.
+   N'en créez pas un second : il aurait un autre secret.
+5. Renseignez `MAIL_INBOUND_FORWARD_TO` avec une adresse **hors** de ce
+   sous-domaine, sans quoi chaque copie reviendrait au webhook. Le service
+   refuse ce cas et le journalise.
+
+### Ce qu'il faut savoir
+
+- **Toutes les adresses sont réexpédiées.** Resend reçoit `n'importe-quoi@` du
+  sous-domaine, et le webhook ne filtre pas sur `contact@`. Si le compte Resend
+  reçoit aussi pour un autre site, ses messages arriveraient ici également.
+- **Les pièces jointes ne suivent pas.** La copie indique leur nombre ; elles
+  se consultent dans Resend, rubrique *Receiving*.
+- **Un échec de lecture répond en erreur**, pour que Resend représente l'appel.
+  Un message livré deux fois n'est mis en file qu'une fois.
+- **Ne classez pas une copie en indésirable.** Une plainte place l'adresse de
+  la maison en liste de suppression, et plus aucune copie ne lui parvient.
+- Les journaux ne citent que l'identifiant du message, jamais son contenu.
+
 ## Clients
 
 - `GET /v1/customers?limit=25&offset=0&q=&tri=&statut=&etiquette=&segment=`

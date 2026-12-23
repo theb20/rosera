@@ -33,6 +33,7 @@ type Envoi struct {
 	Texte          string
 	Desabonnement  string
 	Transactionnel bool
+	RepondreA      string
 }
 
 // ErreurFournisseur distingue une panne passagère d'un refus définitif.
@@ -81,6 +82,9 @@ func (r *Resend) Envoyer(ctx context.Context, envoi Envoi) (string, error) {
 		"subject": envoi.Objet,
 		"html":    envoi.HTML,
 		"text":    envoi.Texte,
+	}
+	if envoi.RepondreA != "" {
+		corps["reply_to"] = envoi.RepondreA
 	}
 	// En-têtes de désabonnement : Gmail et Yahoo les exigent des expéditeurs
 	// de volume depuis 2024, et ils offrent à la cliente un bouton propre

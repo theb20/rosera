@@ -52,6 +52,9 @@ type Message struct {
 	A       string
 	Nom     string
 	Objet   string
+	// Adresse a laquelle part une reponse. Vide, c'est l'expediteur de la
+	// boutique : le cas de tous les messages qu'elle ecrit elle-meme.
+	RepondreA string
 	// Données passées au gabarit, en plus du contexte de la boutique.
 	Donnees any
 	// Un message transactionnel part même sans abonnement aux nouveautés :
@@ -171,10 +174,11 @@ func (e *Envoyeur) EnqueueRendu(ctx context.Context, db Execer, message Message,
 	}
 
 	result, err := db.ExecContext(ctx, `INSERT OR IGNORE INTO email_outbox
-		(id,idempotency_key,template,recipient,recipient_name,subject,html,text,transactional,status,next_attempt_at)
-		VALUES(?,?,?,?,?,?,?,?,?,?,?)`,
+		(id,idempotency_key,template,recipient,recipient_name,subject,html,text,transactional,status,next_attempt_at,reply_to)
+		VALUES(?,?,?,?,?,?,?,?,?,?,?,?)`,
 		id, message.Cle, message.Gabarit, strings.ToLower(strings.TrimSpace(message.A)), message.Nom,
-		rendu.Objet, rendu.HTML, rendu.Texte, message.Transactionnel, StatutEnAttente, quand.Format(time.RFC3339))
+		rendu.Objet, rendu.HTML, rendu.Texte, message.Transactionnel, StatutEnAttente, quand.Format(time.RFC3339),
+		strings.TrimSpace(message.RepondreA))
 	if err != nil {
 		return "", err
 	}

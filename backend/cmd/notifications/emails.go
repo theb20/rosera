@@ -145,7 +145,7 @@ eux, continuent de vous parvenir&nbsp;: ils vous sont nécessaires.
 // et les plaintes n'arrivent que plus tard, et seul ce point d'entrée les
 // apprend. Les ignorer reviendrait à continuer d'écrire à des adresses
 // mortes, ce qui finit par faire classer tout le domaine en indésirable.
-func webhookResend(db *database.DB, envoyeur *mailer.Envoyeur, secret string) http.HandlerFunc {
+func webhookResend(db *database.DB, envoyeur *mailer.Envoyeur, secret string, reception reception) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		if r.Method != http.MethodPost {
 			httpx.Error(w, http.StatusMethodNotAllowed, "method not allowed")
@@ -172,8 +172,9 @@ func webhookResend(db *database.DB, envoyeur *mailer.Envoyeur, secret string) ht
 		var evenement struct {
 			Type string `json:"type"`
 			Data struct {
-				EmailID string   `json:"email_id"`
-				To      []string `json:"to"`
+				EmailID     string   `json:"email_id"`
+				To          []string `json:"to"`
+				ReceivedFor []string `json:"received_for"`
 			} `json:"data"`
 		}
 		if err := json.Unmarshal(corps, &evenement); err != nil {
@@ -198,6 +199,12 @@ func webhookResend(db *database.DB, envoyeur *mailer.Envoyeur, secret string) ht
 			if evenement.Data.EmailID != "" {
 				_, _ = db.ExecContext(r.Context(), `UPDATE email_outbox
 					SET last_error='', updated_at=CURRENT_TIMESTAMP WHERE provider_id=?`, evenement.Data.EmailID)
+			}
+		case "email.received":
+			destinataires := append(evenement.Data.To, evenement.Data.ReceivedFor...)
+			if statut, motif := reception.reexpedier(r.Context(), db, envoyeur, evenement.Data.EmailID, destinataires); motif != "" {
+				httpx.Error(w, statut, motif)
+				return
 			}
 		}
 		w.WriteHeader(http.StatusNoContent)

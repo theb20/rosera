@@ -252,6 +252,14 @@ func TestAnonymisingKeepsTheOrdersAndErasesThePerson(t *testing.T) {
 		t.Fatal(err)
 	}
 
+	// Un message qu'elle a ecrit a la boutique : seule l'adresse de reponse
+	// la designe, le destinataire etant la maison.
+	if _, err := db.Exec(`INSERT INTO email_outbox
+		(id,idempotency_key,template,recipient,subject,html,text,next_attempt_at,reply_to)
+		VALUES('r1','reception:r1','reception','maison@example.test','Question','<p>x</p>','x','2026-01-05T10:00:00Z','Awa@example.test')`); err != nil {
+		t.Fatal(err)
+	}
+
 	avant := fiche(t, appel(t, mux, http.MethodGet, customersPath+"/"+id, ""))
 	if avant.Orders != 1 || avant.Spent != 50000 {
 		t.Fatalf("le résumé commercial est faux avant: %d commandes, %d dépensés", avant.Orders, avant.Spent)
@@ -287,6 +295,7 @@ func TestAnonymisingKeepsTheOrdersAndErasesThePerson(t *testing.T) {
 	var restes int
 	if err := db.QueryRow(`SELECT
 		(SELECT count(*) FROM customer_sessions WHERE customer_id=?) +
+		(SELECT count(*) FROM email_outbox WHERE reply_to='awa@example.test' COLLATE NOCASE) +
 		(SELECT count(*) FROM email_suppressions WHERE email='awa@example.test')`, id).Scan(&restes); err != nil {
 		t.Fatal(err)
 	}

@@ -259,7 +259,10 @@ func (db *DB) migrate(ctx context.Context) error {
 	if err := db.migrateVersion29(ctx); err != nil {
 		return err
 	}
-	return db.migrateVersion30(ctx)
+	if err := db.migrateVersion30(ctx); err != nil {
+		return err
+	}
+	return db.migrateVersion31(ctx)
 }
 
 /*
@@ -1869,6 +1872,49 @@ func (db *DB) migrateVersion28(ctx context.Context) error {
 	}
 	if err := tx.Commit(); err != nil {
 		return fmt.Errorf("commit schema migration 28: %w", err)
+	}
+	return nil
+}
+
+// migrateVersion31 donne à la file d'envoi une adresse de réponse.
+//
+// Un message de cliente réexpédié à la maison part de l'adresse de la
+// boutique, seule que le fournisseur autorise. Sans adresse de réponse propre
+// au message, « Répondre » écrirait à la boutique elle-même et la cliente
+// n'aurait jamais rien. La colonne vit dans la file, et non dans la mémoire
+// du processus, pour survivre aux reprises et aux redémarrages.
+func (db *DB) migrateVersion31(ctx context.Context) error {
+	// La transaction est « immediate » : les services qui démarrent ensemble
+	// passent ici un par un, et la lecture de version se fait sous le verrou.
+	tx, err := db.BeginTx(ctx, nil)
+	if err != nil {
+		return fmt.Errorf("begin schema migration 31: %w", err)
+	}
+	defer tx.Rollback()
+
+	var version int
+	if err := tx.QueryRowContext(ctx, `SELECT COALESCE(MAX(version), 0) FROM schema_migrations`).Scan(&version); err != nil {
+		return fmt.Errorf("read schema version: %w", err)
+	}
+	if version >= 31 {
+		return nil
+	}
+	// Le test de colonne, plutôt que la seule version : une base recréée
+	// depuis un schéma récent porterait déjà la colonne, et l'ALTER échouerait.
+	exists, err := hasColumn(ctx, tx, "email_outbox", "reply_to")
+	if err != nil {
+		return err
+	}
+	if !exists {
+		if _, err := tx.ExecContext(ctx, `ALTER TABLE email_outbox ADD COLUMN reply_to TEXT NOT NULL DEFAULT ''`); err != nil {
+			return fmt.Errorf("add email_outbox.reply_to: %w", err)
+		}
+	}
+	if _, err := tx.ExecContext(ctx, `INSERT OR IGNORE INTO schema_migrations(version) VALUES (31)`); err != nil {
+		return fmt.Errorf("record schema migration 31: %w", err)
+	}
+	if err := tx.Commit(); err != nil {
+		return fmt.Errorf("commit schema migration 31: %w", err)
 	}
 	return nil
 }

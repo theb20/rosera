@@ -1055,6 +1055,9 @@ func effacerCliente(db *database.DB, w http.ResponseWriter, r *http.Request, id 
 	if email != "" {
 		for _, requete := range []string{
 			`DELETE FROM email_outbox WHERE recipient=? COLLATE NOCASE`,
+			// Un message qu'elle a écrit à la boutique est adressé à la
+			// maison : seule l'adresse de réponse la désigne encore.
+			`DELETE FROM email_outbox WHERE reply_to=? COLLATE NOCASE`,
 			`DELETE FROM email_suppressions WHERE email=? COLLATE NOCASE`,
 		} {
 			if _, err := tx.ExecContext(r.Context(), requete, email); err != nil {

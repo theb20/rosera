@@ -107,6 +107,7 @@ type enFile struct {
 	texte          string
 	tentatives     int
 	transactionnel bool
+	repondreA      string
 }
 
 // Tour traite un lot de messages dus et rend combien sont partis.
@@ -128,7 +129,7 @@ func (e *Envoyeur) Tour(ctx context.Context) (int, error) {
 			ORDER BY next_attempt_at
 			LIMIT ?
 		)
-		RETURNING id, template, recipient, recipient_name, subject, html, text, attempts, transactional`,
+		RETURNING id, template, recipient, recipient_name, subject, html, text, attempts, transactional, reply_to`,
 		maintenant.Add(delai(1)).Format(time.RFC3339), StatutEnAttente,
 		maintenant.Format(time.RFC3339), e.lot)
 	if err != nil {
@@ -139,7 +140,7 @@ func (e *Envoyeur) Tour(ctx context.Context) (int, error) {
 	for rows.Next() {
 		var m enFile
 		if err := rows.Scan(&m.id, &m.gabarit, &m.destinataire, &m.nom, &m.objet, &m.html, &m.texte,
-			&m.tentatives, &m.transactionnel); err != nil {
+			&m.tentatives, &m.transactionnel, &m.repondreA); err != nil {
 			rows.Close()
 			return 0, err
 		}
@@ -205,6 +206,7 @@ func (e *Envoyeur) traiter(ctx context.Context, message enFile) bool {
 		HTML:           message.html,
 		Texte:          message.texte,
 		Transactionnel: message.transactionnel,
+		RepondreA:      message.repondreA,
 	}
 	if !message.transactionnel {
 		envoi.Desabonnement = e.LienDesabonnement(message.destinataire)
