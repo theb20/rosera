@@ -7,6 +7,32 @@ export const SHOP = {
   /** Jours pour changer d’avis après réception. */
   returnDays: 30,
   /**
+   * Conditions de retour, déclarées aux moteurs et écrites dans la page
+   * d’aide depuis la même source.
+   *
+   * Ce sont des engagements publics : Google les affiche dans le résultat
+   * enrichi, et une cliente peut s’en prévaloir. Les écrire ici une seule
+   * fois évite qu’une promesse faite au moteur contredise la page d’aide.
+   */
+  returns: {
+    /** Renvoi par coursier ou par la poste, à une adresse communiquée. */
+    method: 'mail' as 'mail' | 'store' | 'both',
+    /**
+     * Qui paie le renvoi. La cliente qui change d’avis l’assume ; un
+     * article défectueux ou une erreur de la maison est repris sans frais.
+     */
+    remorseAtCustomerExpense: true,
+    defectIsFree: true,
+  },
+  /**
+   * Délai de préparation avant remise au livreur, en jours ouvrés.
+   *
+   * S’ajoute au temps de transport du mode de livraison choisi. C’est une
+   * valeur par défaut : une commande peut être préparée plus vite, mais on
+   * n’annonce pas au moteur ce qu’on ne tient pas à chaque fois.
+   */
+  handlingDays: [1, 2] as [number, number],
+  /**
    * Taxe sur la valeur ajoutée.
    *
    * Les prix du catalogue sont annoncés toutes taxes comprises : c’est ce

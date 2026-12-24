@@ -141,6 +141,17 @@ function priceValidUntil(): string {
 }
 
 /**
+ * Date a partir de laquelle l'offre vaut : celle de la publication.
+ *
+ * Le prix declare est celui que la page porte le jour ou elle est generee,
+ * et chaque reconstruction la remet a jour. Rien d'invente : c'est bien de
+ * ce jour-la que date le tarif affiche.
+ */
+function priceValidFrom(): string {
+  return new Date().toISOString().slice(0, 10)
+}
+
+/**
  * Livraison declaree aux moteurs, lue dans les modes reellement proposes.
  *
  * Sans ce bloc, la Search Console signale l'offre comme incomplete et le
@@ -175,9 +186,15 @@ function shippingDetailsLd() {
     },
     deliveryTime: {
       '@type': 'ShippingDeliveryTime',
-      // Seul le transit est declare : le delai de preparation n'est ecrit
-      // nulle part dans la boutique, et l'inventer reviendrait a promettre
-      // une date que personne ne s'est engage a tenir.
+      // Preparation puis transport : les deux moities du delai que la
+      // cliente lit dans le resultat de recherche. Declarer le seul transit
+      // annoncait une livraison plus rapide que la vraie.
+      handlingTime: {
+        '@type': 'QuantitativeValue',
+        minValue: SHOP.handlingDays[0],
+        maxValue: SHOP.handlingDays[1],
+        unitCode: 'DAY',
+      },
       transitTime: {
         '@type': 'QuantitativeValue',
         minValue: minimum,
@@ -196,6 +213,14 @@ function shippingDetailsLd() {
       },
     },
   }
+}
+
+/** Acheminement du retour, tel que la page d'aide le decrit. */
+function returnMethodLd(): string | string[] {
+  const parMail = 'https://schema.org/ReturnByMail'
+  const enBoutique = 'https://schema.org/ReturnInStore'
+  if (SHOP.returns.method === 'both') return [parMail, enBoutique]
+  return SHOP.returns.method === 'store' ? enBoutique : parMail
 }
 
 export function productLd(product: Product, path: string, image: string) {
@@ -220,6 +245,7 @@ export function productLd(product: Product, path: string, image: string) {
       url: absoluteUrl(path),
       price: schemaPrice(product.price),
       priceCurrency: SHOP.currency,
+      validFrom: priceValidFrom(),
       priceValidUntil: priceValidUntil(),
       // Le stock n'est affirmé que connu : `undefined` veut dire « non
       // renseigné », pas « épuisé » (voir `Product.stock`).
@@ -237,10 +263,24 @@ export function productLd(product: Product, path: string, image: string) {
         applicableCountry: 'CI',
         returnPolicyCategory: 'https://schema.org/MerchantReturnFiniteReturnWindow',
         merchantReturnDays: SHOP.returnDays,
-        // Ni `returnFees` ni `returnMethod` : les conditions générales ne
-        // tranchent ni la gratuité du retour ni son acheminement. Les omettre
-        // vaut un avertissement dans la Search Console ; les inventer vaut une
-        // promesse que la boutique devrait tenir.
+        returnMethod: returnMethodLd(),
+        /*
+        Le cout du renvoi depend du motif, et schema.org sait le dire.
+
+        `returnFees` porte le cas ordinaire — changer d'avis — puis les deux
+        champs suivants le detaillent. `ReturnFeesCustomerResponsibility`
+        plutot que `ReturnShippingFees` : la cliente organise et paie elle
+        meme l'envoi, et la maison n'a donc aucun montant a annoncer.
+        */
+        returnFees: SHOP.returns.remorseAtCustomerExpense
+          ? 'https://schema.org/ReturnFeesCustomerResponsibility'
+          : 'https://schema.org/FreeReturn',
+        customerRemorseReturnFees: SHOP.returns.remorseAtCustomerExpense
+          ? 'https://schema.org/ReturnFeesCustomerResponsibility'
+          : 'https://schema.org/FreeReturn',
+        ...(SHOP.returns.defectIsFree
+          ? { itemDefectReturnFees: 'https://schema.org/FreeReturn' }
+          : {}),
       },
     },
     // Déclarée seulement s’il y a de vrais avis : une note sans avis derrière

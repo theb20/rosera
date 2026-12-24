@@ -134,7 +134,11 @@ export default function Help() {
             <Link to={`${ROUTES.account}?onglet=commandes`} className="text-[#111113] underline underline-offset-4">
               votre espace compte
             </Link>
-            .
+            . Nous vous indiquons alors l’adresse à laquelle renvoyer le colis, par coursier ou par la poste.
+          </p>
+          <p>
+            Les frais du renvoi sont à votre charge lorsque vous changez d’avis. Ils sont en revanche pris en
+            charge par ROSERA si l’article est défectueux, abîmé, ou si nous nous sommes trompés de produit.
           </p>
         </>
       ),
