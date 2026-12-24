@@ -81,7 +81,7 @@ function RouteFallback() {
  * a en cache. Cela cache la boutique, cela ne la protège pas : pour un
  * vrai verrou, c'est l'hébergeur ou l'API qu'il faut fermer.
  */
-const BIENTOT = false
+const BIENTOT = true
 
 export default function App() {
   // Avant tout hook : la valeur est figée à la compilation, l'ordre des
