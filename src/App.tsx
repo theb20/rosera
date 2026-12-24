@@ -11,6 +11,7 @@ import SplashScreen from './components/SplashScreen'
 import GlobalLoadingIndicator from './components/GlobalLoadingIndicator'
 import SiteLayout from './components/SiteLayout'
 import CartSkeleton from './components/cart/CartSkeleton'
+import Bientot from './pages/Bientot'
 import Catalog from './pages/Catalog'
 import { SmoothScroll } from './motion'
 import { ROUTES } from './routes'
@@ -68,7 +69,28 @@ function RouteFallback() {
   )
 }
 
+/**
+ * Boutique fermée au public.
+ *
+ * Mis à `true`, seule la page « Bientôt » s'affiche en production, quelle
+ * que soit l'adresse demandée. Le développement n'est pas touché : il faut
+ * bien pouvoir travailler sur la boutique pendant qu'elle est fermée.
+ *
+ * Ce n'est pas un verrou. Les pages restent dans le paquet JavaScript, et
+ * les fiches produit déjà publiées restent lisibles par un moteur qui les
+ * a en cache. Cela cache la boutique, cela ne la protège pas : pour un
+ * vrai verrou, c'est l'hébergeur ou l'API qu'il faut fermer.
+ */
+const BIENTOT = false
+
 export default function App() {
+  // Avant tout hook : la valeur est figée à la compilation, l'ordre des
+  // hooks ne peut donc pas changer d'un rendu à l'autre.
+  if (BIENTOT && import.meta.env.PROD) return <Bientot />
+  return <Boutique />
+}
+
+function Boutique() {
   const [catalogEmpty, setCatalogEmpty] = useState(false)
   const location = useLocation()
   const params = new URLSearchParams(location.search)
@@ -105,6 +127,22 @@ export default function App() {
     setCatalogEmpty(products.length === 0)
     markContentLoaded()
   }, [isHomepage, products])
+
+  /*
+  Le catalogue a échoué : on lève quand même l'écran de chargement.
+
+  Les requêtes réessaient indéfiniment, de sorte que sans ce signal le logo
+  tournait jusqu'au retour de l'API — pendant une panne du serveur, la
+  boutique paraissait morte alors que la navigation, le panier, le suivi de
+  commande et les pages d'aide restaient parfaitement utilisables. La
+  bannière d'erreur, elle aussi, se trouvait masquée.
+
+  Le réessai continue en arrière-plan : les produits s'afficheront dès
+  qu'ils arriveront.
+  */
+  useEffect(() => {
+    if (catalogError) markContentLoaded()
+  }, [catalogError])
 
   return (
     <SmoothScroll>

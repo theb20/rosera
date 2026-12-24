@@ -22,8 +22,10 @@ import { SPLASH_CLE, SPLASH_ID } from '../lib/splashKeys'
  *   — le catalogue, pour qu’elle découvre une boutique garnie et non des
  *     rayons qui se remplissent après coup.
  *
- * Il reste affiché tant que le catalogue critique n’est pas chargé. En cas
- * d’échec, `App` réessaie automatiquement et le signal n’est émis qu’au succès.
+ * Il reste affiché tant que le catalogue critique n’est pas chargé — mais
+ * jamais au-delà de `ATTENTE_MAX_MS`. Sans ce plafond, une API muette
+ * laissait le logo tourner indéfiniment : la boutique semblait morte, et
+ * l’écran de panne lui-même restait caché derrière.
  *
  * Ce qu’il ne fait pas, volontairement :
  *   — il ne revient pas à chaque changement de route. Un rechargement
@@ -31,6 +33,15 @@ import { SPLASH_CLE, SPLASH_ID } from '../lib/splashKeys'
  *   — il ne piège pas la lecture : `aria-hidden` sur le dessin, et un
  *     `role="status"` discret annonce simplement « Chargement ».
  */
+
+/**
+ * Temps au bout duquel l’écran s’efface quoi qu’il arrive, en ms.
+ *
+ * Mieux vaut une boutique qui s’avoue en difficulté qu’un logo qui tourne :
+ * derrière cet écran se trouvent la bannière d’erreur, la navigation, le
+ * panier et les pages qui, elles, fonctionnent peut-être très bien.
+ */
+const ATTENTE_MAX_MS = 8000
 
 /** Durée minimale d’affichage du logo à la première visite, en ms. */
 const LOGO_MS = 1700
@@ -80,10 +91,19 @@ export default function SplashScreen() {
     const polices = document.fonts?.ready ?? Promise.resolve()
     const dureeLogo = dejaVu ? 0 : reduit ? LOGO_REDUIT_MS : LOGO_MS
 
-    Promise.all([polices, contenuPret, apres(dureeLogo)])
+    // Course entre le départ normal et le plafond : le premier arrivé
+    // l'emporte, et `effacer` ne s'exécute qu'une fois de toute façon.
+    const depart = Promise.all([polices, contenuPret, apres(dureeLogo)]).then(() => undefined)
+    const plafond = apres(ATTENTE_MAX_MS).then(() => {
+      if (!fini) console.warn('Catalogue toujours absent : écran de chargement levé sans lui.')
+    })
+
+    Promise.race([depart, plafond])
       .then(effacer)
       .catch((error: unknown) => {
         console.error('Le démarrage de la boutique reste en attente.', error)
+        // Même en cas d'échec : laisser l'écran en place serait pire.
+        effacer()
       })
 
     return () => minuteurs.forEach(clearTimeout)
