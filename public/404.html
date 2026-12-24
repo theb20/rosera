@@ -1,0 +1,167 @@
+<!doctype html>
+<html lang="fr">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="robots" content="noindex, follow" />
+    <meta name="theme-color" content="#66002c" />
+    <link rel="icon" href="/favicon.ico" sizes="any" />
+    <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
+    <title>Page introuvable · ROSERA</title>
+    <!--
+      Page d'erreur autonome.
+
+      Aucune feuille de style, aucune police et aucun script distants : elle
+      s'affiche précisément quand quelque chose d'autre a échoué, et une
+      ressource de plus à charger serait une occasion de plus d'échouer.
+      Inter si le navigateur l'a déjà, la police du système sinon.
+    -->
+    <style>
+      :root {
+        --creme: #f7f5f3;
+        --bordeaux: #66002c;
+        --encre: #111113;
+      }
+      * { box-sizing: border-box; }
+      html, body { height: 100%; margin: 0; }
+      body {
+        display: grid;
+        place-items: center;
+        padding: 32px 24px;
+        background-color: var(--bordeaux);
+        color: #fff;
+        font-family: Inter, "Helvetica Neue", Helvetica, Arial, sans-serif;
+        -webkit-font-smoothing: antialiased;
+        text-align: center;
+      }
+      /* L'image passe au-dessus de l'aplat : si elle manque, la page reste habillée. */
+      .fond, .voile {
+        position: fixed;
+        inset: 0;
+        z-index: -1;
+      }
+      .fond {
+        background: url("/imgs/flyers/card9.png") center / cover no-repeat;
+      }
+      /* Plus sombre au centre, là où le texte se pose : un aplat uniforme
+         laissait les dents et la peau claire manger les petits caractères. */
+      .voile {
+        background:
+          radial-gradient(62% 58% at 50% 50%, rgba(0, 0, 0, 0.78), rgba(0, 0, 0, 0.5) 72%),
+          rgba(0, 0, 0, 0.32);
+      }
+      .filigrane {
+        position: fixed;
+        top: 50%;
+        left: 50%;
+        z-index: -1;
+        transform: translate(-50%, -50%);
+        font-size: clamp(220px, 34vw, 460px);
+        font-weight: 600;
+        line-height: 1;
+        letter-spacing: -0.03em;
+        color: rgba(255, 255, 255, 0.07);
+        user-select: none;
+      }
+      main { max-width: 480px; }
+      .marque {
+        margin: 0;
+        font-size: clamp(34px, 7vw, 54px);
+        font-weight: 600;
+        letter-spacing: 0.18em;
+        text-transform: uppercase;
+      }
+      .marque small {
+        display: block;
+        margin-top: 6px;
+        font-size: 11px;
+        font-weight: 500;
+        letter-spacing: 0.42em;
+        opacity: 0.75;
+      }
+      .titre {
+        margin: 28px 0 0;
+        font-size: clamp(19px, 3.4vw, 24px);
+        font-weight: 600;
+        letter-spacing: -0.01em;
+      }
+      .texte {
+        margin: 12px auto 0;
+        max-width: 420px;
+        font-size: 14px;
+        line-height: 1.65;
+        color: rgba(255, 255, 255, 0.92);
+      }
+      .actions {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 10px;
+        justify-content: center;
+        margin-top: 32px;
+      }
+      .bouton {
+        display: inline-block;
+        padding: 13px 26px;
+        border: 1px solid #fff;
+        border-radius: 2px;
+        background: #fff;
+        color: var(--encre);
+        font-size: 13px;
+        font-weight: 600;
+        letter-spacing: 0.06em;
+        text-decoration: none;
+        text-transform: uppercase;
+        transition: background-color 0.2s ease, color 0.2s ease;
+      }
+      .bouton--clair {
+        background: transparent;
+        color: #fff;
+        border-color: rgba(255, 255, 255, 0.45);
+      }
+      .bouton:hover { background: var(--creme); color: var(--encre); }
+      .bouton--clair:hover { background: rgba(255, 255, 255, 0.12); color: #fff; }
+      .bouton:focus-visible {
+        outline: 2px solid #fff;
+        outline-offset: 3px;
+      }
+      .adresse {
+        margin: 26px 0 0;
+        font-size: 12px;
+        color: rgba(255, 255, 255, 0.72);
+        word-break: break-all;
+      }
+      @media (prefers-reduced-motion: reduce) {
+        * { transition: none !important; }
+      }
+    </style>
+  </head>
+  <body>
+    <div class="fond" aria-hidden="true"></div>
+    <div class="voile" aria-hidden="true"></div>
+    <span class="filigrane" aria-hidden="true">404</span>
+
+    <main>
+      <p class="marque">rosera<small>beauty</small></p>
+
+      <h1 class="titre">Cette page n’existe pas</h1>
+      <p class="texte">
+        Le lien est peut-être erroné, ou la page a changé d’adresse.
+        Le reste de la maison vous attend.
+      </p>
+
+      <div class="actions">
+        <a class="bouton" href="/">Retour à l’accueil</a>
+        <a class="bouton bouton--clair" href="/aide">Centre d’aide</a>
+      </div>
+
+      <p class="adresse" id="adresse"></p>
+    </main>
+
+    <script>
+      // L'adresse demandée, pour que la visiteuse voie la faute de frappe.
+      // Injectée en texte, jamais en HTML : une URL est une donnée venue
+      // du dehors, et la coller telle quelle ouvrirait une injection.
+      document.getElementById('adresse').textContent = 'Vous cherchiez : ' + location.pathname
+    </script>
+  </body>
+</html>
