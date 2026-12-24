@@ -243,12 +243,24 @@ export function findShippingMethod(country: CountryCode, id: string | null): Shi
 /**
  * Fenêtre de livraison annoncée, en jours ouvrés.
  *
+ * Préparation puis transport : la commande doit d'abord être préparée et
+ * remise au livreur, et ce délai-là compte autant que la route. N'annoncer
+ * que le transport promettait une date que la maison ne pouvait pas tenir,
+ * et chaque jour d'écart revient en message « où est ma commande ».
+ *
+ * Le retrait en boutique fait exception et n'est pas passé ici : son délai
+ * est écrit sur le mode lui-même.
+ *
  * Les week-ends sont sautés : promettre un samedi quand personne ne livre le
  * samedi est le genre de détail qui se paie en service client.
  */
 export function deliveryWindow(method: ShippingMethod | null, from: Date = new Date()): [Date, Date] | null {
   if (!method) return null
-  return [addBusinessDays(from, method.delay[0]), addBusinessDays(from, method.delay[1])]
+  const [preparationMin, preparationMax] = SHOP.handlingDays
+  return [
+    addBusinessDays(from, preparationMin + method.delay[0]),
+    addBusinessDays(from, preparationMax + method.delay[1]),
+  ]
 }
 
 export function addBusinessDays(from: Date, days: number): Date {

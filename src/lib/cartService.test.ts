@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 import {
   addBusinessDays,
   computeTotals,
+  deliveryWindow,
   discountFor,
   findShippingMethod,
   formatDeliveryWindow,
@@ -248,5 +249,31 @@ describe('seuils de commande', () => {
   it('signale un total au-delà du plafond en ligne', () => {
     expect(computeTotals({ subtotal: 2500000 }).aboveMaxOrder).toBe(true)
     expect(computeTotals({ subtotal: 100000 }).aboveMaxOrder).toBe(false)
+  })
+})
+
+describe('fenêtre de livraison', () => {
+  // Jeudi 24 décembre 2026. Préparation 1 à 2 jours ouvrés, transport 2 à 3 :
+  // au plus tôt 3 jours ouvrés, soit mardi 29 ; au plus tard 5, soit jeudi 31.
+  const jeudi = new Date(2026, 11, 24)
+
+  it('compte la préparation en plus du transport', () => {
+    const [debut, fin] = deliveryWindow(findShippingMethod('ci', 'standard-abidjan'), jeudi)!
+    expect(debut.getDate()).toBe(29)
+    expect(fin.getDate()).toBe(31)
+  })
+
+  // Sans cela, la boutique annoncerait un samedi à une cliente qu'aucun
+  // livreur ne vient voir le samedi.
+  it('saute les week-ends', () => {
+    const [debut, fin] = deliveryWindow(findShippingMethod('ci', 'interieur'), jeudi)!
+    for (const jour of [debut, fin]) {
+      expect(jour.getDay()).not.toBe(0)
+      expect(jour.getDay()).not.toBe(6)
+    }
+  })
+
+  it('ne promet rien sans mode choisi', () => {
+    expect(deliveryWindow(null)).toBeNull()
   })
 })
