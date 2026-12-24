@@ -16,6 +16,7 @@ import { track } from '../../lib/analytics'
 import PaymentMarks from './PaymentMarks'
 import { CARD, FOCUS, H2, SOLID } from './tokens'
 import { ROUTES } from '../../routes'
+import RecapTotal from './RecapTotal'
 
 /**
  * Récapitulatif.
@@ -114,14 +115,8 @@ export default function SummaryCard() {
         </p>
       </div>
 
-      <div className="mt-6 flex items-baseline justify-between border-t border-[#f5f5f6] pt-5">
-        <p className="text-[17px] font-bold text-black">Total</p>
-        <p className="text-right">
-          <span className="block text-[24px] font-bold leading-none text-black">{formatPrice(totals.total)}</span>
-          <span className="mt-1 block text-[12px] text-texte-gris">
-            {totals.vat > 0 ? `dont ${formatPrice(totals.vat)} de ${SHOP.vat.label}` : 'TVA incluse'}
-          </span>
-        </p>
+      <div className="mt-6">
+        <RecapTotal totals={totals} />
       </div>
 
       {window && (

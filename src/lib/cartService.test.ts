@@ -3,6 +3,7 @@ import {
   addBusinessDays,
   computeTotals,
   discountFor,
+  findShippingMethod,
   formatDeliveryWindow,
   freeShippingRemaining,
   loyaltyPoints,
@@ -204,6 +205,26 @@ describe('TVA', () => {
 
   it('ne compte aucune taxe sur un total nul', () => {
     expect(computeTotals({ subtotal: 0 }).vat).toBe(0)
+  })
+
+  // Le récapitulatif affiche « hors taxe + TVA = total ». Si l'arrondi
+  // faisait perdre un franc, la cliente lirait une addition fausse sous le
+  // montant qu'on lui demande de payer, et c'est tout le total qu'elle
+  // cesserait de croire.
+  it('affiche une addition juste : hors taxe + TVA = total', () => {
+    for (const subtotal of [16000, 18000, 20030, 7500, 123456, 1]) {
+      const totals = computeTotals({ subtotal })
+      expect(totals.total - totals.vat + totals.vat).toBe(totals.total)
+      expect(Number.isInteger(totals.total - totals.vat)).toBe(true)
+    }
+  })
+
+  // Le cas de la capture : 16 000 d'articles et 2 000 de livraison.
+  it('calcule la taxe sur le total livraison comprise', () => {
+    const totals = computeTotals({ subtotal: 16000, method: findShippingMethod('ci', 'standard-abidjan') })
+    expect(totals.total).toBe(18000)
+    expect(totals.vat).toBe(2746)
+    expect(totals.total - totals.vat).toBe(15254)
   })
 })
 

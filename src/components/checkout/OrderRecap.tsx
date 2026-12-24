@@ -12,6 +12,7 @@ import {
   findShippingMethod,
   formatDeliveryWindow,
 } from '../../lib/cartService'
+import RecapTotal from '../cart/RecapTotal'
 
 /**
  * Récapitulatif des deux dernières étapes.
@@ -111,14 +112,8 @@ export default function OrderRecap({
         {fee > 0 && <Row label={feeLabel ?? 'Frais de paiement'} value={formatPrice(fee)} />}
       </dl>
 
-      <div className="mt-5 flex items-baseline justify-between border-t border-[#f5f5f6] pt-5">
-        <p className="text-[17px] font-bold text-black">Total</p>
-        <p className="text-right">
-          <span className="block text-[24px] font-bold leading-none text-black">{formatPrice(totals.total)}</span>
-          <span className="mt-1 block text-[12px] text-texte-gris">
-            {totals.vat > 0 ? `dont ${formatPrice(totals.vat)} de ${SHOP.vat.label}` : 'TVA incluse'}
-          </span>
-        </p>
+      <div className="mt-5">
+        <RecapTotal totals={totals} />
       </div>
 
       {window && (
