@@ -119,6 +119,48 @@ Ce qui vous a été remis
 </tr>
 {{ end }}
 
+{{- /*
+L'invitation à raconter l'achat.
+
+Elle vient APRÈS le bloc « si quelque chose ne va pas » et avant le bouton
+de suivi : demander un avis à une cliente déçue qui n'a pas encore vu le
+recours est le plus sûr moyen d'obtenir une mauvaise note plutôt qu'un
+colis remplacé.
+
+Le lien porte un jeton propre à cette commande et ne vaut que pour elle.
+Vide — jeton déjà posé, ou tirage impossible — le bloc disparaît : un
+bouton « Donner mon avis » qui ne mène nulle part est pire que son absence.
+*/ -}}
+{{ if .Data.AvisURL }}
+<tr>
+<td class="pad" style="padding:22px 28px 0;" bgcolor="#ffffff">
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="width:100%;background-color:#f7f1e6;">
+<tr>
+<td style="padding:18px 20px;">
+<p style="margin:0;font-family:Georgia,'Times New Roman',serif;font-size:17px;font-style:italic;color:#321a13;">
+Comment cela s’est-il passé&nbsp;?
+</p>
+<p style="margin:8px 0 0;font-family:Arial,sans-serif;font-size:12.5px;line-height:1.7;color:#59372b;">
+Le délai, l’emballage, la remise du colis&nbsp;: votre récit aide les
+prochaines clientes bien plus que n’importe quelle promesse de notre part.
+Deux minutes suffisent, et ce lien n’appartient qu’à vous.
+</p>
+<table role="presentation" cellpadding="0" cellspacing="0" border="0" style="margin-top:14px;">
+<tr>
+<td style="background-color:#321a13;border-radius:20px;padding:10px 24px;">
+<a href="{{ .Data.AvisURL }}" style="font-family:Arial,sans-serif;font-size:9px;font-weight:bold;letter-spacing:0.8px;text-transform:uppercase;color:#ffffff;display:inline-block;">
+Donner mon avis
+</a>
+</td>
+</tr>
+</table>
+</td>
+</tr>
+</table>
+</td>
+</tr>
+{{ end }}
+
 {{ if .Data.ActionURL }}
 <tr>
 <td class="pad" style="padding:22px 28px 26px;" bgcolor="#ffffff">

@@ -36,6 +36,11 @@ export const ROUTES = {
   terms: '/conditions-generales',
   accessibility: '/accessibilite',
   trackOrder: '/suivre-une-commande',
+  /**
+   * Avis sur l'achat, atteint par le lien unique du courrier de livraison.
+   * Le jeton voyage en requête (`?jeton=`) et n'est jamais affiché.
+   */
+  shopReview: '/avis/:numero',
 } as const
 
 /** Lien vers la fiche d’un produit : `productPath('oud-satin')` → `/produit/oud-satin`. */
@@ -45,3 +50,8 @@ export function productPath(id: string): string {
 
 /** Lien vers la création de compte, variante de la page de connexion. */
 export const signupPath = `${ROUTES.login}?mode=inscription`
+
+/** Lien d'invitation a donner son avis sur une commande livree. */
+export function shopReviewPath(orderNumber: string): string {
+  return ROUTES.shopReview.replace(':numero', encodeURIComponent(orderNumber))
+}

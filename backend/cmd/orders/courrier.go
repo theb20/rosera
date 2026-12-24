@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"errors"
 	"log"
+	"net/url"
 	"strconv"
 	"strings"
 
@@ -155,6 +156,49 @@ func donneesCommande(order Order, pas etape, motif string) mailer.DonneesCommand
 	return donnees
 }
 
+/*
+poserLienAvis tire le lien unique qui invite à raconter l'achat.
+
+Le jeton de suivi ne pouvait pas servir : il n'est rendu qu'une fois, à la
+création de la commande, et seule son empreinte est gardée — il n'existe
+plus nulle part au moment d'écrire le courrier de livraison. Un jeton propre
+à l'avis est donc tiré ici, dans la transaction de l'étape : si le passage
+en « livrée » échoue au dernier moment, aucun lien n'a été posé pour une
+livraison qui n'a pas eu lieu.
+
+Un jeton déjà posé n'est jamais remplacé, et la fonction rend alors une
+chaîne vide. Le remplacer casserait le lien déjà parti, que personne ne
+peut réécrire ; et le courrier, lui, est idempotent sur sa clé — un second
+passage en « livrée » n'envoie pas de second message.
+
+Un échec n'est pas une erreur fatale : le message part sans son bloc d'avis
+plutôt que de retenir l'annonce de la livraison.
+*/
+func poserLienAvis(ctx context.Context, tx *sql.Tx, order Order) string {
+	var empreinte string
+	if err := tx.QueryRowContext(ctx,
+		`SELECT COALESCE(review_token_hash,'') FROM orders WHERE number=?`, order.Number).
+		Scan(&empreinte); err != nil {
+		log.Printf("lien d'avis non posé pour la commande %s: %v", order.Number, err)
+		return ""
+	}
+	if empreinte != "" {
+		return ""
+	}
+	jeton, err := randomHex(32)
+	if err != nil {
+		log.Printf("lien d'avis non posé pour la commande %s: %v", order.Number, err)
+		return ""
+	}
+	if _, err := tx.ExecContext(ctx,
+		`UPDATE orders SET review_token_hash=? WHERE number=?`, tokenHash(jeton), order.Number); err != nil {
+		log.Printf("lien d'avis non posé pour la commande %s: %v", order.Number, err)
+		return ""
+	}
+	site := strings.TrimRight(courrier.Boutique().SiteURL, "/")
+	return site + "/avis/" + url.PathEscape(order.Number) + "?jeton=" + url.QueryEscape(jeton)
+}
+
 // varianteLisible rend l'étiquette d'une variante, teinte comprise.
 func varianteLisible(article OrderItem) string {
 	parties := make([]string, 0, 2)
@@ -182,6 +226,10 @@ func mettreEnFileEtape(ctx context.Context, tx *sql.Tx, order Order, statut, mot
 		// pas une anomalie: il n'y a simplement personne à qui écrire.
 		return
 	}
+	donnees := donneesCommande(order, pas, motif)
+	if statut == "livree" {
+		donnees.AvisURL = poserLienAvis(ctx, tx, order)
+	}
 	_, err := courrier.Enqueue(ctx, tx, mailer.Message{
 		Cle:            pas.gabarit + ":" + order.Number,
 		Gabarit:        pas.gabarit,
@@ -189,7 +237,7 @@ func mettreEnFileEtape(ctx context.Context, tx *sql.Tx, order Order, statut, mot
 		Nom:            strings.TrimSpace(order.Contact.FirstName + " " + order.Contact.LastName),
 		Objet:          pas.objet + " — " + order.Number,
 		Transactionnel: true,
-		Donnees:        donneesCommande(order, pas, motif),
+		Donnees:        donnees,
 	})
 	if err != nil && !errors.Is(err, mailer.ErrDejaEnFile) {
 		log.Printf("e-mail %q non mis en file pour la commande %s: %v", pas.gabarit, order.Number, err)

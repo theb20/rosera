@@ -65,7 +65,12 @@ type DonneesCommande struct {
 
 	ActionURL   string
 	ActionLabel string
-	Image       string
+
+	// Lien unique de l'invitation a donner son avis sur l'achat. Vide, le
+	// gabarit saute le bloc : il n'existe qu'a la livraison, et seulement
+	// si un jeton a pu etre pose sur la commande.
+	AvisURL string
+	Image   string
 }
 
 // adresseEnLignes découpe une adresse postale en lignes non vides.

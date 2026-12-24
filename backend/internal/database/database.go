@@ -262,7 +262,10 @@ func (db *DB) migrate(ctx context.Context) error {
 	if err := db.migrateVersion30(ctx); err != nil {
 		return err
 	}
-	return db.migrateVersion31(ctx)
+	if err := db.migrateVersion31(ctx); err != nil {
+		return err
+	}
+	return db.migrateVersion32(ctx)
 }
 
 /*
@@ -1915,6 +1918,82 @@ func (db *DB) migrateVersion31(ctx context.Context) error {
 	}
 	if err := tx.Commit(); err != nil {
 		return fmt.Errorf("commit schema migration 31: %w", err)
+	}
+	return nil
+}
+
+// migrateVersion32 ouvre l'avis sur l'achat lui-même.
+//
+// Les avis produit disent si la crème tient ses promesses ; ils ne disent
+// rien de la commande — le délai, l'emballage, le livreur, ce qu'on a
+// répondu quand ça s'est mal passé. C'est pourtant ce qu'une visiteuse
+// cherche avant un premier achat sur une boutique qu'elle ne connaît pas.
+//
+// Deux objets ici, et une raison pour chacun.
+//
+// `shop_reviews` porte un avis par commande, d'où l'index unique : une
+// commande est une expérience d'achat, pas plusieurs. Les états sont ceux
+// des avis produit (`pending`, `published`, `rejected`), afin qu'une seule
+// grammaire de modération serve les deux.
+//
+// `orders.review_token_hash` donne à l'invitation son lien unique. Le jeton
+// de suivi ne pouvait pas servir : il n'est rendu qu'une fois, à la création
+// de la commande, et seule son empreinte est conservée — personne ne peut le
+// relire pour écrire le courrier de livraison. Un jeton propre à l'avis est
+// donc tiré à ce moment-là, et seule son empreinte est gardée ici, pour la
+// même raison : une base lue par un tiers ne doit pas livrer les liens.
+func (db *DB) migrateVersion32(ctx context.Context) error {
+	tx, err := db.BeginTx(ctx, nil)
+	if err != nil {
+		return fmt.Errorf("begin schema migration 32: %w", err)
+	}
+	defer tx.Rollback()
+
+	var version int
+	if err := tx.QueryRowContext(ctx, `SELECT COALESCE(MAX(version), 0) FROM schema_migrations`).Scan(&version); err != nil {
+		return fmt.Errorf("read schema version: %w", err)
+	}
+	if version >= 32 {
+		return nil
+	}
+
+	exists, err := hasColumn(ctx, tx, "orders", "review_token_hash")
+	if err != nil {
+		return err
+	}
+	if !exists {
+		if _, err := tx.ExecContext(ctx, `ALTER TABLE orders ADD COLUMN review_token_hash TEXT NOT NULL DEFAULT ''`); err != nil {
+			return fmt.Errorf("add orders.review_token_hash: %w", err)
+		}
+	}
+
+	for _, statement := range []string{
+		`CREATE TABLE IF NOT EXISTS shop_reviews (
+			id TEXT PRIMARY KEY,
+			order_id TEXT NOT NULL REFERENCES orders(id) ON DELETE CASCADE,
+			customer_email TEXT NOT NULL,
+			author_name TEXT NOT NULL,
+			rating INTEGER NOT NULL CHECK(rating BETWEEN 1 AND 5),
+			title TEXT NOT NULL DEFAULT '',
+			body TEXT NOT NULL,
+			status TEXT NOT NULL DEFAULT 'pending' CHECK(status IN ('pending','published','rejected')),
+			moderation_note TEXT NOT NULL DEFAULT '',
+			reply TEXT NOT NULL DEFAULT '',
+			reply_at TEXT,
+			created_at TEXT NOT NULL,
+			updated_at TEXT NOT NULL,
+			published_at TEXT
+		)`,
+		`CREATE UNIQUE INDEX IF NOT EXISTS idx_shop_reviews_once ON shop_reviews(order_id)`,
+		`CREATE INDEX IF NOT EXISTS idx_shop_reviews_public ON shop_reviews(status, created_at DESC)`,
+		`INSERT OR IGNORE INTO schema_migrations(version) VALUES (32)`,
+	} {
+		if _, err := tx.ExecContext(ctx, statement); err != nil {
+			return fmt.Errorf("apply database schema migration 32: %w", err)
+		}
+	}
+	if err := tx.Commit(); err != nil {
+		return fmt.Errorf("commit schema migration 32: %w", err)
 	}
 	return nil
 }

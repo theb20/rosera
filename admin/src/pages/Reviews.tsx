@@ -14,7 +14,9 @@ import {
   type ReviewStatus,
 } from '../lib/api'
 import { matches, useSearch } from '../lib/search'
+import { Etat, Etoiles, ONGLETS_AVIS, dateAvis as date } from '../ui/avis'
 import ReviewInvitations from './ReviewInvitations'
+import ShopReviewsModeration from './ShopReviewsModeration'
 
 /**
  * Modération des avis.
@@ -31,12 +33,7 @@ import ReviewInvitations from './ReviewInvitations'
  * seuls avis publiés : elle n’est plus un chiffre qu’on saisit.
  */
 
-const ONGLETS: Array<{ cle: ReviewStatus | 'tous'; label: string }> = [
-  { cle: 'pending', label: 'En attente' },
-  { cle: 'published', label: 'Publiés' },
-  { cle: 'rejected', label: 'Refusés' },
-  { cle: 'tous', label: 'Tous' },
-]
+const ONGLETS = ONGLETS_AVIS
 
 export default function Reviews() {
   const { query } = useSearch()
@@ -170,6 +167,8 @@ export default function Reviews() {
       {/* Les avis déposés et les demandes envoyées sont deux moments de la
           même chose: les séparer en deux pages obligerait à chercher ailleurs
           pourquoi personne n'écrit. */}
+      <ShopReviewsModeration />
+
       <ReviewInvitations />
     </>
   )
@@ -386,37 +385,3 @@ function Avis({
   )
 }
 
-function Etoiles({ note }: { note: number }) {
-  return (
-    <span className="flex items-center gap-0.5" role="img" aria-label={`${note} sur 5`}>
-      {Array.from({ length: 5 }).map((_, i) => (
-        <Star
-          key={i}
-          size={14}
-          strokeWidth={1.6}
-          aria-hidden="true"
-          className={i < note ? 'fill-encre text-encre' : 'text-filet'}
-        />
-      ))}
-    </span>
-  )
-}
-
-function Etat({ status }: { status: ReviewStatus }) {
-  const style: Record<ReviewStatus, string> = {
-    pending: 'bg-fond text-ardoise',
-    published: 'bg-noir text-white',
-    rejected: 'border border-filet text-ardoise',
-  }
-  const label: Record<ReviewStatus, string> = {
-    pending: 'En attente',
-    published: 'Publié',
-    rejected: 'Refusé',
-  }
-  return (
-    <span className={`rounded-sm px-2 py-0.5 text-[11px] ${style[status]}`}>{label[status]}</span>
-  )
-}
-
-const date = (iso: string) =>
-  new Date(iso).toLocaleDateString('fr-FR', { day: '2-digit', month: 'short', year: 'numeric' })

@@ -20,6 +20,7 @@ import { useIsMobile } from '../lib/useMediaQuery'
 import ProductVisual from './ProductVisual'
 import ResponsiveImage from './ResponsiveImage'
 import HomeScrollStory from './HomeScrollStory'
+import { ShopReviewBadge, ShopReviewsCarousel, useShopReviews } from './ShopReviews'
 
 const FALLBACK_SLIDES: BackgroundMedia[] = [
   {
@@ -483,6 +484,10 @@ export default function HomeExperience({
   })
   const slides = slidesQuery.data?.length ? slidesQuery.data : FALLBACK_SLIDES
   const mobile = useIsMobile()
+  // Chargés une fois pour les deux blocs : deux appels pourraient rendre
+  // deux instants différents, et le bandeau annoncerait un compte que le
+  // carrousel dément.
+  const avis = useShopReviews()
   const makeupProducts = useMemo(() => products.filter((product) => product.category === 'maquillage'), [products])
   const blushProducts = useMemo(
     () => expandShadeGroups(makeupProducts.filter((product) => /cream blush/i.test(product.name))).slice(0, 8),
@@ -524,6 +529,13 @@ export default function HomeExperience({
         </div>
       </div>
 
+      {/* La note globale juste sous la bannière : c'est la première question
+          d'une visiteuse venue d'une recherche, et y répondre ne doit pas
+          demander de faire défiler la page. Le bloc s'efface tant qu'aucun
+          avis n'est publié — « 0 avis » dirait l'inverse de ce qu'on attend
+          de lui. */}
+      <ShopReviewBadge resume={avis} />
+
       {homeSelection.length > 0 && (
         <ProductRail
           title="Pour tous les univers"
@@ -534,6 +546,12 @@ export default function HomeExperience({
       )}
 
       <ComplexionEdit products={products} />
+
+      {/* Les récits, plus bas : la note rassure, le détail convainc, mais il
+          demande qu'on le lise — sa place n'est pas en tête de page. */}
+      <div className="mx-auto w-full max-w-[1288px] px-5 md:px-12">
+        <ShopReviewsCarousel resume={avis} />
+      </div>
 
       <section className="relative isolate flex min-h-[480px] items-end overflow-hidden bg-[#130A0A] md:min-h-[640px]">
         <ResponsiveImage

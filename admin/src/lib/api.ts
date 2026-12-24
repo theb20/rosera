@@ -759,6 +759,49 @@ export const decideAdminReview = (
     body: JSON.stringify(reply === undefined ? { status, moderationNote } : { status, moderationNote, reply }),
   })
 
+/* ------------------------------------------------------------------ */
+/* Avis boutique                                                       */
+/* ------------------------------------------------------------------ */
+
+/**
+ * Un avis sur l’achat lui-même, déposé depuis le lien unique envoyé avec
+ * le courriel de livraison. Même cycle de relecture que l’avis produit,
+ * mais sans produit ni photo : il parle de la commande, pas d’un article.
+ */
+export interface AdminShopReview {
+  id: string
+  orderNumber: string
+  customerEmail: string
+  author: string
+  rating: number
+  title?: string
+  body: string
+  status: ReviewStatus
+  moderationNote?: string
+  createdAt: string
+  publishedAt?: string
+  reply?: string
+  replyAt?: string
+}
+
+export interface AdminShopReviewList {
+  items: AdminShopReview[]
+  counts: Record<ReviewStatus, number>
+}
+
+export const fetchAdminShopReviews = (status?: ReviewStatus) =>
+  adminApi<AdminShopReviewList>(`/v1/catalog/shop-reviews/moderation${status ? `?status=${status}` : ''}`)
+
+/** Même contrat que {@link decideAdminReview} : `reply` omise conserve l’existante. */
+export const decideAdminShopReview = (id: string, status: ReviewStatus, moderationNote = '', reply?: string) =>
+  adminApi<{ id: string; status: ReviewStatus; from: ReviewStatus }>(
+    `/v1/catalog/shop-reviews/moderation/${encodeURIComponent(id)}`,
+    {
+      method: 'PATCH',
+      body: JSON.stringify(reply === undefined ? { status, moderationNote } : { status, moderationNote, reply }),
+    },
+  )
+
 
 export interface MediaDepose {
   nom: string

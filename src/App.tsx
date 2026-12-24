@@ -29,6 +29,7 @@ import { mergeProducts, replaceProducts } from './data/products'
  * mise en ligne. Voir `lib/lazyPage.ts`.
  */
 const Collections = lazyPage(() => import('./pages/Collections'))
+const ShopReview = lazyPage(() => import('./pages/ShopReview'))
 const ProductPage = lazyPage(() => import('./pages/ProductPage'))
 const Cart = lazyPage(() => import('./pages/Cart'))
 const Profile = lazyPage(() => import('./pages/Profile'))
@@ -172,6 +173,10 @@ export default function App() {
               <Route path={ROUTES.privacy} element={<Privacy />} />
               <Route path={ROUTES.terms} element={<Terms />} />
               <Route path={ROUTES.accessibility} element={<Accessibility />} />
+              {/* Pas de `RequireAccount` : le lien unique du courrier vaut
+                  preuve, et demander un compte ici ferait perdre la plupart
+                  des réponses. Le serveur vérifie le jeton. */}
+              <Route path={ROUTES.shopReview} element={<ShopReview />} />
               <Route path={ROUTES.trackOrder} element={
                 <RequireAccount>
                   <TrackOrder />

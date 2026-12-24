@@ -47,7 +47,13 @@ func CORS(next http.Handler) http.Handler {
 		} else if origin != "" {
 			w.Header().Set("Access-Control-Allow-Origin", "*")
 		}
-		w.Header().Set("Access-Control-Allow-Headers", "Authorization, Content-Type, X-Order-Access-Token")
+		// Tout en-tete que le navigateur doit pouvoir envoyer se declare ici.
+		// Un en-tete absent de cette liste n'echoue pas a la lecture : la
+		// requete ne part jamais, le navigateur l'arrete au prevol. Le
+		// symptome est alors une panne reseau cote client et un service qui
+		// ne voit rien passer — d'ou cette liste, tenue a jour a la main.
+		w.Header().Set("Access-Control-Allow-Headers",
+			"Authorization, Content-Type, X-Order-Access-Token, X-Order-Review-Token")
 		w.Header().Set("Access-Control-Allow-Methods", "GET, POST, PUT, PATCH, DELETE, OPTIONS")
 		if r.Method == http.MethodOptions {
 			if !originAllowed {

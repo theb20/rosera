@@ -116,6 +116,10 @@ func main() {
 	mux.HandleFunc(mediaPath+"/", media(db))
 	mux.HandleFunc(reviewsPath, reviewsAdmin(db))
 	mux.HandleFunc(reviewsPath+"/", reviewsAdmin(db))
+	// Avis sur l'achat : lecture publique pour l'accueil, dépôt par le lien
+	// unique de l'invitation, modération réservée à la maison.
+	mux.HandleFunc(shopReviewsPath, shopReviews(db))
+	mux.HandleFunc(shopReviewsPath+"/", shopReviews(db))
 	mux.HandleFunc(productPath+"/bulk-delete", deleteProducts(db))
 	mux.HandleFunc(productPath, products(db))
 	mux.HandleFunc(productPath+"/", products(db))
